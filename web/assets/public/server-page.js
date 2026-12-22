@@ -497,6 +497,7 @@ const DRAW = {
 
 function fillValue(node, v) {
   node.textContent = '';
+  if (v == null) return;
   if (typeof v === 'string') { node.textContent = v; return; }
   for (const p of v) {
     if (p.link) { const a = el('a', '', p.text); a.href = p.text; a.target = '_blank'; a.rel = 'noopener'; node.append(a); }
@@ -602,7 +603,7 @@ function drawServer() {
     { k: 'Port', v: String(s.port), mono: true },
     { k: 'As the service', v: serviceWords(s.service) },
     { k: 'System', v: s.os },
-    { k: 'Node', v: s.node, mono: true },
+    { k: 'Runtime', v: s.go || s.node || 'unknown', mono: true },
     { k: 'tmux', v: s.tmux || 'unknown', mono: true },
     { k: 'Settings folder', v: s.configDir, mono: true },
   ];
@@ -618,7 +619,7 @@ function drawServer() {
   acts.textContent = '';
   const b = el('button', 'btn small', 'Update…');
   b.type = 'button';
-  b.title = 'Pull the latest Tyrant here and restart it; its sessions keep running';
+  b.title = 'Pull the latest Veratheon here and restart it; its sessions keep running';
   b.disabled = host.update?.state === 'running';
   b.addEventListener('click', () => askHostUpdate(host, () => poll(), b));
   acts.append(b);
