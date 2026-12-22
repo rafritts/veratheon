@@ -1,0 +1,274 @@
+{
+  "about": "Machine-readable copy of icons/ICONS.md (SPEC-0014). Every interface icon by meaning, and the symbol used for it on each platform. test/icons.test.mjs keeps this file, ICONS.md, the icon files and the web client's code in agreement.",
+  "web": {
+    "set": "Lucide",
+    "package": "lucide-static",
+    "version": "1.93.0",
+    "licence": "ISC (some icons MIT, from Feather); see web/lucide/LICENSE",
+    "dir": "web/lucide"
+  },
+  "custom": {
+    "dir": "custom"
+  },
+  "platforms": [
+    "web",
+    "sf",
+    "material",
+    "fluent",
+    "adwaita"
+  ],
+  "icons": {
+    "settings": {
+      "means": "Open the app's settings",
+      "web": "settings",
+      "sf": "gearshape",
+      "material": "settings",
+      "fluent": "Setting (E713)",
+      "adwaita": "emblem-system-symbolic"
+    },
+    "session-actions": {
+      "means": "Open one session's menu of actions",
+      "web": "ellipsis",
+      "sf": "ellipsis.circle",
+      "material": "more_vert",
+      "fluent": "More (E712)",
+      "adwaita": "view-more-symbolic"
+    },
+    "new-session": {
+      "means": "Start a new session",
+      "web": "plus",
+      "sf": "plus",
+      "material": "add",
+      "fluent": "Add (E710)",
+      "adwaita": "list-add-symbolic"
+    },
+    "more-options": {
+      "means": "The same action, with options first",
+      "web": "chevron-down",
+      "sf": "chevron.down",
+      "material": "arrow_drop_down",
+      "fluent": "ChevronDown (E70D)",
+      "adwaita": "pan-down-symbolic"
+    },
+    "sessions": {
+      "means": "Show the list of sessions (narrow screens)",
+      "web": "menu",
+      "sf": "list.bullet",
+      "material": "menu",
+      "fluent": "GlobalNavButton (E700)",
+      "adwaita": "open-menu-symbolic"
+    },
+    "sidebar": {
+      "means": "Hide or show the sessions sidebar (wide screens)",
+      "web": "panel-left",
+      "sf": "sidebar.left",
+      "material": "side_navigation",
+      "fluent": "DockLeft (E90C)",
+      "adwaita": "sidebar-show-symbolic"
+    },
+    "draft": {
+      "means": "Write a message before sending it",
+      "web": "pencil",
+      "sf": "square.and.pencil",
+      "material": "edit",
+      "fluent": "Edit (E70F)",
+      "adwaita": "document-edit-symbolic"
+    },
+    "files": {
+      "means": "Open the session's files",
+      "web": "folder-open",
+      "sf": "folder",
+      "material": "folder_open",
+      "fluent": "OpenFolderHorizontal (ED25)",
+      "adwaita": "folder-open-symbolic"
+    },
+    "folder": {
+      "means": "A folder, in a list of files",
+      "web": "folder",
+      "sf": "folder.fill",
+      "material": "folder",
+      "fluent": "Folder (E8B7)",
+      "adwaita": "folder-symbolic"
+    },
+    "file": {
+      "means": "A file, in a list of files",
+      "web": "file",
+      "sf": "doc",
+      "material": "draft",
+      "fluent": "Page (E7C3)",
+      "adwaita": "text-x-generic-symbolic"
+    },
+    "folder-up": {
+      "means": "Go up one folder",
+      "web": "arrow-up",
+      "sf": "arrow.up",
+      "material": "arrow_upward",
+      "fluent": "Up (E74A)",
+      "adwaita": "go-up-symbolic"
+    },
+    "session-folder": {
+      "means": "Go back to the session's own folder",
+      "web": "house",
+      "sf": "house",
+      "material": "home",
+      "fluent": "Home (E80F)",
+      "adwaita": "go-home-symbolic"
+    },
+    "refresh": {
+      "means": "Look again",
+      "web": "rotate-cw",
+      "sf": "arrow.clockwise",
+      "material": "refresh",
+      "fluent": "Refresh (E72C)",
+      "adwaita": "view-refresh-symbolic"
+    },
+    "disclosure": {
+      "means": "There is more inside; open it",
+      "web": "chevron-right",
+      "sf": "chevron.right",
+      "material": "chevron_right",
+      "fluent": "ChevronRight (E76C)",
+      "adwaita": "pan-end-symbolic"
+    },
+    "back": {
+      "means": "Back to the previous view",
+      "web": "chevron-left",
+      "sf": "chevron.left",
+      "material": "arrow_back",
+      "fluent": "Back (E72B)",
+      "adwaita": "go-previous-symbolic"
+    },
+    "close": {
+      "means": "Close or cancel",
+      "web": "x",
+      "sf": "xmark",
+      "material": "close",
+      "fluent": "Cancel (E711)",
+      "adwaita": "window-close-symbolic"
+    },
+    "saved": {
+      "means": "Done; it was saved",
+      "web": "check",
+      "sf": "checkmark",
+      "material": "check",
+      "fluent": "CheckMark (E73E)",
+      "adwaita": "object-select-symbolic"
+    },
+    "attach-image": {
+      "means": "Attach an image",
+      "web": "image",
+      "sf": "photo",
+      "material": "image",
+      "fluent": "Photo (E91B)",
+      "adwaita": "image-x-generic-symbolic"
+    },
+    "jump-latest": {
+      "means": "Jump to the newest output",
+      "web": "arrow-down",
+      "sf": "arrow.down",
+      "material": "arrow_downward",
+      "fluent": "Down (E74B)",
+      "adwaita": "go-bottom-symbolic"
+    },
+    "shell": {
+      "means": "A session running a shell, not an agent",
+      "web": "square-terminal",
+      "sf": "apple.terminal",
+      "material": "terminal",
+      "fluent": "CommandPrompt (E756)",
+      "adwaita": "utilities-terminal-symbolic"
+    },
+    "theme-light": {
+      "means": "Light theme",
+      "web": "sun",
+      "sf": "sun.max",
+      "material": "light_mode",
+      "fluent": "Brightness (E706)",
+      "adwaita": "weather-clear-symbolic"
+    },
+    "theme-dark": {
+      "means": "Dark theme",
+      "web": "moon",
+      "sf": "moon",
+      "material": "dark_mode",
+      "fluent": "QuietHours (E708)",
+      "adwaita": "weather-clear-night-symbolic"
+    },
+    "server": {
+      "means": "Open a host's server page: its sessions, devices, Tailscale and log",
+      "web": "server",
+      "sf": "server.rack",
+      "material": "dns",
+      "fluent": "Server (E968)",
+      "adwaita": "network-server-symbolic"
+    }
+  },
+  "agents": {
+    "dir": "agents",
+    "marks": {
+      "claude": {
+        "file": "claude.svg",
+        "kind": "vector",
+        "source": "Anthropic press kit (anthropic.com/press-kit, media resources zip): Claude logos/4 Claude icon/SVG/ClaudeIcon-Square.svg",
+        "note": "The Claude app icon; no separate Claude Code tile is published."
+      },
+      "codex": {
+        "file": "codex.svg",
+        "kind": "vector",
+        "source": "OpenAI brand page (openai.com/brand), OpenAI-logos.zip: SVGs/OAI_OpenAI-Blossom_White.svg, and SVGs/OAI_OpenAI-Blossom_Black.svg for the light theme",
+        "note": "The bare blossom, white on the dark theme and black on the light one. No Codex app icon is published. Use is under OpenAI's trademark guidelines.",
+        "light": "codex-on-light.svg",
+        "scale": 1.8
+      },
+      "gemini": {
+        "file": "gemini.png",
+        "kind": "raster 1645 px",
+        "source": "geminicli.com/icon.png (the official site named by the google-gemini/gemini-cli repository; byte-identical to the repository's packages/vscode-ide-companion/assets/icon.png)",
+        "note": "No vector is published."
+      },
+      "antigravity": {
+        "file": "antigravity.svg",
+        "kind": "vector",
+        "source": "antigravity.google/press, press assets: antigravity.google/assets/image/brand/antigravity-icon__full-color.svg",
+        "scale": 1.15
+      },
+      "opencode": {
+        "file": "opencode.png",
+        "kind": "raster 1024 px",
+        "source": "opencode.ai/brand: opencode.ai/brand/files/opencode-avatar-dark-1024.png",
+        "note": "The vector logo there has no tile and comes in light and dark versions; the avatar is the tile the app showed before and reads on any background."
+      },
+      "cursor": {
+        "file": "cursor.png",
+        "kind": "raster 1024 px",
+        "source": "cursor.com/brand, brand assets zip: APP_ICON_25D_DARK.png",
+        "note": "The vector there (CUBE_25D.svg) is the cube without its tile."
+      },
+      "amp": {
+        "file": "amp.svg",
+        "kind": "vector",
+        "source": "ampcode.com/favicon.svg, the site's icon; the same mark as the App Icon on ampcode.com/press-kit, with rounded corners"
+      },
+      "aider": {
+        "file": "aider.png",
+        "kind": "raster 384 px",
+        "source": "aider.chat/assets/icons/android-chrome-384x384.png (from the Aider-AI/aider repository, aider/website/assets/icons/)",
+        "note": "No full-colour vector is published; the site's safari-pinned-tab.svg is a one-colour mask."
+      },
+      "pi": {
+        "file": "pi.svg",
+        "kind": "vector",
+        "source": "pi.dev/logo-auto.svg (the site of the badlogic/pi-mono repository)",
+        "note": "The three-colour logo, which reads on any background. The site's favicon.svg switches between near-black and near-white by the system's colour scheme, not the page's, so in some browsers it vanishes on Tyrant's dark page.",
+        "scale": 1.35
+      },
+      "grok": {
+        "file": "grok.png",
+        "kind": "raster 512 px",
+        "source": "grok.com/images/android-chrome-512x512.png (grok.com's web app manifest)",
+        "note": "The site's favicon.svg holds a <foreignObject>, so the PNG is used.",
+        "scale": 1.35
+      }
+    }
+  }
+}

@@ -13,7 +13,6 @@ import (
 // code from internal/obs/codes.go, and its entry be deleted. Do not add to
 // this list.
 var errorsNewAllowed = map[string]string{
-	"internal/storage/s3store/s3store.go":   "sentinel errors for the upload body reader",
 	"internal/storage/storetest/pattern.go": "test-support reader",
 }
 

@@ -1,0 +1,444 @@
+// Package app wires the Veratheon terminal multiplexer, local workspace engine,
+// in-process Tailscale node, and unified MCP endpoint into one HTTP/WS server.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rafritts/veratheon-tyrant/internal/localws"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/attention"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/control"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/files"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/push"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
+	"github.com/rafritts/veratheon-tyrant/internal/tailnet"
+	"github.com/rafritts/veratheon-tyrant/web"
+)
+
+// BuildInfo describes the running binary build.
+type BuildInfo struct {
+	ID          string `json:"id"`
+	Git         string `json:"git"`
+	BuiltAt     string `json:"builtAt"`
+	CommittedAt int64  `json:"committedAt"`
+}
+
+// Config configures a Veratheon Server instance.
+type Config struct {
+	ConfigDir      string
+	Port           int
+	PeerPort       int
+	TmuxBin        string
+	TmuxSocket     string
+	Tag            string
+	ExtraHosts     []string
+	FixedPeers     []string
+	HasFixed       bool
+	SelfOrigin     string
+	PushAllowHTTP  bool
+	PushContact    string
+	Build          BuildInfo
+	DisableLocalWS bool
+	DisableTailnet bool
+	Logf           func(string, ...any)
+}
+
+// Server is the unified Veratheon HTTP, WebSocket, workspace, and MCP server.
+type Server struct {
+	cfg       Config
+	startedAt int64
+	home      string
+	logf      func(string, ...any)
+	logRing   *LogRing
+
+	tmux      *tmux.Client
+	host      *hostcfg.Host
+	devSet    *hostcfg.DeviceSettings
+	icons     *hostcfg.Icons
+	sizes     *control.SizeCoordinator
+	hub       *agenthub.Hub
+	attention *attention.Tracker
+	sessions  *sessions.Store
+	files     *files.Service
+	images    *files.Images
+	push      *push.Sender
+	hostNames *peers.HostNames
+	peers     *peers.Manager
+	reach     *peers.ReachTracker
+	presence  *Presence
+	engine    *localws.Engine
+
+	publicFS fs.FS
+	iconsFS  fs.FS
+	vendorFS fs.FS
+
+	mu          sync.Mutex
+	boundPort   int
+	httpSrv     *http.Server
+	tailnetNode *tailnet.Node
+	mcpHandler  http.Handler
+
+	wsMu      sync.Mutex
+	wsClients map[*wsClient]struct{}
+	viewMeta  map[*wsClient]RequestMeta
+	ctrlPIDs  map[int]bool
+	pushedSeq map[string]int
+	pushMu    sync.Mutex
+
+	tsMu      sync.Mutex
+	tsSeenAt  time.Time
+	tsIndex   map[string]tailnetNodeMeta
+	tsMachine map[string]any
+
+	ownFontMu    sync.Mutex
+	ownFontsAt   time.Time
+	ownFontFiles map[string]string
+}
+
+// New constructs a Server with all subsystems initialized and wired.
+func New(cfg Config) (*Server, error) {
+	if cfg.ConfigDir == "" {
+		cfg.ConfigDir = hostcfg.DefaultConfigDir()
+	}
+	if err := os.MkdirAll(cfg.ConfigDir, 0o700); err != nil {
+		return nil, err
+	}
+	if cfg.PeerPort <= 0 {
+		cfg.PeerPort = 4870
+	}
+	if cfg.Tag == "" {
+		cfg.Tag = envAny("TAG")
+		if cfg.Tag == "" {
+			cfg.Tag = "main"
+		}
+	}
+	if !sessions.TagRe.MatchString(cfg.Tag) {
+		return nil, fmt.Errorf("invalid tag %q", cfg.Tag)
+	}
+	if cfg.Build.ID == "" {
+		cfg.Build.ID = "dev"
+	}
+	home, _ := os.UserHomeDir()
+	ring := NewLogRing(200)
+	baseLog := cfg.Logf
+	if baseLog == nil {
+		baseLog = func(string, ...any) {}
+	}
+	logf := func(format string, args ...any) {
+		line := fmt.Sprintf(format, args...)
+		ring.Add(line)
+		baseLog("%s", line)
+	}
+
+	tm, err := tmux.New(cfg.TmuxBin, cfg.TmuxSocket)
+	if err != nil {
+		return nil, err
+	}
+	publicFS, err := fs.Sub(web.Assets, "assets/public")
+	if err != nil {
+		return nil, err
+	}
+	iconsFS, err := fs.Sub(web.Assets, "assets/icons")
+	if err != nil {
+		return nil, err
+	}
+	vendorFS, err := fs.Sub(web.Assets, "assets/vendor")
+	if err != nil {
+		return nil, err
+	}
+	icons, err := hostcfg.LoadIcons(iconsFS, ".")
+	if err != nil {
+		return nil, err
+	}
+	h := hostcfg.LoadHost(cfg.ConfigDir)
+	ds := hostcfg.LoadDeviceSettings(cfg.ConfigDir)
+	hub := agenthub.New(cfg.ConfigDir)
+	sizes := control.NewSizeCoordinator(tm)
+	ps, err := push.NewSender(push.Config{
+		ConfigDir: cfg.ConfigDir,
+		AllowHTTP: cfg.PushAllowHTTP,
+		Contact:   cfg.PushContact,
+		Logf:      logf,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	s := &Server{
+		cfg:          cfg,
+		startedAt:    time.Now().UnixMilli(),
+		home:         home,
+		logf:         logf,
+		logRing:      ring,
+		tmux:         tm,
+		host:         h,
+		devSet:       ds,
+		icons:        icons,
+		sizes:        sizes,
+		hub:          hub,
+		files:        files.New(home, tm),
+		images:       files.NewImages(""),
+		push:         ps,
+		presence:     NewPresence(),
+		publicFS:     publicFS,
+		iconsFS:      iconsFS,
+		vendorFS:     vendorFS,
+		boundPort:    cfg.Port,
+		wsClients:    map[*wsClient]struct{}{},
+		viewMeta:     map[*wsClient]RequestMeta{},
+		ctrlPIDs:     map[int]bool{},
+		pushedSeq:    map[string]int{},
+		tsIndex:      map[string]tailnetNodeMeta{},
+		ownFontFiles: map[string]string{},
+	}
+
+	var storeRef *sessions.Store
+	s.attention = attention.New(tm, func(ctx context.Context) ([]string, error) {
+		if storeRef == nil {
+			return nil, nil
+		}
+		return storeRef.OwnedIDs(ctx)
+	})
+	storeRef = sessions.NewStore(sessions.Config{
+		Tmux:       tm,
+		Tag:        cfg.Tag,
+		Home:       home,
+		MarkScales: icons.MarkScales,
+		Attention:  s.attention,
+		Hub:        hub,
+	})
+	s.sessions = storeRef
+
+	tsBin, askMach := peers.MachineTailscaleBin()
+	if cfg.HasFixed {
+		askMach = false
+	}
+	askTS := func() *peers.TailscaleStatusData {
+		if !askMach || tsBin == "" {
+			return nil
+		}
+		return peers.TailscaleStatus(tsBin, 5*time.Second)
+	}
+	s.hostNames = peers.NewHostNames(peers.HostNamesConfig{
+		Extra:  cfg.ExtraHosts,
+		Status: askTS,
+		Helper: s.builtInHostNames,
+		HelperStatus: func() string {
+			names := s.builtInHostNames()
+			if len(names) > 0 {
+				return names[0]
+			}
+			return ""
+		},
+		HelperOn: func() bool { return s.tailnetConfig().Enabled },
+	})
+	s.peers = peers.NewManager(peers.ManagerConfig{
+		ConfigDir: cfg.ConfigDir,
+		HostID:    h.ID(),
+		Port:      cfg.PeerPort,
+		Fixed:     cfg.FixedPeers,
+		HasFixed:  cfg.HasFixed,
+		Status: func() *peers.TailscaleStatusData {
+			st := askTS()
+			s.hostNames.Observe(st)
+			return st
+		},
+	})
+	s.reach = peers.NewReachTracker(peers.ReachTrackerConfig{
+		Port: s.Port,
+		AskStatus: func() *peers.TailscaleStatusData {
+			st := askTS()
+			s.hostNames.Observe(st)
+			return st
+		},
+		TSBin:   tsBin,
+		AskMach: askMach,
+		BuiltIn: s.builtInStatus,
+	})
+
+	s.attention.OnChange(func() {
+		s.sessions.InvalidateCache()
+		s.broadcastAttention()
+		go s.announceAttention()
+	})
+	go s.images.Prune()
+
+	if !cfg.DisableLocalWS {
+		eng, err := localws.Open(cfg.ConfigDir)
+		if err != nil {
+			return nil, fmt.Errorf("local workspace engine: %w", err)
+		}
+		s.engine = eng
+	}
+	return s, nil
+}
+
+// SetMCPHandler mounts the unified Streamable HTTP MCP handler at /mcp.
+func (s *Server) SetMCPHandler(h http.Handler) {
+	s.mu.Lock()
+	s.mcpHandler = h
+	s.mu.Unlock()
+}
+
+// Port returns the currently bound loopback TCP port.
+func (s *Server) Port() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.boundPort > 0 {
+		return s.boundPort
+	}
+	return s.cfg.Port
+}
+
+// Accessors for the unified MCP layer and CLI.
+func (s *Server) Hub() *agenthub.Hub            { return s.hub }
+func (s *Server) Sessions() *sessions.Store     { return s.sessions }
+func (s *Server) Attention() *attention.Tracker { return s.attention }
+func (s *Server) Files() *files.Service         { return s.files }
+func (s *Server) Host() *hostcfg.Host           { return s.host }
+func (s *Server) Peers() *peers.Manager         { return s.peers }
+func (s *Server) Reach() *peers.ReachTracker    { return s.reach }
+func (s *Server) Tmux() *tmux.Client            { return s.tmux }
+func (s *Server) Engine() *localws.Engine       { return s.engine }
+func (s *Server) ConfigDir() string             { return s.cfg.ConfigDir }
+func (s *Server) HomeDir() string               { return s.home }
+
+// ControlPIDs returns the union of active browser control-client and attention PIDs.
+func (s *Server) ControlPIDs() map[int]bool {
+	out := s.attention.PIDs()
+	s.wsMu.Lock()
+	for pid := range s.ctrlPIDs {
+		out[pid] = true
+	}
+	s.wsMu.Unlock()
+	return out
+}
+
+// RefreshLists invalidates session cache and notifies all open browser sockets.
+func (s *Server) RefreshLists() {
+	s.sessions.InvalidateCache()
+	s.broadcastAttention()
+}
+
+// ListenAndServe binds 127.0.0.1:Port, starts background services (and optional
+// built-in tailnet), and serves until ctx is cancelled.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	s.sessions.ReleaseStaleSizes(ctx)
+	s.hostNames.Start()
+	s.peers.Start()
+
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.cfg.Port))
+	if err != nil {
+		return err
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	s.mu.Lock()
+	s.boundPort = port
+	s.httpSrv = &http.Server{
+		Handler:           s,
+		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	srv := s.httpSrv
+	s.mu.Unlock()
+
+	s.logf("veratheon listening on http://127.0.0.1:%d (tmux: %s)", port, s.tmux.Bin)
+	if !s.cfg.DisableTailnet {
+		s.maybeStartTailnet(ctx, port)
+	}
+
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Serve(ln) }()
+	select {
+	case <-ctx.Done():
+		s.Close()
+		return nil
+	case err := <-errCh:
+		if err == http.ErrServerClosed {
+			return nil
+		}
+		return err
+	}
+}
+
+// Close cleanly shuts down all subsystems and releases pinned tmux window sizes.
+func (s *Server) Close() {
+	s.attention.Stop()
+	s.hostNames.Stop()
+	s.peers.Stop()
+
+	s.mu.Lock()
+	tn := s.tailnetNode
+	s.tailnetNode = nil
+	srv := s.httpSrv
+	s.mu.Unlock()
+
+	if tn != nil {
+		tn.Close()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	s.sizes.ReleaseAll(ctx)
+	s.closeAllWS()
+	if srv != nil {
+		_ = srv.Shutdown(ctx)
+	}
+	if s.engine != nil {
+		_ = s.engine.Close(ctx)
+	}
+}
+
+func (s *Server) hostInfo() map[string]any {
+	return s.host.Info(s.cfg.Build.ID, s.cfg.Build.CommittedAt)
+}
+
+func (s *Server) selfOrigin() string {
+	if n := peers.NormaliseOrigin(s.cfg.SelfOrigin, 0); n != "" {
+		return n
+	}
+	if s.cfg.HasFixed {
+		return fmt.Sprintf("http://127.0.0.1:%d", s.Port())
+	}
+	return s.peers.TailnetOrigin()
+}
+
+func envAny(suffix string) string {
+	if v := os.Getenv("VERATHEON_" + suffix); v != "" {
+		return v
+	}
+	return os.Getenv("TYRANT_" + suffix)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	b, _ := json.Marshal(v)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	setSecHeaders(w.Header(), nil)
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
+}
+
+func clampDim(raw string, def, max int) int {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 2 {
+		return def
+	}
+	if n > max {
+		return max
+	}
+	return n
+}

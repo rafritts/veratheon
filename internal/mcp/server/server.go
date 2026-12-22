@@ -94,8 +94,8 @@ type Server struct {
 	// per address with a failed PAT (callcap.go).
 	botCalls, wsCalls, failed *ratelimit.Limiter
 	badPATMu                  sync.Mutex
-	badPATs  map[string]badPAT
-	handler  http.Handler
+	badPATs                   map[string]badPAT
+	handler                   http.Handler
 }
 
 type badPAT struct {

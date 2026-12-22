@@ -1,0 +1,33 @@
+{
+  "id": "jetbrains-mono",
+  "name": "JetBrains Mono",
+  "version": "2.304",
+  "licence": "OFL-1.1",
+  "licenceFile": "OFL.txt",
+  "source": "https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304",
+  "modified": false,
+  "faces": [
+    {
+      "weight": 400,
+      "style": "normal",
+      "file": "JetBrainsMono-Regular-2.304.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "normal",
+      "file": "JetBrainsMono-Bold-2.304.woff2"
+    },
+    {
+      "weight": 400,
+      "style": "italic",
+      "file": "JetBrainsMono-Italic-2.304.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "italic",
+      "file": "JetBrainsMono-BoldItalic-2.304.woff2"
+    }
+  ],
+  "preview": "name-2.304.svg",
+  "lineHeight": 1
+}

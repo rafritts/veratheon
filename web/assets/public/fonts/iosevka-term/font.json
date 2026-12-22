@@ -1,0 +1,33 @@
+{
+  "id": "iosevka-term",
+  "name": "Iosevka Term",
+  "version": "34.9.2",
+  "licence": "OFL-1.1",
+  "licenceFile": "OFL.txt",
+  "source": "https://github.com/be5invis/Iosevka/releases/tag/v34.9.2",
+  "modified": true,
+  "faces": [
+    {
+      "weight": 400,
+      "style": "normal",
+      "file": "IosevkaTerm-Regular-34.9.2.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "normal",
+      "file": "IosevkaTerm-Bold-34.9.2.woff2"
+    },
+    {
+      "weight": 400,
+      "style": "italic",
+      "file": "IosevkaTerm-Italic-34.9.2.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "italic",
+      "file": "IosevkaTerm-BoldItalic-34.9.2.woff2"
+    }
+  ],
+  "preview": "name-34.9.2.svg",
+  "lineHeight": 1.08
+}

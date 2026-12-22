@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Tyrant</title>
+<!-- The address-bar colour of each theme (--bg in style.css): motion-boot.js picks one before the first paint. -->
+<meta name="theme-color" content="#101216" data-dark="#101216" data-light="#f4f3ef">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tyrant">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script src="/motion-boot.js"></script>
+<script src="/term-font.js"></script>
+<link rel="stylesheet" href="/vendor/xterm/css/xterm.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app" class="mode-inline">
+  <aside id="sidebar" aria-label="Sessions">
+    <div class="side-head">
+      <button id="side-hide-btn" class="icon-btn side-toggle" type="button" aria-label="Hide sessions" aria-controls="sidebar"><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-sidebar"/></svg></button>
+      <span class="brand"><span class="name-word">Tyrant</span></span>
+      <div class="side-actions">
+        <button id="theme-btn" class="icon-btn" type="button" title="Switch to light theme" aria-label="Switch to light theme">
+          <svg class="icon theme-sun" width="18" height="18" aria-hidden="true"><use href="#i-theme-light"/></svg>
+          <svg class="icon theme-moon" width="18" height="18" aria-hidden="true"><use href="#i-theme-dark"/></svg>
+        </button>
+        <button id="server-btn" class="icon-btn" title="Server" aria-label="Server">
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-server"/></svg>
+        </button>
+        <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-settings"/></svg>
+        </button>
+        <div class="new-group">
+          <button id="new-btn" class="new-btn" title="New session" aria-label="New session">
+            <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-new-session"/></svg>
+          </button>
+          <button id="new-opts-btn" class="new-opts" title="New session with options…" aria-label="New session with options">
+            <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-more-options"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <ul id="session-list"></ul>
+    <div id="list-empty" class="list-empty" hidden>No sessions yet.</div>
+  </aside>
+  <div id="scrim" hidden></div>
+
+  <main id="main">
+    <header id="topbar">
+      <button id="side-show-btn" class="icon-btn side-toggle" type="button" aria-label="Show sessions" aria-controls="sidebar"><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-sidebar"/></svg></button>
+      <button id="tabs-btn" class="icon-btn tabs-btn" type="button" aria-controls="tabs" aria-label="Hide session tabs">
+        <svg class="icon tabs-ico-wide" width="18" height="18" aria-hidden="true"><use href="#i-sidebar"/></svg>
+        <svg class="icon tabs-ico-narrow" width="18" height="18" aria-hidden="true"><use href="#i-sessions"/></svg>
+      </button>
+      <!-- The app's name with the sessions as tabs (app.js placeBarBrand: here on a wide screen,
+           at the start of the tab strip on a phone). -->
+      <span id="bar-brand" class="brand bar-brand"><span class="name-word">Tyrant</span></span>
+      <button id="title-btn" class="title-btn" aria-label="Sessions">
+        <svg class="icon menu-ico" width="18" height="18" aria-hidden="true"><use href="#i-sessions"/></svg>
+        <span id="conn-dot" class="dot" data-state="idle"><i data-s="connecting"></i><i data-s="open"></i><i data-s="closed"></i><i class="dot-halo"></i></span>
+        <span id="title-icon" class="sess-icon" hidden></span>
+        <span id="title-name" class="title-name">Tyrant</span>
+        <span id="title-host" class="title-host" hidden></span>
+        <span id="title-badge" class="badge" hidden></span>
+      </button>
+      <!-- The sessions as tabs (places.js, tabs.js), with the Sessions setting at Top or Bottom. -->
+      <div id="tabs-wrap" class="tabs-wrap">
+        <div id="tabs-scroll" class="tabs-scroll">
+          <div id="tabs" class="tabs" role="tablist" aria-label="Sessions" aria-orientation="horizontal"></div>
+          <div id="tab-hosts" class="tab-hosts"></div>
+          <button id="tabs-new" class="icon-btn tabs-new" type="button" title="New session" aria-label="New session">
+            <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-new-session"/></svg>
+          </button>
+        </div>
+      </div>
+      <span id="conn-label" class="conn-label" hidden></span>
+      <div id="tabs-actions" class="tabs-actions"></div>
+      <div class="top-actions">
+        <button id="draft-btn" class="icon-btn" title="Draft a message" aria-label="Draft a message" hidden>
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-draft"/></svg>
+        </button>
+        <button id="files-btn" class="icon-btn" title="Files" aria-label="Files" aria-pressed="false" hidden><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-files"/></svg></button>
+        <button id="mode-btn" class="ac-btn" role="switch" aria-checked="true" aria-label="Autocorrect">
+          <span class="ac-label">Autocorrect</span><span class="ac-switch" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+
+    <section id="term-wrap">
+      <div id="scroller">
+        <div id="history" aria-label="Scrollback"></div>
+        <div id="term">
+          <div id="live-text"></div>
+          <div id="caret" hidden></div>
+          <textarea id="inline-input" rows="1" tabindex="-1" aria-label="Type at the terminal cursor"
+            autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="enter" autocomplete="off"></textarea>
+        </div>
+      </div>
+      <div id="update-chip" hidden><span>New version available</span><button id="update-reload" type="button">Reload</button></div>
+      <div id="toast" role="status" hidden></div>
+      <div id="paste-chip" hidden>
+        <span class="paste-why">The browser didn’t let Paste read the clipboard.</span>
+        <textarea id="paste-catch" rows="1" aria-label="Paste here" placeholder="Long-press here, then Paste"
+          autocorrect="off" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
+        <button id="paste-chip-image" type="button" aria-label="Attach an image" title="Attach an image">
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-attach-image"/></svg>
+        </button>
+        <button id="paste-chip-close" type="button" aria-label="Cancel paste" title="Cancel paste"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div id="size-chip" hidden><span>Sized for another device</span><button id="size-chip-use" type="button">Use this screen</button></div>
+      <button id="jump-btn" type="button" hidden aria-label="Jump to latest" title="Jump to latest">
+        <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-jump-latest"/></svg>
+      </button>
+      <div id="notice" hidden>
+        <div id="notice-body" class="notice-body">
+          <p id="notice-text"></p>
+          <div class="notice-actions">
+            <button id="notice-primary" class="btn primary"></button>
+            <button id="notice-secondary" class="btn"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="statusbar" hidden></div>
+
+    <nav id="keybar" aria-label="Keys" data-press="own">
+      <div class="keys">
+        <!-- In the order a phone's first screenful wants for talking to an agent: Esc and the
+             keys that answer its prompts (↑ ↓ ⏎), then writing to it (Draft, Paste, an image),
+             then the shell's. Keys an agent adds go before all of these (app.js). -->
+        <button data-key="esc">Esc</button>
+        <button data-key="up" data-repeat aria-label="Up">↑</button>
+        <button data-key="down" data-repeat aria-label="Down">↓</button>
+        <button data-key="enter" aria-label="Enter">⏎</button>
+        <button data-key="draft" id="draft-key" aria-label="Draft a message" title="Draft a message">Draft</button>
+        <button data-key="paste">Paste</button>
+        <button data-key="image" aria-label="Attach an image" title="Attach an image">
+          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-attach-image"/></svg>
+        </button>
+        <button data-key="tab">Tab</button>
+        <button data-key="stab">⇧Tab</button>
+        <button data-key="ctrlc">^C</button>
+        <button data-key="left" data-repeat aria-label="Left">←</button>
+        <button data-key="right" data-repeat aria-label="Right">→</button>
+        <button data-key="newline" aria-label="New line" title="New line">⇧⏎</button>
+        <button data-key="ctrl" id="ctrl-key">Ctrl</button>
+        <button data-key="ctrld">^D</button>
+        <button data-key="pgup" data-repeat>PgUp</button>
+        <button data-key="pgdn" data-repeat>PgDn</button>
+      </div>
+    </nav>
+
+  </main>
+</div>
+
+<div id="sheet" class="sheet-wrap" hidden>
+  <div class="sheet-scrim"></div>
+  <form id="new-form" class="sheet" role="dialog" aria-label="New session" autocomplete="off">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-body">
+    <h2>New session</h2>
+    <fieldset id="new-hosts" class="choices" hidden>
+      <legend>Host</legend>
+      <div id="new-host-list" class="choice-row"></div>
+    </fieldset>
+    <label>Name
+      <input id="new-name" name="name" placeholder="optional" pattern="[A-Za-z0-9_\-]*" maxlength="64"
+        autocapitalize="off" autocorrect="off" spellcheck="false">
+    </label>
+    <label>Directory
+      <input id="new-cwd" name="cwd" value="~" list="dir-list" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <datalist id="dir-list"></datalist>
+    </label>
+    <fieldset class="choices">
+      <legend>Start</legend>
+      <label><input type="radio" name="cmd" value="" checked><span>Shell</span></label>
+      <label><input type="radio" name="cmd" value="claude"><span>claude</span></label>
+      <label><input type="radio" name="cmd" value="codex"><span>codex</span></label>
+    </fieldset>
+    <p id="new-error" class="error" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" id="new-cancel" class="btn">Cancel</button>
+      <button type="submit" class="btn primary">Create</button>
+    </div>
+    </div>
+  </form>
+</div>
+
+<div id="settings-sheet" class="sheet-wrap" hidden>
+  <div class="sheet-scrim"></div>
+  <div class="sheet settings-sheet" role="dialog" aria-label="Settings">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-body">
+    <!-- The title and the jump list (settings-sheet.js): pinned under the title on a phone, down
+         the left side on a wide screen. One column of settings scrolls beside or under it. -->
+    <div class="settings-top">
+      <h2>Settings</h2>
+      <nav id="settings-nav" class="settings-nav" aria-label="Settings sections"></nav>
+    </div>
+    <div class="settings-main">
+    <div id="settings-list" class="settings-list"></div>
+    <p class="settings-note">Saved on this device, and on your hosts, so this device finds them at any host’s address.</p>
+    <section id="hosts-section" class="hosts-section" aria-labelledby="hosts-heading">
+      <div class="hosts-head">
+        <h3 id="hosts-heading" class="set-group-head" tabindex="-1">Hosts</h3>
+        <button type="button" id="hosts-refresh" class="btn small" title="Ask the tailnet for hosts again">Look again</button>
+      </div>
+      <ul id="hosts-list" class="hosts-list"></ul>
+      <form id="host-add" class="host-add" autocomplete="off">
+        <input id="host-add-input" name="origin" placeholder="Add a host by address" aria-label="Host address"
+          autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="submit" class="btn small">Add</button>
+      </form>
+      <p id="hosts-error" class="error" hidden></p>
+    </section>
+    <section id="agents-section" class="hosts-section agents-section" aria-labelledby="agents-heading" hidden>
+      <div class="hosts-head"><h3 id="agents-heading" class="set-group-head" tabindex="-1">Agents</h3></div>
+      <div id="agents-list"></div>
+    </section>
+    <p class="build-line">Build <span id="build-id">…</span></p>
+    </div>
+    <div class="sheet-actions">
+      <button type="button" id="settings-done" class="btn primary">Done</button>
+    </div>
+    </div>
+  </div>
+</div>
+
+<div id="draft-sheet" class="sheet-wrap draft-wrap" hidden>
+  <div class="sheet-scrim"></div>
+  <div class="sheet draft-sheet" role="dialog" aria-labelledby="draft-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-body">
+      <div class="draft-head">
+        <h2 id="draft-title">Draft a message<span id="draft-to" class="draft-to"></span></h2>
+        <button type="button" id="draft-close" class="btn">Close</button>
+        <button type="button" id="draft-send" class="btn primary">Send</button>
+      </div>
+      <textarea id="draft-text" rows="5" aria-labelledby="draft-title" placeholder="Write here, then Send. Enter starts a new line."
+        autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="enter" autocomplete="off"></textarea>
+      <p id="draft-why" class="draft-why" role="status" hidden></p>
+    </div>
+  </div>
+</div>
+
+<div id="menu" class="popover" role="menu" aria-label="Session actions" hidden>
+  <button id="menu-open" class="menu-item" role="menuitem">Open</button>
+  <button id="menu-files" class="menu-item" role="menuitem">Files…</button>
+  <button id="menu-select" class="menu-item" role="menuitem">Select text…</button>
+  <button id="menu-rename" class="menu-item" role="menuitem">Rename session…</button>
+  <button id="menu-reconnect" class="menu-item" role="menuitem">Reconnect</button>
+  <button id="menu-close" class="menu-item danger" role="menuitem" aria-label="Close session…"><span class="mi-armed-fill" aria-hidden="true"></span><span class="mi-label" aria-hidden="true">Close session…</span><span class="mi-label mi-armed-label" aria-hidden="true">Press again to close</span></button>
+</div>
+
+<div id="textview" class="overlay" hidden>
+  <div id="textview-content" class="overlay-content">
+  <div class="overlay-bar">
+    <span>Select text</span>
+    <div>
+      <button id="text-copy" class="btn"><span id="text-copy-label" class="btn-label">Copy all</span></button>
+      <button id="text-close" class="btn primary">Done</button>
+    </div>
+  </div>
+  <pre id="text-body" class="text-body"></pre>
+  </div>
+</div>
+
+<!-- The server page (server-page.js, SPEC-0018): one host at a glance, over the app. -->
+<div id="server-view" class="overlay server-view" hidden>
+  <div id="server-content" class="overlay-content">
+  <div class="overlay-bar">
+    <span class="srv-bar-title">Server</span>
+    <div><button id="server-done" class="btn primary">Done</button></div>
+  </div>
+  <div id="server-body" class="srv-body"></div>
+  </div>
+</div>
+
+<!-- Where a link behind words goes (app.js showLinkTip): on hover, or with a touch selection. -->
+<div id="link-tip" role="tooltip" hidden>
+  <span id="link-tip-text"></span>
+  <span id="link-tip-actions" hidden><button id="link-tip-open" type="button">Open</button><button id="link-tip-copy" type="button">Copy</button></span>
+</div>
+
+<script type="module" src="/app.js"></script>
+<script type="module" src="/reach-notice.js"></script>
+</body>
+</html>

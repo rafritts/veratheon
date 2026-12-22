@@ -1,0 +1,239 @@
+package app
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/push"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
+)
+
+func (s *Server) handlePush(w http.ResponseWriter, r *http.Request, parts []string, access string) {
+	if len(parts) > 3 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		return
+	}
+	op := ""
+	if len(parts) == 3 {
+		op = parts[2]
+	}
+	if op == "" && r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, map[string]any{"key": s.push.PublicKey(), "subscribers": s.push.Count()})
+		return
+	}
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		return
+	}
+	var body struct {
+		Subscription push.Subscription `json:"subscription"`
+		Endpoint     string            `json:"endpoint"`
+		Title        string            `json:"title"`
+		Body         string            `json:"body"`
+		Key          string            `json:"key"`
+		Renotify     bool              `json:"renotify"`
+	}
+	if err := readJSONBody(r, 16*1024, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	switch op {
+	case "subscribe":
+		res := s.push.Subscribe(body.Subscription)
+		if res == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Not a push subscription this host can use"})
+			return
+		}
+		if res == "new" {
+			go s.announceTo(body.Subscription.Endpoint)
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	case "unsubscribe":
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": s.push.Unsubscribe(body.Endpoint)})
+	case "forward":
+		if access != "peer" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a page served by a peer asks for this"})
+			return
+		}
+		s.push.AddForward(peers.CanonicalOrigin(r.Header.Get("Origin")))
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	case "peer":
+		if access != "peer" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a peer sends this"})
+			return
+		}
+		if !pushKeyRe.MatchString(body.Key) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad notification"})
+			return
+		}
+		msg := push.Message{
+			Title:    truncStr(body.Title, 120),
+			Body:     truncStr(body.Body, 240),
+			Tag:      "veratheon:" + body.Key,
+			Key:      body.Key,
+			URL:      "/?s=" + url.QueryEscape(body.Key),
+			Renotify: body.Renotify,
+		}
+		go s.push.Send(r.Context(), msg, push.Topic(body.Key), "high", "")
+		writeJSON(w, http.StatusOK, map[string]int{"subscribers": s.push.Count()})
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+	}
+}
+
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []string) {
+	ctx := r.Context()
+	if len(parts) == 2 {
+		if r.Method == http.MethodGet {
+			s.presence.Note(r.URL.Query(), RequestMetaFrom(r))
+			list, err := s.sessions.List(ctx, false)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"now":      list.Now,
+				"sessions": list.Sessions,
+				"build":    s.cfg.Build.ID,
+			})
+			return
+		}
+		if r.Method == http.MethodPost {
+			var in sessions.CreateInput
+			if err := readJSONBody(r, 64*1024, &in); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			created, err := s.sessions.Create(ctx, in)
+			if err != nil {
+				writeSessionErr(w, err)
+				return
+			}
+			writeJSON(w, http.StatusCreated, created)
+			return
+		}
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		return
+	}
+
+	id, err := url.PathUnescape(parts[2])
+	if err != nil || !sessions.IDRe.MatchString(id) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad session id"})
+		return
+	}
+	if !s.sessions.Has(ctx, id) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "That session no longer exists"})
+		return
+	}
+	action := ""
+	if len(parts) > 3 {
+		action = parts[3]
+	}
+	switch {
+	case action == "files":
+		op := ""
+		if len(parts) > 4 {
+			op = parts[4]
+		}
+		setSecHeaders(w.Header(), nil)
+		if err := s.files.Handle(w, r, id, op); err != nil {
+			writeFilesErr(w, err)
+		}
+	case action == "images" && len(parts) == 4:
+		setSecHeaders(w.Header(), nil)
+		if err := s.images.Handle(w, r); err != nil {
+			writeFilesErr(w, err)
+		}
+	case action == "" && r.Method == http.MethodDelete:
+		if err := s.sessions.Kill(ctx, id); err != nil {
+			writeSessionErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	case action == "rename" && r.Method == http.MethodPost:
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := readJSONBody(r, 16*1024, &body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := s.sessions.Rename(ctx, id, body.Name); err != nil {
+			writeSessionErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	case action == "text" && r.Method == http.MethodGet:
+		txt, err := s.sessions.CaptureText(ctx, id)
+		if err != nil {
+			writeSessionErr(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		setSecHeaders(w.Header(), nil)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(txt))
+	case action == "select-window" && r.Method == http.MethodPost:
+		var body struct {
+			Index any `json:"index"`
+		}
+		if err := readJSONBody(r, 16*1024, &body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		idx := stringifyIndex(body.Index)
+		if err := s.sessions.SelectWindow(ctx, id, idx); err != nil {
+			writeSessionErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	}
+}
+
+func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
+	isWS := strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+	write := isWS || (r.Method != http.MethodGet && r.Method != http.MethodHead)
+	w.Header().Set("Vary", "Origin")
+
+	access := s.originAccess(r)
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin request refused"})
+		return
+	}
+	var origin string
+	if access == "same" {
+		origin = s.selfOrigin()
+		if origin == "" && write {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "This host does not know its own tailnet address yet"})
+			return
+		}
+	} else if access != "none" || write {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin request refused"})
+		return
+	}
+
+	kind := "http"
+	if isWS {
+		kind = "ws"
+	}
+	route := peers.ParseRelayPath(r.URL.RequestURI(), kind)
+	if route == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No such host"})
+		return
+	}
+	target := s.peers.RelayTarget(route.ID)
+	if target == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No such host"})
+		return
+	}
+	if isWS {
+		peers.RelayUpgrade(w, r, *target, route.Rest, origin)
+		return
+	}
+	peers.RelayHTTP(w, r, *target, route.Rest, origin)
+}
