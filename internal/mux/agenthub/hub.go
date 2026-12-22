@@ -75,7 +75,8 @@ type View struct {
 // KeySpec is one custom shortcut button added to a session's phone key bar.
 type KeySpec struct {
 	Label string `json:"label"`
-	Send  string `json:"send"`
+	Text  string `json:"text"`
+	Key   string `json:"key,omitempty"`
 }
 
 // ActionLogEntry records one visible agent action (never typed text or content).

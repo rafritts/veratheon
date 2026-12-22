@@ -111,6 +111,43 @@ func (h *Hub) LineOf(sid string) *LineState {
 	return h.lines[sid]
 }
 
+// ExpectDraft guards an in-flight agent draft; the returned finish func reports whether owner input preempted it.
+func (h *Hub) ExpectDraft(sid string, before *LineState) func() bool {
+	d := &draftGuard{since: before}
+	h.mu.Lock()
+	h.drafts[sid] = d
+	h.mu.Unlock()
+	return func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.drafts[sid] == d {
+			delete(h.drafts, sid)
+		}
+		return d.dropped
+	}
+}
+
+// KeysFor returns a copy of extra phone key bar buttons for sid.
+func (h *Hub) KeysFor(sid string) []KeySpec {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]KeySpec(nil), h.keys[sid]...)
+}
+
+// HeldFor returns non-expired held show commands for sid.
+func (h *Hub) HeldFor(sid string) []HeldCmd {
+	now := time.Now()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []HeldCmd
+	for _, hc := range h.held[sid] {
+		if hc.Until.After(now) {
+			out = append(out, hc)
+		}
+	}
+	return out
+}
+
 func randID() string {
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)

@@ -253,6 +253,15 @@ func (e *Engine) Export(ctx context.Context, slugOrID, dstPath string) error {
 	return f.Sync()
 }
 
+// RecordCode implements library.Recorder using a 5-minute code TTL.
+func (e *Engine) RecordCode(ctx context.Context, codeHash, workspaceID string) (time.Time, error) {
+	exp := time.Now().UTC().Add(5 * time.Minute)
+	if err := e.StoreCode(ctx, codeHash, workspaceID, exp); err != nil {
+		return time.Time{}, err
+	}
+	return exp, nil
+}
+
 // StoreCode records a one-time code hash for workspaceID until expiresAt.
 func (e *Engine) StoreCode(ctx context.Context, codeHash, workspaceID string, expiresAt time.Time) error {
 	e.mu.Lock()

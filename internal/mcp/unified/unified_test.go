@@ -1,0 +1,242 @@
+package unified
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/rafritts/veratheon-tyrant/internal/app"
+)
+
+type handlerRT struct{ h http.Handler }
+
+func (rt handlerRT) RoundTrip(req *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	rt.h.ServeHTTP(rec, req)
+	return rec.Result(), nil
+}
+
+func setupUnified(t *testing.T) (*app.Server, *Server, string) {
+	t.Helper()
+	dir := t.TempDir()
+	srv, err := app.New(app.Config{
+		ConfigDir:      dir,
+		Port:           4870,
+		HasFixed:       true,
+		DisableTailnet: true,
+		Build:          app.BuildInfo{ID: "test-mcp"},
+		Logf:           func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatalf("app.New: %v", err)
+	}
+	t.Cleanup(srv.Close)
+	tok, err := WriteAgentFile(dir, 4870)
+	if err != nil {
+		t.Fatalf("WriteAgentFile: %v", err)
+	}
+	u := New(Config{App: srv, HostToken: tok, Version: "test"})
+	srv.SetMCPHandler(u)
+	return srv, u, tok
+}
+
+func mcpRPC(t *testing.T, h http.Handler, tok, wsSlug string, payload map[string]any) map[string]any {
+	t.Helper()
+	b, _ := json.Marshal(payload)
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:4870/mcp", bytes.NewReader(b))
+	req.Host = "127.0.0.1:4870"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	if tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	if wsSlug != "" {
+		req.Header.Set("X-Veratheon-Workspace", wsSlug)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode rpc: %v (raw=%s)", err, rec.Body.String())
+	}
+	return out
+}
+
+func toolNames(t *testing.T, resp map[string]any) []string {
+	t.Helper()
+	res, _ := resp["result"].(map[string]any)
+	rawTools, _ := res["tools"].([]any)
+	var names []string
+	for _, item := range rawTools {
+		if m, ok := item.(map[string]any); ok {
+			if n, ok := m["name"].(string); ok {
+				names = append(names, n)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+func callText(t *testing.T, resp map[string]any) (string, bool) {
+	t.Helper()
+	res, _ := resp["result"].(map[string]any)
+	isErr, _ := res["isError"].(bool)
+	content, _ := res["content"].([]any)
+	if len(content) == 0 {
+		return "", isErr
+	}
+	first, _ := content[0].(map[string]any)
+	txt, _ := first["text"].(string)
+	return txt, isErr
+}
+
+func TestMultiplexerOnlyModeAndGrants(t *testing.T) {
+	srv, _, tok := setupUnified(t)
+
+	// Unauthenticated call gets 401.
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:4870/mcp", bytes.NewReader(b))
+	req.Host = "127.0.0.1:4870"
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without token, got %d", rec.Code)
+	}
+
+	// Multiplexer-only mode exposes ONLY the 6 core verbs.
+	listResp := mcpRPC(t, srv, tok, "", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	got := toolNames(t, listResp)
+	want := []string{"ask", "device", "enter", "notify", "show", "terminal"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("core tools = %v, want %v", got, want)
+	}
+
+	// enter op=briefing returns unified Veratheon status block.
+	briefResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": "enter", "arguments": map[string]any{"op": "briefing"}},
+	})
+	txt, isErr := callText(t, briefResp)
+	if isErr {
+		t.Fatalf("enter briefing failed: %s", txt)
+	}
+	for _, needle := range []string{"── Veratheon", "terminals:", "no write Grant on terminal/*", "workspace: none"} {
+		if !strings.Contains(txt, needle) {
+			t.Errorf("briefing missing %q:\n%s", needle, txt)
+		}
+	}
+
+	// terminal op=run refused cleanly with Grant grammar when terminals switch is off.
+	runResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+		"params": map[string]any{"name": "terminal", "arguments": map[string]any{"op": "run", "cmd": "echo hi"}},
+	})
+	txt, isErr = callText(t, runResp)
+	if !isErr || !strings.Contains(txt, "No write Grant on terminal/*") {
+		t.Fatalf("expected write Grant refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+
+	// Agent control switch off refuses enter op=briefing with Grant refusal.
+	srv.Hub().SetEnabled(false)
+	offResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+		"params": map[string]any{"name": "enter", "arguments": map[string]any{"op": "briefing"}},
+	})
+	txt, isErr = callText(t, offResp)
+	if !isErr || !strings.Contains(txt, "No Grant on device/* or terminal/*") {
+		t.Fatalf("expected agent control Grant refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+}
+
+func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
+	srv, _, tok := setupUnified(t)
+	ctx := context.Background()
+	if _, err := srv.Engine().Init(ctx, "demo-ws", "Demo Workspace"); err != nil {
+		t.Fatalf("Engine.Init: %v", err)
+	}
+
+	// Attached workspace exposes core + workspace verbs.
+	listResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+	got := toolNames(t, listResp)
+	if len(got) < 18 {
+		t.Fatalf("expected core + workspace verbs, got %d: %v", len(got), got)
+	}
+
+	// Write and read a note through the unified MCP door!
+	writeResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
+		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "write", "path": "general/plan.md", "title": "Plan", "body": "Ship veratheon-tyrant."}},
+	})
+	if txt, isErr := callText(t, writeResp); isErr {
+		t.Fatalf("note write failed: %s", txt)
+	}
+
+	readResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
+		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "read", "path": "general/plan.md"}},
+	})
+	txt, isErr := callText(t, readResp)
+	if isErr || !strings.Contains(txt, "Ship veratheon-tyrant.") {
+		t.Fatalf("note read unexpected: isErr=%v txt=%s", isErr, txt)
+	}
+
+	// enter op=briefing includes workspace: demo-ws (attached).
+	briefResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
+		"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+		"params": map[string]any{"name": "enter", "arguments": map[string]any{"op": "briefing"}},
+	})
+	txt, isErr = callText(t, briefResp)
+	if isErr || !strings.Contains(txt, "workspace: demo-ws (attached)") {
+		t.Fatalf("workspace briefing unexpected: isErr=%v txt=%s", isErr, txt)
+	}
+
+	// Exercise RunStdio bridge end-to-end!
+	inLines := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":10,"method":"initialize","params":{"protocolVersion":"2025-03-26","clientInfo":{"name":"claude-code","version":"1.0"},"capabilities":{}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"enter","arguments":{"op":"guide","topic":"terminals"}}}`,
+	}, "\n") + "\n"
+	var outBuf bytes.Buffer
+	err := RunStdio(ctx, StdioOptions{
+		In:       strings.NewReader(inLines),
+		Out:      &outBuf,
+		Client:   &http.Client{Transport: handlerRT{h: srv}},
+		Endpoint: "http://127.0.0.1:4870/mcp",
+		Token:    tok,
+	})
+	if err != nil && err != io.EOF {
+		t.Fatalf("RunStdio: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(outBuf.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 RPC responses (init + guide), got %d:\n%s", len(lines), outBuf.String())
+	}
+	if !strings.Contains(lines[1], "## Terminals") {
+		t.Fatalf("expected terminals guide chapter, got: %s", lines[1])
+	}
+}
+
+func TestKeySendParsing(t *testing.T) {
+	if txt, key, ok := ParseKeySend("y+Enter"); !ok || txt != "y" || key != "Enter" {
+		t.Fatalf("got %q %q %v", txt, key, ok)
+	}
+	if txt, key, ok := ParseKeySend("C-c"); !ok || txt != "" || key != "C-c" {
+		t.Fatalf("got %q %q %v", txt, key, ok)
+	}
+	if _, _, ok := ParseKeySend(" leadingspace"); ok {
+		t.Fatal("leading space should fail")
+	}
+	if _, _, ok := ParseKeySend("1234567890123"); ok {
+		t.Fatal(">12 chars should fail")
+	}
+}

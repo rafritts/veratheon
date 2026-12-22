@@ -25,6 +25,7 @@ type Ask struct {
 	Danger   any
 	Created  time.Time
 	Answer   *AskAnswer
+	Result   string
 	onAnswer func(*Ask)
 
 	mu      sync.Mutex
@@ -127,6 +128,28 @@ func (h *Hub) AwaitAnswer(ctx context.Context, id string, wait time.Duration) *A
 	}
 	h.mu.Unlock()
 	return a
+}
+
+// GetAsk returns the ask record for id, or nil.
+func (h *Hub) GetAsk(id string) *Ask {
+	h.pruneAsks()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.asks[id]
+}
+
+// OpenAsks returns all unanswered questions on sid.
+func (h *Hub) OpenAsks(sid string) []*Ask {
+	h.pruneAsks()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []*Ask
+	for _, a := range h.asks {
+		if a.SID == sid && a.Answer == nil {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Withdraw cancels an open question.
