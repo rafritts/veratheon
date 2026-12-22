@@ -45,7 +45,7 @@ func pidAlive(pid int) bool {
 
 func cmdStart(args []string) error {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
-	port := fs.Int("port", envInt("PORT", 8372), "Loopback port")
+	port := fs.Int("port", envInt("VERATHEON_PORT", 8372), "Loopback port")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -64,7 +64,7 @@ func cmdStart(args []string) error {
 		if _, err := os.Stat(plist); err == nil {
 			_ = exec.Command("launchctl", "load", "-w", plist).Run()
 			fmt.Println("Started Veratheon via launchd.")
-			return waitReady(*port)
+			return waitReady(*port, 0)
 		}
 	}
 	if runtime.GOOS == "linux" {
@@ -72,7 +72,7 @@ func cmdStart(args []string) error {
 		if _, err := os.Stat(unit); err == nil {
 			_ = exec.Command("systemctl", "--user", "start", "veratheon.service").Run()
 			fmt.Println("Started Veratheon via systemd.")
-			return waitReady(*port)
+			return waitReady(*port, 0)
 		}
 	}
 
@@ -94,14 +94,21 @@ func cmdStart(args []string) error {
 	}
 	_ = lf.Close()
 	_ = os.WriteFile(pidFile(*configDir), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
+	if err := waitReady(*port, cmd.Process.Pid); err != nil {
+		_ = os.Remove(pidFile(*configDir))
+		return err
+	}
 	fmt.Printf("Started Veratheon (pid %d) on http://127.0.0.1:%d\n", cmd.Process.Pid, *port)
-	return waitReady(*port)
+	return nil
 }
 
-func waitReady(port int) error {
+func waitReady(port, pid int) error {
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/build", port)
 	client := &http.Client{Timeout: 500 * time.Millisecond}
 	for i := 0; i < 30; i++ {
+		if pid > 0 && !pidAlive(pid) {
+			return fmt.Errorf("server exited immediately (see veratheon logs)")
+		}
 		if resp, err := client.Get(url); err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -110,7 +117,7 @@ func waitReady(port int) error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return nil
+	return fmt.Errorf("server did not become ready on 127.0.0.1:%d (see veratheon logs)", port)
 }
 
 func cmdStop(args []string) error {
@@ -161,7 +168,7 @@ func cmdStatus(args []string) error {
 		return err
 	}
 	cred, err := unified.ReadAgentFile(*configDir)
-	port := envInt("PORT", 8372)
+	port := envInt("VERATHEON_PORT", 8372)
 	if err == nil && cred.Port > 0 {
 		port = cred.Port
 	}
@@ -245,7 +252,7 @@ func cmdConnect(args []string) error {
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	hostname := fs.String("hostname", "", "Tailscale device hostname")
 	authKey := fs.String("auth-key", "", "Optional Tailscale auth key (never persisted)")
-	port := fs.Int("port", envInt("PORT", 8372), "Local Veratheon server port")
+	port := fs.Int("port", envInt("VERATHEON_PORT", 8372), "Local Veratheon server port")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

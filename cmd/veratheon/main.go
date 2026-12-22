@@ -93,7 +93,7 @@ Usage:
 
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	defaultPort := envInt("PORT", 8372)
+	defaultPort := envInt("VERATHEON_PORT", 8372)
 	port := fs.Int("port", defaultPort, "Loopback TCP port to listen on (0 for ephemeral)")
 	peerPort := fs.Int("peer-port", envIntAny("PEER_PORT", 8372), "Port peers publish on")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config and data directory")
