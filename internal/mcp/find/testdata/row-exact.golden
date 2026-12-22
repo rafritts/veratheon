@@ -1,0 +1,7 @@
+find "p212@example.com" · 1 hit
+words: p212@example.com 1
+ 1. #crm_customers · 1 row matches in email
+    #crm_customers/212  email=[p212@example.com] · id=212 · company=Company 212 · contact=Person 212 · plan=free
+    next: record op=sql sql="SELECT * FROM crm_customers WHERE (email LIKE '%p212%example%com%') LIMIT 50"
+
+next:   record op=sql sql="SELECT * FROM crm_customers WHERE (email LIKE '%p212%example%com%') LIMIT 50"

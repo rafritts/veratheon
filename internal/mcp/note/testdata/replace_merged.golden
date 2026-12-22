@@ -1,0 +1,9 @@
+── veratheon ───────────────────────────────────
+  did:        note write  general/plan  (version 3)
+  where:      area general · custodian the human (there is no librarian or Chief of Staff)
+  changed:    carried across: your change was based on version 1; version 2 by finance-bot, 1 minute ago, changed other lines, so both are kept · 1 line added, 1 removed
+  checked:    Rules: none apply here · sources: none declared
+  recent:     finance-bot changed this note 1 minute ago (version 2)
+  undo:       note op=undo path=general/plan
+  next:       note op=status path=general/plan since=3 · look at=general/
+────────────────────────────────────────────────

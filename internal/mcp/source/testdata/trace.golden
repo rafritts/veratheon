@@ -1,0 +1,14 @@
+trace: general/report (note)
+  made from (6 links):
+    general/call (note)
+    a note you hold no Grant to read
+    pr-7 (pointer · github · https://example.com/pr/7)
+    "the October call" (text)
+    "#general/nope" (text)
+    … 1 more not shown (depth 3, at most 5 per step)
+  used by (1 link):
+    general/summary (note)
+
+where:  area general · custodian the human (there is no librarian or Chief of Staff)
+next:   source op=trace item=general/call · source op=trace item=general/summary · look at=general/report
+fill in: source op=declare item=general/report sources=…  (replace each … or <…> first)

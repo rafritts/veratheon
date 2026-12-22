@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        issue open  #issues/1  (open, version 1)
+  where:      area issues · custodian keeper (the librarian)
+  changed:    opened "Q3 revenue totals disagree with the ledger" · assigned @finance · labels bug, finance · names @fin-bot: it is on their plate
+  checked:    likely duplicates: none among active issues · Rules: none apply here · references: #general/q3, @fin-bot found · labels: stored Bug as bug
+  undo:       issue op=close id=1 as=dropped note=…
+  next:       issue op=read id=1 · issue op=list for=me
+────────────────────────────────────────────────

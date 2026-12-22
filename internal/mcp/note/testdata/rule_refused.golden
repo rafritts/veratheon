@@ -1,0 +1,11 @@
+refused (rule_broken): This would break Rule 1 on folder general/reports/, set by librarian-bot: "Anything filed here must cite its sources." Nothing was changed.
+  missing: Rule 1 on folder general/reports/ (sources)
+  fix:     note op=write path=general/reports/q3 body=… sources="<what this was made from>"  (replace each … or <…> first)
+
+Rule 1 · on folder general/reports/ · set by librarian-bot 5 minutes ago
+  says:        "Anything filed here must cite its sources."
+  wrong:       this note has no declared sources; the Rule needs at least 1 source.
+  to satisfy:  declare what it was made from with sources: paths, references or plain text.
+to break it on purpose: note op=write path=general/reports/q3 body=… declare="<why this must break the Rule>" (your reason is recorded for the librarian)
+
+next:   look at=general/reports/

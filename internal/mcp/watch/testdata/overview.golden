@@ -1,0 +1,24 @@
+watch op=overview: 4 bots (1 Chief of Staff, 1 librarian, 2 working bots), 1 guest, 0 evicted · 6 areas · 4 notes, 50 bytes · 0 tables, 0 rows · 0 docs, 0 bytes · 1 open desk request · at 2026-11-26 10:25 UTC
+  today (UTC): 30 calls: 4 reads, 26 writes, 8 refused
+  last 7 days: 30 calls: 4 reads, 26 writes, 8 refused
+  declarations: 1 in the last 24 hours, 1 in the last 7 days · <comments>
+  needs attention first (4):
+    - 1 desk request open, oldest d2 filed 25 minutes ago by sales-bot · desk op=list
+    - 4× sales-bot refused write on ops/ (no_write_grant) · 25 minutes ago in the last 24 hours · watch op=refusals
+    - 1 inconsistency in the structure · watch op=structure
+    - 1 declaration in the last 7 days · watch op=declarations
+  bots by rank (5 of 5):
+    helper        Chief of Staff · last call 1 hour ago · today 1 call: 1 write
+    keeper        librarian · last call 5 minutes ago · today 10 calls: 10 writes
+    runner        working bot · last call 5 minutes ago · today 9 calls: 3 reads, 6 writes, 3 refused
+    sales-bot     working bot · last call 5 minutes ago · today 8 calls: 1 read, 7 writes, 5 refused
+    coder         guest · last call 5 minutes ago · today 2 calls: 2 writes
+  areas (6 of 6):
+    general/    · 1 note, 19 bytes · changed 5 minutes ago by sales-bot · custodian you (the librarian)
+    guests/     · 1 note, 1 byte · changed 5 minutes ago by coder · custodian you (the librarian)
+    home/       · empty: no notes, tables or docs · custodian you (the librarian)
+    issues/     · 0 active issues (0 blocked), 0 closed · issue op=list · custodian you (the librarian)
+    ops/        · 2 notes, 30 bytes · changed 5 minutes ago by runner · custodian you
+    queues/     · no queues yet · queue op=create · custodian you (the librarian)
+
+next:   desk op=list · watch op=refusals · watch op=declarations since=7d · watch op=bot bot=@keeper · watch op=digest

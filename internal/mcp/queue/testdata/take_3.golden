@@ -1,0 +1,28 @@
+take from research: 3 items are yours until 09:35:00 UTC, in 30 min · nothing else waiting
+done means (queue research):
+    One company. Done means a summary note under general/research/.
+    A finish is final for you; dry_run=true previews one. Could not finish one? issue op=open from=#queues/research/<id> ties an issue to it.
+
+i1 · attempt 1 of 3 · added by sales-bot 5 minutes ago · key acme
+  payload:
+    Acme Corp, acme.example
+
+i2 · attempt 1 of 3 · added by sales-bot 5 minutes ago · key globex
+  title: Globex
+  payload:
+    {"company":"Globex","site":"globex.example"}
+
+i3 · attempt 1 of 3 · added by sales-bot 5 minutes ago · key initech
+  payload:
+    Initech
+
+to pass on, add "pass":"<queue>" to an item in items=, or pass= beside items= for all: writing. payload= beside pass= gives the new item its own; with no pass it is finished here.
+
+── veratheon ───────────────────────────────────
+  did:        queue take research  i1, i2, i3  (yours until 09:35:00 UTC, in 30 min)
+  where:      queue research · custodian keeper
+  changed:    3 items waiting → taken by you
+  checked:    request_id: sent; a retry returns these same items · paused: no · lease: 30 minutes, the queue's lease and the most one call may ask for (no lease_max set) · stuck pile: 0 items
+  undo:       queue op=release items=[1, 2, 3]
+  fill in:    queue op=finish items=[{"id":1,"result":"…"},{"id":2,"result":"…"},{"id":3,"result":"…"}] request_id=<new> · queue op=extend items=[1,2,3] note=… · queue op=fail id=1 reason=…  (replace each … or <…> first)
+────────────────────────────────────────────────

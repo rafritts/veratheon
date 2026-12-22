@@ -1,0 +1,5 @@
+refused (no_write_grant): The statement needs write on table hr_pay, and no Grant gives you that. Nothing was changed.
+  missing: write on table hr_pay
+  you have: read, through group payroll
+  custodian: librarian
+  fix:     desk op=file ask="I need the Grant for write on table hr_pay" want="write on table hr_pay" why=…  (replace each … or <…> first)

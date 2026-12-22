@@ -1,0 +1,15 @@
+watch op=stats: 30 calls by 5 callers · all recorded time
+  all from the detail (v_log); nothing in this window is folded yet
+  reads 4 · writes 26 · dry runs 0 · refused 8 · failed 0 · invalid 0 · retried 0 · overrides 0
+  rows changed 5 · rows returned 3
+  answers: N bytes in all, N bytes per call on average (rounded down)
+  duration: N ms per call on average (rounded down), slowest N ms; median N ms (from the detail)
+  busiest hours (UTC, from the detail): 10:00 17 calls · 09:00 13 calls
+  by caller (5 of 5), busiest first:
+    keeper        10 calls: 10 writes · 2 rows changed · last call 5 minutes ago
+    runner        9 calls: 3 reads, 6 writes, 3 refused · 1 row changed · last call 5 minutes ago
+    sales-bot     8 calls: 1 read, 7 writes, 5 refused · 1 row changed · last call 5 minutes ago
+    coder         2 calls: 2 writes · 1 row changed · last call 5 minutes ago
+    helper        1 call: 1 write · last call 1 hour ago
+
+next:   watch op=bot bot=@keeper · watch op=bot bot=@runner · watch op=log · watch op=refusals

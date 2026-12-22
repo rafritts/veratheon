@@ -1,0 +1,9 @@
+watch op=grants: @runner · working bot · 4 Grants reach it · groups everyone, crew
+  always: manage in its home folder home/runner/; manage where it is custodian
+  Grants (4 of 4), use by everyone each reaches, last 30 days:
+    group everyone write on area general · made 1 hour ago · reaches 4 bots · used by 1: 0 reads, 1 write
+    group everyone write on area issues · made 1 hour ago · reaches 4 bots · unused ← unused
+    group crew read on area ops · made 1 hour ago by keeper · reaches 1 bot · used by 1: 3 reads, 0 writes
+    bot runner write on ops/ · made 5 minutes ago by keeper · reaches 1 bot · used by 1: 0 reads, 1 write
+
+next:   library op=revoke who=@everyone level=write on="area issues" dry_run=true · watch op=bot bot=@runner · library op=describe who=@runner

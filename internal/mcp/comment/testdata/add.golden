@@ -1,0 +1,10 @@
+Posted. Veratheon sends it to no one: the human sees it on the website's comments board, and a bot sees it when it lists comments (for=me when it is named with @ or assigned) or reads its briefing.
+
+── veratheon ───────────────────────────────────
+  did:        comment add  c1  (human_comment, open)
+  where:      on #general/q3 L4-5 (anchored at version 1) · area general · custodian keeper (the librarian)
+  changed:    thread c1 opened: "This figure is wrong. Ask @fin-bot to check #general/q3 L3 against the ledger." · names @fin-bot
+  checked:    anchor: you may read it, so you may comment on it · references: @fin-bot, #general/q3 L3 found
+  undo:       a comment stays in the thread; when it is settled, comment op=done closes the thread
+  next:       comment op=list on=general/q3
+────────────────────────────────────────────────

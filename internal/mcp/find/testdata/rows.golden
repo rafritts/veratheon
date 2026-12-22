@@ -1,0 +1,12 @@
+find "company" · 2 hits
+words: company 2
+ 1. #crm_customers · table · made by you 1 hour ago
+    columns: id company contact email plan
+    next: look at=#crm_customers
+ 2. #crm_customers · 4 rows match in company, 3 shown; its next: reads the rest
+    #crm_customers/105  company=[Company] 105 · id=105 · contact=Person 105 · email=p105@example.com · plan=pro
+    #crm_customers/212  company=[Company] 212 · id=212 · contact=Person 212 · email=p212@example.com · plan=free
+    #crm_customers/213  company=[Company] 213 · id=213 · contact=Person 213 · email=p213@example.com · plan=team
+    next: record op=sql sql="SELECT * FROM crm_customers WHERE (company LIKE '%company%') LIMIT 50"
+
+next:   look at=#crm_customers · record op=sql sql="SELECT * FROM crm_customers WHERE (company LIKE '%company%') LIMIT 50"

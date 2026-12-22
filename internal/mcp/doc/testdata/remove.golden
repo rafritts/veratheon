@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        doc remove  home/sales-bot/cv.pdf  (version 2)
+  where:      area home · custodian you
+  changed:    removed · hidden from reads and lists; every version and its bytes are kept
+  checked:    Rules: none checked: a removal stores nothing new · sources: none declared
+  undo:       doc op=undo path=home/sales-bot/cv.pdf
+  next:       look at=home/sales-bot/
+────────────────────────────────────────────────

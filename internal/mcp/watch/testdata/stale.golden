@@ -1,0 +1,9 @@
+watch op=stale: 0 of 4 notes not changed or read in 1 day · threshold 2026-11-25 10:25 UTC (1 day ago)
+  tables untouched in 1 day: 0 of 0
+  areas nobody wrote to in 1 day: 0 of 2
+  bots with no recorded call in 1 day: none
+  desk requests open over 3 days: 0 of 1 open
+  PATs lapsed, holder not evicted: none
+  one-time codes: 0 lapsed unused, 0 still live
+
+next:   watch op=tree · watch op=grants

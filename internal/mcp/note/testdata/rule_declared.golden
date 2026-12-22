@@ -1,0 +1,10 @@
+Rule 1 on folder general/reports/ is broken on purpose (at least 1 source); your reason is recorded for the librarian as declaration 1.
+
+── veratheon ───────────────────────────────────
+  did:        note write  general/reports/q3  (version 1)
+  where:      area general · custodian librarian-bot (the librarian)
+  changed:    new note · 1 line, 5 B · title "Q3"
+  checked:    Rules: 2 checked, 1 broken, declared (reason recorded) · sources: none declared
+  undo:       note op=undo path=general/reports/q3
+  next:       note op=status path=general/reports/q3 since=1 · look at=general/reports/
+────────────────────────────────────────────────

@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        record sql  CREATE TABLE fin_leads (id INTEGER PRIMARY KEY, name TEXT NOT NULL, status TEXT)
+  where:      area finance · custodian you
+  changed:    creates fin_leads (id INTEGER key, name TEXT required, status TEXT)
+  checked:    Rules: none apply: no rows changed · marked copy: not needed, nothing was dropped · who else reads fin_leads: no one else holds a Grant that reaches it
+  undo:       record op=undo change=c1
+  next:       record op=describe table=fin_leads · record op=status table=fin_leads since=2026-11-26T09:00:00.000Z
+────────────────────────────────────────────────

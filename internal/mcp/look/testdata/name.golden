@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        look name  #q3
+  where:      area finance · custodian finance-bot · handle kept by you
+  changed:    #q3 now names lines 2–3 of note finance/q3
+  checked:    shadowing: no note or table is called q3 · Grants: anyone who may read lines 2–3 of note finance/q3 can use #q3
+  undo:       look op=unname handle=q3
+  next:       look op=resolve ref=#q3 · look at=#q3
+────────────────────────────────────────────────

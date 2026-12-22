@@ -1,0 +1,10 @@
+watch op=tree: the workspace · 4 notes, 50 bytes in 7 folders · depth 2 · last change 5 minutes ago by sales-bot
+  general/  area general · 1 note, 19 bytes · changed 5 minutes ago by sales-bot · custodian you (the librarian)
+  guests/  area guests · 1 note, 1 byte · changed 5 minutes ago by coder · custodian you (the librarian)
+    guests/coder/ · 1 note, 1 byte · changed 5 minutes ago by coder
+  home/  area home · 0 notes, 0 bytes · custodian you (the librarian)
+  issues/  area issues · 0 notes, 0 bytes · custodian you (the librarian)
+  ops/  area ops · 2 notes, 30 bytes · changed 5 minutes ago by runner · custodian you
+  queues/  area queues · 0 notes, 0 bytes · custodian you (the librarian)
+
+next:   watch op=tree at=ops/ · watch op=item at=ops/ · watch op=structure

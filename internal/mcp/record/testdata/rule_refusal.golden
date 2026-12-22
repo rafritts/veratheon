@@ -1,0 +1,9 @@
+refused (rule_broken): This would break Rule 1 on table fin_t, set by librarian: "Rows here need: email never empty." Nothing was changed.
+  missing: Rule 1 on table fin_t (required)
+  fix:     record op=sql sql="INSERT INTO fin_t (id, email) VALUES (10, '  '), (11, NULL)" declare="<why this must break the Rule>" request_id=b  (replace each … or <…> first)
+
+Rule 1 · on table fin_t · email never empty · set by librarian just now
+  says:        "Rows here need: email never empty."
+  wrong:       2 rows would break it: id=10 (email empty), id=11 (email empty).
+  to satisfy:  give every row a value in email.
+to break it on purpose: record op=sql sql="INSERT INTO fin_t (id, email) VALUES (10, '  '), (11, NULL)" declare="<why this must break the Rule>" request_id=b (your reason is recorded for the librarian)

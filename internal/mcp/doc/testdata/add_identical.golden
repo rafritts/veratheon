@@ -1,0 +1,9 @@
+── veratheon ───────────────────────────────────
+  did:        doc add  general/candidates/ada.pdf  (version 1)
+  where:      area general · custodian the human (there is no librarian or Chief of Staff)
+  changed:    new doc · PDF, 673 B · sha256 21ac7d957ef2
+  checked:    Rules: none apply here · identical doc: the same bytes are also filed at general/cv.pdf (version 1, by sales-bot) · text: extracted, 48 B, 1 page · sources: none declared
+  undo:       doc op=undo path=general/candidates/ada.pdf
+  next:       doc op=status path=general/candidates/ada.pdf since=1 · look at=general/candidates/
+  fill in:    doc op=describe path=general/candidates/ada.pdf description=…  (replace each … or <…> first)
+────────────────────────────────────────────────

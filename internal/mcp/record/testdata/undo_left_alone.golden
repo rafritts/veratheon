@@ -1,0 +1,12 @@
+left alone, 1 row:
+  fin_leads id=2: changed since by sales-bot 1 minute ago (c3) · see record op=history table=fin_leads row=2
+
+── veratheon ───────────────────────────────────
+  did:        record undo  c2 (INSERT INTO fin_leads (id, name, status) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?))
+  where:      area finance · custodian you
+  changed:    fin_leads: 2 removed, as before c2
+  checked:    rows: 2 rows taken back; 1 row left alone because it changed since (listed above) · Rules: none on fin_leads
+  recent:     sales-bot changed 1 row of fin_leads 1 minute ago
+  undo:       record op=undo change=c4
+  next:       record op=history table=fin_leads row=2 · record op=history table=fin_leads
+────────────────────────────────────────────────

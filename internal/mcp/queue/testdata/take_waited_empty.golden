@@ -1,0 +1,5 @@
+take from research: nothing came in 10s of waiting. Nothing was taken, and nothing was written.
+supply: nothing has ever been added · nobody has said that is all for now (queue op=end), so waiting is reasonable
+
+next:   queue op=list
+fill in: queue op=take queue=research n=3 wait=10s request_id=<new>  (replace each … or <…> first)

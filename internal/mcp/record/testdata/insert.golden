@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        record sql  INSERT INTO fin_leads (name, status) VALUES ('Acme', 'open'), ('Globex', 'won')
+  where:      area finance · custodian you
+  changed:    fin_leads: 2 added (e.g. added (id=1, name="Acme", status="open"))
+  checked:    Rules: none on fin_leads · marked copy: not needed, nothing was dropped
+  undo:       record op=undo change=c2
+  next:       record op=status table=fin_leads since=2026-11-26T09:00:00.000Z
+────────────────────────────────────────────────

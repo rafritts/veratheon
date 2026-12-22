@@ -1,0 +1,15 @@
+watch op=refusals: 8 refusals in 4 clusters, 2 callers · since 2026-11-25 10:25 UTC (1 day ago)
+  clusters (4 of 4), most refused first:
+  4× sales-bot refused write on ops/ (no_write_grant) · 25 minutes ago
+      asked at the desk as d2, still open
+      fix: desk op=resolve id=d2 decision=granted note=…
+  2× runner refused write on ops/ (no_write_grant) · 25 minutes ago
+      fixed since: it now holds write, through a Grant to it by name
+  1× runner refused Rule 1 on folder ops/ (title) (rule_broken) · 5 minutes ago
+      the Rule (in force): "Every ops note has a title."
+      see: library op=rule action=list on=ops/
+  1× sales-bot refused read on ops/ (no_read_grant) · 25 minutes ago
+      fix: library op=grant who=@sales-bot level=read on=ops/ dry_run=true
+
+next:   library op=rule action=list on=ops/ · watch op=bot bot=@sales-bot · watch op=log outcome=refused since=2026-11-25T10:25 · desk op=list
+fill in: desk op=resolve id=d2 decision=granted note=…  (replace each … or <…> first)

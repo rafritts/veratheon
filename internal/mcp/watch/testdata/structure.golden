@@ -1,0 +1,23 @@
+watch op=structure: 6 areas (0 archived) · 3 groups · 4 Grants · 1 Rule in force · 6 custody rows · 0 tables · 1 inconsistency
+  areas (6 of 6):
+    general/  area general · prefix general_, 0 tables · 0 Rules · 1 Grant · custodian you (the librarian)
+    guests/  area guests · prefix guest_, 0 tables · 0 Rules · 0 Grants · custodian you (the librarian)
+    home/  area home · 0 Rules · 0 Grants · custodian you (the librarian)
+    issues/  area issues · 0 Rules · 1 Grant · custodian you (the librarian)
+    ops/  area ops · prefix ops_, 0 tables · 1 Rule · 2 Grants · custodian you
+    queues/  area queues · 0 Rules · 0 Grants · custodian you (the librarian)
+  groups (members, Grants): crew (1, 1 Grant), everyone (4, 2 Grants), idle (0, 0 Grants)
+  inconsistencies (1 of 1):
+    group idle has no active members · library op=join or library op=group
+  checked: custodians evicted, Grants to evicted bots, Grants and Rules on what is gone, groups with no members, tables outside every area
+  changes to the structure since 2026-11-19 10:25 UTC (7 days ago): 8 changes (area 1, custody 1, grant 2, group 2, membership 1, rule 1)
+    area ops: (none) → folder ops/, tables ops_…: Runbooks and incident notes. · keeper, 1 hour ago
+    group crew: (none) → exists: Bots that run operations. · keeper, 1 hour ago
+    group idle: (none) → exists: Nobody yet. · keeper, 1 hour ago
+    membership @runner in group crew: (none) → member · keeper, 1 hour ago
+    grant group crew on area ops: (none) → read · keeper, 1 hour ago
+    custody folder ops/: nobody named → keeper · keeper, 1 hour ago
+    Rule 1 on folder ops/ (title): (none) → in force: Every ops note has a title. · keeper, 1 hour ago
+    grant bot runner on ops/: (none) → write · keeper, 5 minutes ago
+
+next:   watch op=tree · watch op=grants · library op=view · watch op=log verb=library since=7d

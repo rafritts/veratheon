@@ -1,0 +1,20 @@
+watch op=digest: the last 24 hours, since 2026-11-25 10:25 UTC (1 day ago): no earlier digest of yours is recorded · 30 calls by 5 callers · 4 notes changed (4 new) · 8 refused · 1 declaration
+  by area (3 of 3):
+    general/       · 1 note changed, 1 new · versions by sales-bot 1
+    guests/        · 1 note changed, 1 new · versions by coder 1
+    ops/           · 2 notes changed, 2 new · versions by keeper 1, runner 1
+  by caller (5 of 5), busiest first:
+    keeper        10 calls: 10 writes
+    runner        9 calls: 3 reads, 6 writes, 3 refused
+    sales-bot     8 calls: 1 read, 7 writes, 5 refused
+    coder         2 calls: 2 writes
+    helper        1 call: 1 write
+  notable (5):
+    - new: coder (guest), helper (Chief of Staff), keeper (librarian), runner (working bot), sales-bot (working bot)
+    - structure: 8 changes (area 1, custody 1, grant 2, group 2, membership 1, rule 1); latest: custody folder ops/: nobody named → keeper · keeper, 1 hour ago; Rule 1 on folder ops/ (title): (none) → in force: Every ops note has a title. · keeper, 1 hour ago; grant bot runner on ops/: (none) → write · keeper, 5 minutes ago
+    - 1 declaration against 1 Rule
+    - refused: 4× sales-bot refused write on ops/ (no_write_grant) · 25 minutes ago
+    - desk: 2 filed, 1 resolved
+  reads reach the trail with the next write or within 60 seconds, so the latest minute of reads may not be counted yet; your next digest without since= starts where this one ends
+
+next:   watch op=refusals since=2026-11-25T10:25 · watch op=structure since=2026-11-25T10:25 · watch op=declarations since=2026-11-25T10:25 · desk op=list · watch op=stale

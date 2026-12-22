@@ -1,0 +1,6 @@
+bin/
+var/
+web/dist/
+node_modules/
+*.swp
+.DS_Store

@@ -1,0 +1,23 @@
+watch op=bot: @runner · working bot · 9 calls in the last 7 days · last call 5 minutes ago
+  here since 2026-11-26 09:00 UTC (1 hour ago)
+  groups: everyone, crew · home folder home/runner/ (manage, always)
+  Grants (4 of 4, use in the last 30 days):
+    write on area general, through group everyone · unused
+    write on area issues, through group everyone · unused
+    read on area ops, through group crew · used 3 reads, 0 writes
+    write on ops/, by name · used 0 reads, 1 write
+  custodian of: none
+  PAT: issued 1 hour ago · lasts until it is evicted
+  lately: 9 calls: 3 reads, 6 writes, 3 refused · 1 row changed
+    read most: ops/runbook (3)
+    wrote most: desk (1), ops/incidents (1)
+  refused lately (2 of 2 clusters):
+    2× runner refused write on ops/ (no_write_grant) · 25 minutes ago
+        fixed since: it now holds write, through a Grant to it by name
+    1× runner refused Rule 1 on folder ops/ (title) (rule_broken) · 5 minutes ago
+        the Rule (in force): "Every ops note has a title."
+        see: library op=rule action=list on=ops/
+  declarations: 1 in all, 1 in the last 7 days, last 5 minutes ago · watch op=declarations bot=@runner
+  desk: 1 filed in all, 0 open
+
+next:   library op=rule action=list on=ops/ · watch op=log bot=@runner · watch op=grants bot=@runner · watch op=stats bot=@runner · watch op=refusals bot=@runner since=7d

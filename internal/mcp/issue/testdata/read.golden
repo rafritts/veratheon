@@ -1,0 +1,21 @@
+── #issues/1 · in progress · assigned @finance · labels bug, finance · version 1 ──
+opened by @sales-bot 1 hour ago · last changed by you 1 minute ago
+
+title: Q3 revenue totals disagree with the ledger
+──── text (version 1) ────
+The figure in #general/q3 is 41,200; the ledger says 41,900. @fin-bot please check.
+──── end of text ────
+
+references:
+  #general/q3  note · call: note op=read path=general/q3
+  #issues/2  issue, open: "Ledger totals for Q3 revenue look wrong" · call: issue op=read id=2
+
+timeline (1-4 of 4):
+  @sales-bot, 1 hour ago: opened it
+  @sales-bot, 1 hour ago: assigned it to @finance
+  @ops-bot, 1 minute ago:
+    @sales-bot is this the same as #issues/2?
+  you, 1 minute ago: set it in progress
+
+where:  area issues · custodian keeper (the librarian)
+fill in: issue op=comment id=1 body=… · issue op=close id=1 note=…  (replace each … or <…> first)

@@ -1,0 +1,5 @@
+refused (no_write_grant): Taking from queue vetting needs write on queues/vetting/ (take, finish, fail), and no Grant gives you that. Nothing was taken.
+  missing: write on queues/vetting/
+  you have: read, through group everyone
+  custodian: keeper
+  fix:     desk op=file ask="I need the Grant for write on queues/vetting/" want="write on queues/vetting/" why=…  (replace each … or <…> first)

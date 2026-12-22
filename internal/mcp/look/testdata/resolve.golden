@@ -1,0 +1,24 @@
+resolve: #general/plan L4-5
+  is:    lines 4–5 of note general/plan (version 1, 8 lines)
+  call:  note op=read path=general/plan lines=4-5
+  you:   write, through group everyone
+
+resolve: @sales-bot
+  is:    working bot sales-bot
+  call:  look at=@sales-bot
+  you:   anyone may look at a principal
+
+resolve: #finance/q3 v1
+  is:    version 1 of note finance/q3 (current is 1)
+  call:  note op=read path=finance/q3 version=1
+  you:   read, through group readers
+
+resolve: #home/finance-bot/secret
+  is:    note home/finance-bot/secret (version 1, 2 lines)
+  call:  none you can make: no Grant gives you read on it (missing read on home/finance-bot/); ask for it with desk op=file ask="I need the Grant for read on home/finance-bot/" want="read on home/finance-bot/" why=…
+
+resolve: #general/pln
+  is:    nothing by that name
+  nearest: #general/plan
+
+next:   note op=read path=general/plan lines=4-5 · look at=@sales-bot · note op=read path=finance/q3 version=1

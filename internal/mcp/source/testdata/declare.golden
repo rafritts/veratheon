@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        source declare  general/report
+  where:      area general · custodian the human (there is no librarian or Chief of Staff)
+  changed:    1 source added: "an email from Ann" (text)
+  checked:    sources: 6 declared · already declared before: 1
+  undo:       none: a declared source is kept; lineage is best-effort and is only ever added to
+  next:       source op=trace item=general/report · look at=general/report
+────────────────────────────────────────────────

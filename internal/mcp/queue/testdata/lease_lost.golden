@@ -1,0 +1,3 @@
+refused (lease_lost): Your lease on i1 lapsed, and writer took the item just now (attempt 2 of 2). Your result was not recorded. Nothing was changed.
+  you have: nothing on i1; writer holds it until 10:10:00 UTC, in 30 min
+  fix:     comment op=add on=@writer body="I had finished i1: …"  (replace each … or <…> first)

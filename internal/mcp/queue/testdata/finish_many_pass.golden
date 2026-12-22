@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        queue finish  i1, i2, i3  (done) · 4 items passed on to writing · the next takers are shown the results
+  where:      queue research → writing · custodian keeper
+  changed:    i1 taken → done · i4 waiting in writing · i2 taken → done · i5 waiting in writing · i3 taken → done · i6 waiting in writing · i7 waiting in writing
+  checked:    standing: you held it · pass: read on queues/writing/ lets you add; no Rule limits who adds · Rules on the next queue: writing: none apply here · references: 1 not found (#general/research); they stay plain text (i1)
+  undo:       final for you: only @keeper (custodian), the librarian and the Chief of Staff can requeue it or drop a pass
+  fill in:    queue op=take queue=research request_id=<new>  (replace each … or <…> first)
+────────────────────────────────────────────────

@@ -1,0 +1,7 @@
+library: view · on=finance/
+  area finance · custodian ops-bot
+  Grants (1 of 3):
+    group fin              write  area finance
+  custodians (1 of 1): finance/ ops-bot
+
+next:   desk op=list

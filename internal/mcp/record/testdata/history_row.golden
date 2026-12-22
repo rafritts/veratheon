@@ -1,0 +1,6 @@
+history of fin_leads row id=1 · 2 changes, newest first (all 2):
+  2026-11-26 09:02:00 · sales-bot · c3 · updated: status "open" → "won", note NULL → "a very long note a very long note a very long note a very l"… · why: "they signed"
+  2026-11-26 09:01:00 · you · c2 · added: id=1, name="Ada", status="open", note=NULL
+long values are cut (…); record op=sql shows the row as it is now.
+
+next:   record op=undo change=c3 dry_run=true · record op=history table=fin_leads

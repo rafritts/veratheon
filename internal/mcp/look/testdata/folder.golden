@@ -1,0 +1,12 @@
+look: general/
+  area general: Shared work, before the librarian has organised anything.
+  custodian the human (there is no librarian or Chief of Staff) · 7 notes you can read
+  tables here are named general_…: a table belongs to the area whose prefix starts its name (CREATE TABLE general_leads) · last change 2 minutes ago by finance-bot
+  general/log-2026-11-24 the latest of 4 notes named log-<date> · 3 minutes ago
+  general/plan           note · v1 · 8 lines · changed by finance-bot 2 minutes ago · "The plan"
+  general/sub/           2 notes · latest b, 3 minutes ago
+  covered: 3 of 3 lines here, standing for 7 of the 7 things under this folder (a subfolder or a group of like-named notes is one line)
+
+where:  area general · custodian the human (there is no librarian or Chief of Staff)
+next:   look at=general/log-2026-11-24 · look at=general/plan · note op=list folder=general/
+fill in: note op=write path=general/… body=…  (replace each … or <…> first)

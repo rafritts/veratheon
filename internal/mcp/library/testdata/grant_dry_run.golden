@@ -1,0 +1,10 @@
+dry run: nothing was changed. Below is exactly what this call would do without dry_run=true.
+
+── veratheon ───────────────────────────────────
+  did:        library grant  write on area finance to group fin  · dry run: not applied
+  where:      area finance · custodian you (the librarian)
+  changed:    1 bot gains: ops-bot (none → write)
+  checked:    reaches: 1 bot through group fin · write or more on area finance: 0 bots before, 1 bot after · items covered: 0 notes · library/: not touched (no Grant can be made on it)
+  undo:       library op=revoke who=@fin level=write on="area finance"
+  next:       library op=view on="area finance" · look at=@fin
+────────────────────────────────────────────────

@@ -1,0 +1,10 @@
+watch op=grants: 4 Grants · 1 unused in the last 30 days · 0 wider than their use · 0 to evicted bots
+  use is every allowed call, by a bot a Grant reaches, on something it covers; calls a bot's rank, custody or home folder allows count too
+  unused (1 of 1), no covered call in 30 days:
+    group everyone write on area issues · made 1 hour ago · reaches 4 bots · unused
+  in use (3 of 3):
+    group everyone write on area general · made 1 hour ago · reaches 4 bots · used by 1: 0 reads, 1 write
+    group crew read on area ops · made 1 hour ago by keeper · reaches 1 bot · used by 1: 3 reads, 0 writes
+    bot runner write on ops/ · made 5 minutes ago by keeper · reaches 1 bot · used by 1: 0 reads, 1 write
+
+next:   library op=revoke who=@everyone level=write on="area issues" dry_run=true · library op=view · watch op=structure

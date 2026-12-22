@@ -1,0 +1,12 @@
+difference in general/b from version 1 (you, just now) to version 3 (librarian-bot, just now)
+moved from general/a to general/b
+1 line added, 0 removed
+--- general/a v1
++++ general/b v3
+@@ -1,2 +1,3 @@
+ # A
+ one
++two
+
+where:  area general · custodian librarian-bot (the librarian)
+next:   note op=history path=general/b · note op=restore path=general/b version=3

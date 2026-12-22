@@ -1,0 +1,13 @@
+dry run: nothing was changed. Below is exactly what this call would do without dry_run=true.
+existing notes that would break it: 2
+  general/reports/a: the text has no heading "Summary".
+  general/reports/old/c: the text has no heading "Summary".
+
+── veratheon ───────────────────────────────────
+  did:        library rule add  Rule 1 on folder general/reports/  · dry run: not applied
+  where:      area general · custodian you (the librarian)
+  changed:    new Rule: headings, headings "Summary"; says "Every report opens with a summary."
+  checked:    existing notes: 3 notes under general/reports/, 2 would break it (listed above); they are not changed or refused, but their next write must satisfy it or declare
+  undo:       library op=rule action=remove id=1
+  next:       library op=rule action=list on=general/reports/ · note op=read path=general/reports/a
+────────────────────────────────────────────────

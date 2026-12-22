@@ -1,0 +1,10 @@
+refused (needs_confirm): Risky: the DELETE has no WHERE and changes 5 rows.
+  fix:     record op=sql sql="DELETE FROM fin_leads" confirm=… request_id=…
+
+Nothing was changed. This is a risky change, so it takes two calls: read what it would do, then send the same call again with confirm=….
+fin_leads: 5 removed (of 5 rows)
+  removed (id=1, name="lead 1", status="won")
+  removed (id=2, name="lead 2", status="open")
+  removed (id=3, name="lead 3", status="won")
+  … and 2 more rows
+marked copy: not needed, nothing would be dropped

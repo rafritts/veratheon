@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        note move  general/reports/archive/a  (version 2)
+  where:      area general · custodian you
+  changed:    moved from general/reports/a to general/reports/archive/a · text unchanged
+  checked:    Rules: none apply here · references to the old path: 1 note rewritten to #general/reports/archive/a (general/x) · sources: none declared
+  undo:       note op=undo path=general/reports/archive/a
+  next:       note op=status path=general/reports/archive/a since=2 · look at=general/reports/archive/
+────────────────────────────────────────────────

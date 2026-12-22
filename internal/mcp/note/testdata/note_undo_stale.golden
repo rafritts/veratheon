@@ -1,0 +1,4 @@
+refused (conflict): Your last change to general/m was version 2, but version 3 by finance-bot, 1 minute ago changed it since. Undo takes back only a change nobody has built on, so nothing was changed. To bring back the note as it was before your change, overwriting what came after, use restore.
+  fix:     note op=restore path=general/m version=1
+
+next:   note op=diff path=general/m from=2 to=3 · note op=history path=general/m

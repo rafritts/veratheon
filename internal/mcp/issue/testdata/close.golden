@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        issue close  #issues/1  (done)
+  where:      area issues · custodian keeper (the librarian)
+  changed:    #issues/1 closed as done (was in progress): "Fixed #general/q3: it is 41,900." · @sales-bot sees it on their plate
+  checked:    standing: it is assigned to you or your group · references: #general/q3 found
+  undo:       issue op=change id=1 status=in_progress note=…
+  next:       issue op=list for=me
+────────────────────────────────────────────────

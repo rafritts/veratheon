@@ -1,0 +1,8 @@
+── veratheon ───────────────────────────────────
+  did:        desk resolve  d1  (granted)
+  where:      the desk · filed by ops-bot just now
+  changed:    d1 granted for ops-bot · Grant made in this call: read on ops/ to bot ops-bot · 1 bot gains: ops-bot (none → read)
+  checked:    reaches: 1 bot · read or more on ops/: 0 bots before, 1 bot after · items covered: 1 note · library/: not touched (no Grant can be made on it) · note: kept for ops-bot
+  undo:       library op=revoke who=@ops-bot level=read on=ops/
+  next:       desk op=list
+────────────────────────────────────────────────

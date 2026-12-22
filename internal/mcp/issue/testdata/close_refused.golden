@@ -1,0 +1,5 @@
+refused (no_manage_grant): Only #issues/1's opener, its assignee (or a member of the assigned group), a holder of manage on issues/, the librarian, the Chief of Staff or the human closes or reopens it.
+  missing: manage on issues/, or being the issue's opener or assignee
+  you have: write, through group everyone
+  custodian: keeper (the librarian)
+  fix:     desk op=file ask="I need the Grant for manage on issues/" want="manage on issues/" why=…  (replace each … or <…> first)
