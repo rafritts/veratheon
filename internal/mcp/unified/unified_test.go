@@ -27,7 +27,7 @@ func setupUnified(t *testing.T) (*app.Server, *Server, string) {
 	dir := t.TempDir()
 	srv, err := app.New(app.Config{
 		ConfigDir:      dir,
-		Port:           4870,
+		Port:           8372,
 		HasFixed:       true,
 		DisableTailnet: true,
 		Build:          app.BuildInfo{ID: "test-mcp"},
@@ -37,7 +37,7 @@ func setupUnified(t *testing.T) (*app.Server, *Server, string) {
 		t.Fatalf("app.New: %v", err)
 	}
 	t.Cleanup(srv.Close)
-	tok, err := WriteAgentFile(dir, 4870)
+	tok, err := WriteAgentFile(dir, 8372)
 	if err != nil {
 		t.Fatalf("WriteAgentFile: %v", err)
 	}
@@ -49,8 +49,8 @@ func setupUnified(t *testing.T) (*app.Server, *Server, string) {
 func mcpRPC(t *testing.T, h http.Handler, tok, wsSlug string, payload map[string]any) map[string]any {
 	t.Helper()
 	b, _ := json.Marshal(payload)
-	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:4870/mcp", bytes.NewReader(b))
-	req.Host = "127.0.0.1:4870"
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8372/mcp", bytes.NewReader(b))
+	req.Host = "127.0.0.1:8372"
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if tok != "" {
@@ -105,8 +105,8 @@ func TestMultiplexerOnlyModeAndGrants(t *testing.T) {
 
 	// Unauthenticated call gets 401.
 	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:4870/mcp", bytes.NewReader(b))
-	req.Host = "127.0.0.1:4870"
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8372/mcp", bytes.NewReader(b))
+	req.Host = "127.0.0.1:8372"
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized {
@@ -211,7 +211,7 @@ func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
 		In:       strings.NewReader(inLines),
 		Out:      &outBuf,
 		Client:   &http.Client{Transport: handlerRT{h: srv}},
-		Endpoint: "http://127.0.0.1:4870/mcp",
+		Endpoint: "http://127.0.0.1:8372/mcp",
 		Token:    tok,
 	})
 	if err != nil && err != io.EOF {

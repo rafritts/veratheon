@@ -5,25 +5,25 @@ import (
 )
 
 func TestOriginsAndHostOnly(t *testing.T) {
-	if got := NormaliseOrigin("my-box.tail.ts.net", 4870); got != "https://my-box.tail.ts.net:4870" {
+	if got := NormaliseOrigin("my-box.tail.ts.net", 8372); got != "https://my-box.tail.ts.net:8372" {
 		t.Fatalf("got %q", got)
 	}
-	if got := NormaliseOrigin("https://My-Box.Tail.ts.net.:443/", 4870); got != "https://my-box.tail.ts.net" {
+	if got := NormaliseOrigin("https://My-Box.Tail.ts.net.:443/", 8372); got != "https://my-box.tail.ts.net" {
 		t.Fatalf("got %q", got)
 	}
-	if got := NormaliseOrigin("https://box.ts.net/path", 4870); got != "" {
+	if got := NormaliseOrigin("https://box.ts.net/path", 8372); got != "" {
 		t.Fatalf("expected empty for path, got %q", got)
 	}
-	if got := CanonicalOrigin("https://box.ts.net:4870"); got != "https://box.ts.net:4870" {
+	if got := CanonicalOrigin("https://box.ts.net:8372"); got != "https://box.ts.net:8372" {
 		t.Fatalf("got %q", got)
 	}
-	if got := CanonicalOrigin("https://BOX.ts.net:4870"); got != "" {
+	if got := CanonicalOrigin("https://BOX.ts.net:8372"); got != "" {
 		t.Fatalf("expected empty for non-canonical uppercase, got %q", got)
 	}
-	if got := HostOnly("LocalHost:4870"); got != "localhost" {
+	if got := HostOnly("LocalHost:8372"); got != "localhost" {
 		t.Fatalf("got %q", got)
 	}
-	if got := HostOnly("[::1]:4870"); got != "[::1]" {
+	if got := HostOnly("[::1]:8372"); got != "[::1]" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -67,27 +67,27 @@ func TestParseRelayPath(t *testing.T) {
 }
 
 func TestReachTargetsAndDecide(t *testing.T) {
-	if !TargetsPort("http://127.0.0.1:4870", 4870) {
+	if !TargetsPort("http://127.0.0.1:8372", 8372) {
 		t.Fatal("expected loopback target match")
 	}
-	if TargetsPort("http://10.0.0.1:4870", 4870) {
+	if TargetsPort("http://10.0.0.1:8372", 8372) {
 		t.Fatal("non-loopback should not match")
 	}
 	cfg := map[string]any{
 		"Web": map[string]any{
-			"mac.tail1.ts.net:4870": map[string]any{
+			"mac.tail1.ts.net:8372": map[string]any{
 				"Handlers": map[string]any{
-					"/": map[string]any{"Proxy": "http://127.0.0.1:4870"},
+					"/": map[string]any{"Proxy": "http://127.0.0.1:8372"},
 				},
 			},
 		},
 	}
-	served, addr := ServedAt(cfg, 4870, "mac.tail1.ts.net")
-	if !served || addr != "https://mac.tail1.ts.net:4870" {
+	served, addr := ServedAt(cfg, 8372, "mac.tail1.ts.net")
+	if !served || addr != "https://mac.tail1.ts.net:8372" {
 		t.Fatalf("unexpected servedAt: %v %q", served, addr)
 	}
-	r := DecideReach(false, nil, true, &TailscaleStatusData{BackendState: "Running", Self: &TailscaleNode{DNSName: "mac.tail1.ts.net."}}, cfg, 4870)
-	if r.State != "serve" || r.Address != "https://mac.tail1.ts.net:4870" {
+	r := DecideReach(false, nil, true, &TailscaleStatusData{BackendState: "Running", Self: &TailscaleNode{DNSName: "mac.tail1.ts.net."}}, cfg, 8372)
+	if r.State != "serve" || r.Address != "https://mac.tail1.ts.net:8372" {
 		t.Fatalf("unexpected reach: %+v", r)
 	}
 }

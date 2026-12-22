@@ -36,7 +36,7 @@ async function check() {
     if (!res.ok) return;
     r = await res.json();
   } catch { return; }
-  const port = Number(location.port) || 4870;
+  const port = Number(location.port) || 8372;
   const text = reachNoticeText(r, port);
   const wrap = $('#term-wrap');
   if (!text || !wrap) return;

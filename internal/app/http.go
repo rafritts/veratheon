@@ -379,7 +379,7 @@ func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts
 	switch parts[2] {
 	case "add":
 		if s.peers.AddManual(body.Origin) == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Give an address like name.example or https://name.example:4870"})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Give an address like name.example or https://name.example:8372"})
 			return
 		}
 	case "remove":

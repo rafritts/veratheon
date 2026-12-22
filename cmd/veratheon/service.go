@@ -45,7 +45,7 @@ func pidAlive(pid int) bool {
 
 func cmdStart(args []string) error {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
-	port := fs.Int("port", envInt("PORT", 4870), "Loopback port")
+	port := fs.Int("port", envInt("PORT", 8372), "Loopback port")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -161,7 +161,7 @@ func cmdStatus(args []string) error {
 		return err
 	}
 	cred, err := unified.ReadAgentFile(*configDir)
-	port := envInt("PORT", 4870)
+	port := envInt("PORT", 8372)
 	if err == nil && cred.Port > 0 {
 		port = cred.Port
 	}
@@ -245,7 +245,7 @@ func cmdConnect(args []string) error {
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	hostname := fs.String("hostname", "", "Tailscale device hostname")
 	authKey := fs.String("auth-key", "", "Optional Tailscale auth key (never persisted)")
-	port := fs.Int("port", envInt("PORT", 4870), "Local Veratheon server port")
+	port := fs.Int("port", envInt("PORT", 8372), "Local Veratheon server port")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

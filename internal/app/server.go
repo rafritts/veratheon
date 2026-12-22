@@ -118,7 +118,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	if cfg.PeerPort <= 0 {
-		cfg.PeerPort = 4870
+		cfg.PeerPort = 8372
 	}
 	if cfg.Tag == "" {
 		cfg.Tag = envAny("TAG")

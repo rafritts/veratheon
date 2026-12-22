@@ -419,7 +419,7 @@ func (t *ReachTracker) Port() int {
 	if t.portFn != nil {
 		return t.portFn()
 	}
-	return 4870
+	return 8372
 }
 
 // Last returns the most recent cached ReachState without waiting.

@@ -12,7 +12,7 @@ Self-hostable, single-binary pure-Go terminal multiplexer, local SQLite workspac
 ```bash
 make build
 ./bin/veratheon serve
-# Open http://127.0.0.1:4870
+# Open http://127.0.0.1:8372
 ```
 
 Or install as a user service (`launchd` on macOS, `systemd --user` on Linux):

@@ -13,7 +13,7 @@ func newTestServer(t *testing.T) *Server {
 	t.Helper()
 	s, err := New(Config{
 		ConfigDir:      t.TempDir(),
-		Port:           4870,
+		Port:           8372,
 		HasFixed:       true,
 		DisableLocalWS: true,
 		DisableTailnet: true,
@@ -48,7 +48,7 @@ func doReq(s *Server, method, target, host, origin string, body any) *httptest.R
 
 func TestStaticAndHTMLInjection(t *testing.T) {
 	s := newTestServer(t)
-	rec := doReq(s, http.MethodGet, "/", "127.0.0.1:4870", "", nil)
+	rec := doReq(s, http.MethodGet, "/", "127.0.0.1:8372", "", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET / status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -63,7 +63,7 @@ func TestStaticAndHTMLInjection(t *testing.T) {
 		t.Fatal("missing ETag")
 	}
 	req304 := httptest.NewRequest(http.MethodGet, "/", nil)
-	req304.Host = "127.0.0.1:4870"
+	req304.Host = "127.0.0.1:8372"
 	req304.Header.Set("If-None-Match", etag)
 	rec304 := httptest.NewRecorder()
 	s.ServeHTTP(rec304, req304)
@@ -72,7 +72,7 @@ func TestStaticAndHTMLInjection(t *testing.T) {
 	}
 
 	for _, asset := range []string{"/vendor/xterm/lib/xterm.js", "/vendor/hljs/core.js", "/icons/agents/claude.svg"} {
-		r := doReq(s, http.MethodGet, asset, "127.0.0.1:4870", "", nil)
+		r := doReq(s, http.MethodGet, asset, "127.0.0.1:8372", "", nil)
 		if r.Code != http.StatusOK {
 			t.Errorf("GET %s status=%d", asset, r.Code)
 		}
@@ -83,20 +83,20 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 	s := newTestServer(t)
 
 	// Host header guard.
-	if rec := doReq(s, http.MethodGet, "/api/build", "evil.example:4870", "", nil); rec.Code != http.StatusForbidden {
+	if rec := doReq(s, http.MethodGet, "/api/build", "evil.example:8372", "", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for foreign Host, got %d", rec.Code)
 	}
 	// Foreign Origin guard.
-	if rec := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:4870", "https://evil.example", nil); rec.Code != http.StatusForbidden {
+	if rec := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "https://evil.example", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for foreign Origin, got %d", rec.Code)
 	}
 	// Write without Origin refused.
-	if rec := doReq(s, http.MethodPut, "/api/host", "127.0.0.1:4870", "", map[string]any{"name": "x"}); rec.Code != http.StatusForbidden {
+	if rec := doReq(s, http.MethodPut, "/api/host", "127.0.0.1:8372", "", map[string]any{"name": "x"}); rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for write with no Origin, got %d", rec.Code)
 	}
 
 	// Valid GET /api/build.
-	rec := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:4870", "", nil)
+	rec := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/build status=%d", rec.Code)
 	}
@@ -106,7 +106,7 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 	}
 
 	// Valid PUT /api/host with same-origin.
-	rec = doReq(s, http.MethodPut, "/api/host", "127.0.0.1:4870", "http://127.0.0.1:4870", map[string]any{"name": "macmini", "color": "blue"})
+	rec = doReq(s, http.MethodPut, "/api/host", "127.0.0.1:8372", "http://127.0.0.1:8372", map[string]any{"name": "macmini", "color": "blue"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT /api/host status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -115,7 +115,7 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 	}
 
 	// Valid PUT /api/host/agents.
-	rec = doReq(s, http.MethodPut, "/api/host/agents", "127.0.0.1:4870", "http://127.0.0.1:4870", map[string]any{"enabled": false, "terminals": true})
+	rec = doReq(s, http.MethodPut, "/api/host/agents", "127.0.0.1:8372", "http://127.0.0.1:8372", map[string]any{"enabled": false, "terminals": true})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT /api/host/agents status=%d", rec.Code)
 	}
@@ -125,7 +125,7 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 
 	// Overview, peers, push, device-settings.
 	for _, ep := range []string{"/api/host/overview", "/api/host/reach", "/api/peers", "/api/push", "/api/device-settings"} {
-		r := doReq(s, http.MethodGet, ep, "127.0.0.1:4870", "", nil)
+		r := doReq(s, http.MethodGet, ep, "127.0.0.1:8372", "", nil)
 		if r.Code != http.StatusOK {
 			t.Errorf("GET %s status=%d body=%s", ep, r.Code, r.Body.String())
 		}

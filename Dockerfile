@@ -15,9 +15,9 @@ COPY --from=builder /out/veratheon /usr/local/bin/veratheon
 COPY --from=builder /out/vthlog /usr/local/bin/vthlog
 
 ENV VERATHEON_HOME=/data/veratheon
-ENV PORT=4870
+ENV PORT=8372
 VOLUME ["/data/veratheon"]
-EXPOSE 4870
+EXPOSE 8372
 
 ENTRYPOINT ["/usr/local/bin/veratheon"]
-CMD ["serve", "--port", "4870"]
+CMD ["serve", "--port", "8372"]

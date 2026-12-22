@@ -134,7 +134,7 @@ export function allowedFromMeta(content) {
   return new Set(content.split(/\s+/).filter((o) => /^https?:\/\/[^\s/]+$/.test(o)));
 }
 
-// Whether the page was opened at a loopback address (http://127.0.0.1:4870 on the host
+// Whether the page was opened at a loopback address (http://127.0.0.1:8372 on the host
 // itself): an origin no peer trusts, so peers are reached only through the relay.
 export function isLoopbackPage(loc) {
   return !!loc && loc.protocol === 'http:' && /^(127(\.\d{1,3}){3}|localhost|\[::1\])$/.test(loc.hostname);

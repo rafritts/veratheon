@@ -77,7 +77,7 @@ func printUsage() {
 	fmt.Print(`Veratheon — self-hosted terminal multiplexer, local workspace engine & unified MCP server
 
 Usage:
-  veratheon serve [--port 4870]     Run the server in the foreground
+  veratheon serve [--port 8372]     Run the server in the foreground
   veratheon start                   Start the background server (launchd / systemd / daemon)
   veratheon stop                    Stop the background server
   veratheon restart                 Restart the background server
@@ -93,9 +93,9 @@ Usage:
 
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	defaultPort := envInt("PORT", 4870)
+	defaultPort := envInt("PORT", 8372)
 	port := fs.Int("port", defaultPort, "Loopback TCP port to listen on (0 for ephemeral)")
-	peerPort := fs.Int("peer-port", envIntAny("PEER_PORT", 4870), "Port peers publish on")
+	peerPort := fs.Int("peer-port", envIntAny("PEER_PORT", 8372), "Port peers publish on")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config and data directory")
 	tmuxSocket := fs.String("tmux-socket", envStrAny("TMUX_SOCKET"), "Private tmux server socket (-L)")
 	tag := fs.String("tag", envStrAny("TAG"), "Session ownership tag (default: main)")
