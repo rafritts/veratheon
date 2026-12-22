@@ -17,7 +17,10 @@ fi
 mkdir -p "$PREFIX"
 install -m 755 "$ROOT/bin/veratheon" "$PREFIX/veratheon"
 install -m 755 "$ROOT/bin/vthlog" "$PREFIX/vthlog"
-echo "Installed veratheon and vthlog to $PREFIX"
+if [ -x "$ROOT/bin/veratheon-tray" ]; then
+  install -m 755 "$ROOT/bin/veratheon-tray" "$PREFIX/veratheon-tray"
+fi
+echo "Installed veratheon, vthlog, and veratheon-tray to $PREFIX"
 
 case "$(uname -s)" in
   Darwin)

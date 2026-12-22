@@ -5,7 +5,7 @@ GIT_REV := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.buildVersion=$(GIT_REV) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT)
 
-.PHONY: check fmt vet size unit build install logs
+.PHONY: check fmt vet size unit build build-tray install logs
 
 check: fmt vet size unit
 
@@ -20,11 +20,16 @@ size:
 
 unit:
 	go test ./internal/... ./cmd/... ./web/... ./test/guard/...
+	cd cmd/veratheon-tray && go test ./...
 
-build:
+build: build-tray
 	mkdir -p bin
 	go build -ldflags "$(LDFLAGS)" -o bin/veratheon ./cmd/veratheon
 	go build -ldflags "-s -w" -o bin/vthlog ./cmd/vthlog
+
+build-tray:
+	mkdir -p bin
+	cd cmd/veratheon-tray && go build -ldflags "-s -w" -o ../../bin/veratheon-tray .
 
 install: build
 	./scripts/install.sh

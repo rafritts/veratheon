@@ -54,6 +54,8 @@ func main() {
 		err = cmdMCP(args)
 	case "workspace", "ws":
 		err = cmdWorkspace(args)
+	case "tray":
+		err = cmdTray(args)
 	case "version", "-v", "--version":
 		fmt.Printf("veratheon %s", buildVersion)
 		if buildGit != "" {
@@ -87,6 +89,7 @@ Usage:
   veratheon disconnect              Disconnect built-in Tailscale
   veratheon mcp                     Run the unified MCP server over stdio
   veratheon workspace <cmd>         Manage local SQLite workspaces (init, list, attach, export)
+  veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
   veratheon version                 Print version info
 `)
 }
