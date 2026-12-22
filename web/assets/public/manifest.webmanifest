@@ -1,13 +1,13 @@
 {
-  "name": "Tyrant",
-  "short_name": "Tyrant",
-  "description": "tmux sessions in your pocket",
+  "name": "Veratheon",
+  "short_name": "Veratheon",
+  "description": "Terminal multiplexer & local workspace engine",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#101216",
-  "theme_color": "#101216",
+  "background_color": "#101010",
+  "theme_color": "#101010",
   "icons": [
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

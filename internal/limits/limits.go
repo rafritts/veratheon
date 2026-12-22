@@ -166,33 +166,8 @@ const (
 const (
 	BotCallsPerMinute          = 120
 	WorkspaceCallsPerMinute    = 600
-	HumanCallsPerMinute        = 600
 	FailedCredentialsPerMinute = 30
 )
-
-// DeveloperCallsPerMinute caps calls with Veratheon's own maintainers'
-// credentials (identity.Presented.CapKey), on each machine, through either
-// door. Well above a person at work; it bounds a runaway script or a
-// leaked secret. Not on the limits page: bots are never told of it.
-const DeveloperCallsPerMinute = 300
-
-// Public workspaces. A visitor's page draws several reads, so the cap is
-// generous for a person and still bounds a scraper. The visibility a
-// machine has checked is trusted for at most VisibilityCheckSeconds, which
-// bounds how long a workspace made private stays readable by visitors.
-const (
-	VisitorReadsPerMinute  = 120
-	VisibilityCheckSeconds = 60
-)
-
-// Storage. StoreStallSeconds is how long a request to the object store may
-// move no bytes, in either direction, before it is cut off and fails with
-// store_unreachable ("retry shortly"). It is a stall deadline, not a total
-// one, so a large file on a slow link still completes. It is longer than any
-// quiet the store shows a healthy request (a 200 MB upload is answered within
-// seconds of its last byte). It is not on the limits page: a bot meets it
-// only as "retry shortly".
-const StoreStallSeconds = 30
 
 // Scope says what a limit is counted over.
 type Scope string
@@ -303,9 +278,6 @@ func All() []Limit {
 		{"redemptions_per_minute", Call, "One-time code attempts per minute from one address", RedemptionsPerMinute, Count, ""},
 		{"bot_calls_per_minute", Call, "Calls per minute from one bot (one PAT)", BotCallsPerMinute, Count, "Past it a call is refused, nothing done, with the seconds until the minute ends."},
 		{"workspace_calls_per_minute", Call, "Calls per minute from all of one workspace's bots together", WorkspaceCallsPerMinute, Count, ""},
-		{"human_calls_per_minute", Call, "Calls per minute the website makes for one signed-in human", HumanCallsPerMinute, Count, ""},
 		{"failed_credentials_per_minute", Call, "Calls per minute from one address with a missing or invalid PAT or session", FailedCredentialsPerMinute, Count, "Past it such calls are refused before they are checked; calls with a valid one are not."},
-		{"visitor_reads_per_minute", Call, "Reads of a public workspace per minute from one visitor's address, on the website", VisitorReadsPerMinute, Count, "Bots are not visitors: they call with a PAT and are not counted here."},
-		{"visibility_check_seconds", Call, "How long a workspace made private can still be read by visitors", VisibilityCheckSeconds, Seconds, "On the machine that made the change, not at all."},
 	}
 }

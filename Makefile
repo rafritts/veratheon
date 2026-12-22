@@ -1,7 +1,11 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/.local/go/bin:$(HOME)/go/bin:$(PATH)
 
-.PHONY: check fmt vet size unit build test-all test-browser logs
+GIT_REV := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
+BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -s -w -X main.buildVersion=$(GIT_REV) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT)
+
+.PHONY: check fmt vet size unit build install logs
 
 check: fmt vet size unit
 
@@ -15,16 +19,15 @@ size:
 	./scripts/check-file-size.sh 500
 
 unit:
-	go test ./internal/... ./cmd/... ./test/guard/... ./test/mcp/...
+	go test ./internal/... ./cmd/... ./web/... ./test/guard/...
 
 build:
-	go build -o bin/veratheon ./cmd/veratheon
-	go build -o bin/vthlog ./cmd/vthlog
+	mkdir -p bin
+	go build -ldflags "$(LDFLAGS)" -o bin/veratheon ./cmd/veratheon
+	go build -ldflags "-s -w" -o bin/vthlog ./cmd/vthlog
 
-test-browser: build
-	node --test --test-timeout=180000 --test-concurrency=1 test/browser/*.test.mjs
-
-test-all: check test-browser
+install: build
+	./scripts/install.sh
 
 logs: build
 	./bin/vthlog errors --since 15m

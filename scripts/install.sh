@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PREFIX="${VERATHEON_PREFIX:-$HOME/.local/bin}"
+
+if ! command -v tmux >/dev/null 2>&1; then
+  echo "veratheon install: tmux 3.4+ is required (install via brew install tmux or apt install tmux)." >&2
+  exit 1
+fi
+
+if [ ! -x "$ROOT/bin/veratheon" ]; then
+  echo "Building veratheon..."
+  (cd "$ROOT" && make build)
+fi
+
+mkdir -p "$PREFIX"
+install -m 755 "$ROOT/bin/veratheon" "$PREFIX/veratheon"
+install -m 755 "$ROOT/bin/vthlog" "$PREFIX/vthlog"
+echo "Installed veratheon and vthlog to $PREFIX"
+
+case "$(uname -s)" in
+  Darwin)
+    PLIST="$HOME/Library/LaunchAgents/com.veratheon.server.plist"
+    mkdir -p "$(dirname "$PLIST")"
+    cat >"$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.veratheon.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$PREFIX/veratheon</string>
+    <string>serve</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$HOME/.veratheon/server.log</string>
+  <key>StandardErrorPath</key><string>$HOME/.veratheon/server.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PREFIX</string>
+  </dict>
+</dict>
+</plist>
+EOF
+    echo "Wrote launchd user agent: $PLIST"
+    ;;
+  Linux)
+    UNIT="$HOME/.config/systemd/user/veratheon.service"
+    mkdir -p "$(dirname "$UNIT")"
+    cat >"$UNIT" <<EOF
+[Unit]
+Description=Veratheon terminal multiplexer and local workspace server
+After=network-online.target
+
+[Service]
+ExecStart=$PREFIX/veratheon serve
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+    systemctl --user daemon-reload || true
+    echo "Wrote systemd user unit: $UNIT"
+    ;;
+esac
+
+echo "Next steps:"
+echo "  1. Ensure $PREFIX is on your PATH"
+echo "  2. Start the server: veratheon start"
+echo "  3. Connect remote devices: veratheon connect"
+echo "  4. Add MCP server to your coding agent: veratheon mcp"

@@ -21,7 +21,7 @@ func opts(files ...string) (*Options, *bytes.Buffer, *bytes.Buffer) {
 	var out, errOut bytes.Buffer
 	return &Options{
 		Files: files, Out: &out, ErrOut: &errOut, Since: "all", Over: 2 * time.Second, N: 50,
-		Root: "/src/veratheon-app", Module: "github.com/rafritts/veratheon-tyrant",
+		Root: "/src/veratheon-tyrant", Module: "github.com/rafritts/veratheon-tyrant",
 		PollEvery: 10 * time.Millisecond, Now: func() time.Time { return now },
 	}, &out, &errOut
 }

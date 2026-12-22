@@ -21,8 +21,8 @@ const standalone = () => navigator.standalone === true || !!window.matchMedia?.(
 
 // Why notifications cannot be turned on here, or '' when they can.
 export function unavailable() {
-  if (!window.isSecureContext) return 'Needs a secure address: open Tyrant at its https:// address.';
-  if (ios && !standalone()) return 'On iPhone and iPad: Share, Add to Home Screen, then turn this on in Tyrant from the Home Screen.';
+  if (!window.isSecureContext) return 'Needs a secure address: open Veratheon at its https:// address.';
+  if (ios && !standalone()) return 'On iPhone and iPad: Share, Add to Home Screen, then turn this on in Veratheon from the Home Screen.';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'This browser cannot show notifications from a web page.';
   if (Notification.permission === 'denied') return 'Notifications are blocked for this site: allow them in the browser’s site settings, then turn this on.';
   return '';

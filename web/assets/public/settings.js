@@ -102,7 +102,7 @@ export const SETTINGS = [
     // to this browser, as the permission and the subscription are.
     group: 'attention', key: 'notify', type: 'toggle', default: false, local: true,
     label: 'Notifications',
-    hint: 'When a session wants you and you are not looking, even with Tyrant closed.',
+    hint: 'When a session wants you and you are not looking, even with Veratheon closed.',
   },
   {
     group: 'attention', key: 'attentionTitle', type: 'toggle', default: true,

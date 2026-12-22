@@ -14,15 +14,15 @@ const POSE = { from: { y: -10, scale: 0.96, opacity: 0 }, origin: 'top right' };
 export function reachNoticeText(r, port) {
   switch (r?.state) {
     case 'none':
-      return ['Other devices can’t open Tyrant yet: this host isn’t on Tailscale. To connect it, run', 'tyrant connect'];
+      return ['Other devices can’t open Veratheon yet: this host isn’t on Tailscale. To connect it, run', 'veratheon connect'];
     case 'machine-tailscale-not-served':
-      return [`Other devices can’t open Tyrant yet: Tailscale runs here but doesn’t serve port ${port}. Run`, `tailscale serve --bg --https=${port} http://127.0.0.1:${port}`];
+      return [`Other devices can’t open Veratheon yet: Tailscale runs here but doesn’t serve port ${port}. Run`, `tailscale serve --bg --https=${port} http://127.0.0.1:${port}`];
     case 'built-in-pending':
-      if (r.waiting === 'sign-in') return ['Other devices can’t open Tyrant yet: built-in Tailscale is waiting for you to sign in. Run', 'tyrant connect'];
-      if (r.waiting === 'approval') return ['Other devices can’t open Tyrant yet: the device is waiting for approval on your tailnet. See', 'tyrant status'];
-      if (r.waiting === 'settings') return ['Other devices can’t open Tyrant yet: your tailnet needs a setting turned on. See', 'tyrant status'];
+      if (r.waiting === 'sign-in') return ['Other devices can’t open Veratheon yet: built-in Tailscale is waiting for you to sign in. Run', 'veratheon connect'];
+      if (r.waiting === 'approval') return ['Other devices can’t open Veratheon yet: the device is waiting for approval on your tailnet. See', 'veratheon status'];
+      if (r.waiting === 'settings') return ['Other devices can’t open Veratheon yet: your tailnet needs a setting turned on. See', 'veratheon status'];
       if (r.waiting === 'starting') return null;
-      return ['Other devices can’t open Tyrant yet: built-in Tailscale isn’t running. See', 'tyrant status'];
+      return ['Other devices can’t open Veratheon yet: built-in Tailscale isn’t running. See', 'veratheon status'];
     default:
       return null;
   }

@@ -1,6 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#e6b450"/>
-  <path d="M8 12V3l4 5 4-5 4 5 4-5v9z" fill="#000"/>
-  <path d="M5.5 15.5l5.5 3.5-5.5 3.5M26.5 15.5l-5.5 3.5 5.5 3.5" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="12" y="25" width="8" height="3" rx="1" fill="#000"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Veratheon">
+  <defs>
+    <clipPath id="flagClip">
+      <rect x="0" y="0" width="600" height="400"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#flagClip)">
+    <polygon points="0.00,0 145.99,0 16.03,400 -129.97,400" fill="#FFF8DC"/>
+    <polygon points="145.99,0 291.99,0 162.02,400 16.03,400" fill="#E31C23"/>
+    <polygon points="291.99,0 437.98,0 308.01,400 162.02,400" fill="#007A33"/>
+    <polygon points="437.98,0 583.97,0 454.01,400 308.01,400" fill="#005EB8"/>
+    <polygon points="583.97,0 729.97,0 600.00,400 454.01,400" fill="#2A3439"/>
+  </g>
 </svg>

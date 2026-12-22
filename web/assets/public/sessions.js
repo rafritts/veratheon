@@ -362,11 +362,11 @@ function drawTop(currentKey, multi, attention) {
     const after = ['#title-host', '#title-badge', '#conn-label'].map((s) => $(s)).filter((e) => e && !e.hidden);
     const before = new Map(after.map((e) => [e, e.getBoundingClientRect().left]));
     const name = $('#title-name');
-    const text = cur ? lab : currentKey ? '…' : 'Tyrant';
+    const text = cur ? lab : currentKey ? '…' : 'Veratheon';
     if (name.textContent !== text) crossfade(name, () => { name.textContent = text; }, fade);
     // The bar's own copy of the app's name steps aside while the title reads it (style.css).
-    $('#topbar').classList.toggle('title-is-name', text === 'Tyrant');
-    setBaseTitle(cur ? `${lab} · Tyrant` : 'Tyrant');
+    $('#topbar').classList.toggle('title-is-name', text === 'Veratheon');
+    setBaseTitle(cur ? `${lab} · Veratheon` : 'Veratheon');
     const titleIcon = $('#title-icon');
     if (cur) {
       const next = Object.assign(iconEl(cur), { id: 'title-icon' });
