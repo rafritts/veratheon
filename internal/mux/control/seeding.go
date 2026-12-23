@@ -24,7 +24,7 @@ func (a *Attachment) seed(target string, prefix []string) {
 	cmds := append([]string{}, prefix...)
 	cmds = append(cmds,
 		fmt.Sprintf(`display-message -p -t '%s' "%s"`, target, stateFormat()),
-		fmt.Sprintf("capture-pane -p -e -J -S -%d -E -1 -t '%s'", historyLines, target),
+		fmt.Sprintf("capture-pane -p -e -J -S -%d -E -1 -t '%s'", initialHistoryLines, target),
 		fmt.Sprintf("capture-pane -p -e -q -a -t '%s'", target),
 		fmt.Sprintf("capture-pane -p -e -t '%s'", target),
 		fmt.Sprintf("capture-pane -p -P -C -t '%s'", target),
@@ -100,10 +100,20 @@ func (a *Attachment) finishSeed(r []cmdResult) {
 		buf.Write(tmux.UnescapeOctal(bytes.Join(r[4].lines, nil)))
 	}
 	a.tf.Reset()
+	a.dropOutput()
 	if wantStatus {
 		a.setStatus(sw)
 	}
-	a.sendCtl(map[string]any{"t": "seed", "cols": w, "rows": h, "pane": vp, "owner": owner})
+	histLoaded := min(histSize, initialHistoryLines)
+	a.sendCtl(map[string]any{
+		"t":             "seed",
+		"cols":          w,
+		"rows":          h,
+		"pane":          vp,
+		"owner":         owner,
+		"historyTotal":  histSize,
+		"historyLoaded": histLoaded,
+	})
 	a.tellColours(true)
 	_ = a.ws.SendBinary(buf.Bytes())
 

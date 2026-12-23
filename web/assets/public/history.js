@@ -12,11 +12,14 @@
 import { pathAtIndex } from './paths.js';
 import { cellLinkId, linkUri, classifyLink } from './links.js';
 import { URL_RE, xterm256, cellSize, applyCellMetrics, indexAtColumn, rowRuns, PRIVATE_USE, CELL_FILLING } from './term-util.js';
+import { ansiLineHTML } from './ansi-row.js';
 
-const CHUNK = 128;        // rows per chunk (chunks skip rendering while offscreen)
-const SYNC_NEWEST = 400;  // rows built synchronously on rebuild; older ones arrive idle
-const IDLE_BATCH = 600;   // rows per idle step while back-filling
-const STALE_MAX = 3000;   // trimmed rows we tolerate keeping while the user is scrolled up
+const CHUNK = 128;          // rows per chunk (chunks skip rendering while offscreen)
+const SYNC_NEWEST = 200;    // rows built synchronously on rebuild; older ones arrive idle
+const IDLE_BATCH = 200;     // rows per idle step while back-filling
+const STALE_MAX = 2000;     // trimmed rows we tolerate keeping while the user is scrolled up
+const PINNED_MAX_ROWS = 400;// max rows kept in DOM while pinned at bottom (trims lazy remote rows)
+const PAGE_SIZE = 300;      // older tmux history rows fetched per scroll-up page
 
 const idle = window.requestIdleCallback
   ? (fn) => window.requestIdleCallback(fn, { timeout: 120 })
@@ -45,11 +48,18 @@ export class History {
     this.links = new Map();
 
     this.chunks = []; // [{ el, n }]
-    this.rows = 0;    // rows in the DOM
-    this.start = 0;   // buffer line of the first *current* row (after stale ones)
+    this.rows = 0;    // rows in the DOM (remoteRows + stale + (end - start))
+    this.start = 0;   // buffer line of the first *current* row (after remoteRows + stale)
     this.end = 0;     // buffer line after the last row
     this.staleMax = STALE_MAX;
-    this.stale = 0;   // rows at the top for lines xterm has already trimmed
+    this.stale = 0;   // rows for lines xterm has already trimmed
+    this.remoteRows = 0;    // lazily-fetched older tmux rows prepended above xterm's buffer
+    this.historyTotal = 0;  // tmux history_size reported at last seed
+    this.hasMore = false;
+    this.loadingMore = false;
+    this.loadGen = 0;
+    this.fetchHistory = null;
+    this.topNear = false;
     this.marker = null;
     this.markerLine = 0;
     this.fillTo = 0;  // back-fill: buffer lines [fillFrom, start) still to prepend
@@ -62,6 +72,16 @@ export class History {
     this.holding = false;
     this._raf = 0;
     el.style.color = theme.foreground;
+
+    // Top sentinel + subtle loading indicator for lazy scroll-up history pagination.
+    this.topSentinel = document.createElement('div');
+    this.topSentinel.className = 'h-top-sentinel';
+    this.moreEl = document.createElement('div');
+    this.moreEl.className = 'h-more';
+    this.moreEl.textContent = 'Loading older output…';
+    this.moreEl.hidden = true;
+    el.append(this.topSentinel, this.moreEl);
+
     term.onWriteParsed(() => this.schedule());
     term.onResize(() => { if (term.cols !== this.cols) { this.cols = term.cols; this.needRebuild = true; } this.schedule(); });
 
@@ -74,6 +94,12 @@ export class History {
       const e = ents[ents.length - 1];
       this.setPinned(e.isIntersecting);
     }, { root: scroller, rootMargin: '0px 0px 4px 0px', threshold: 0 }).observe(this.sentinel);
+
+    new IntersectionObserver((ents) => {
+      const e = ents[ents.length - 1];
+      this.topNear = e.isIntersecting;
+      if (this.topNear && !this.pinned) this.maybeLoadOlder();
+    }, { root: scroller, rootMargin: '400px 0px 0px 0px', threshold: 0 }).observe(this.topSentinel);
     // Size changes (keyboard, rotation, font size, grid size) keep a pinned view pinned. These
     // callbacks run after layout and before paint, so there is no visible jump.
     const ro = new ResizeObserver(() => { this.measureIfChanged(); if (this.pinned) this.toBottom(); });
@@ -83,6 +109,15 @@ export class History {
 
   // The next output is a seed (full reset + history): don't mirror the half-written state.
   hold() { this.holding = true; }
+  setRemoteMeta({ historyTotal = 0, historyLoaded = 0, fetchHistory = null } = {}) {
+    this.loadGen++;
+    this.loadingMore = false;
+    this.moreEl.hidden = true;
+    this.remoteRows = 0;
+    this.historyTotal = Math.max(0, Number(historyTotal) || 0);
+    this.fetchHistory = fetchHistory;
+    this.hasMore = !!fetchHistory && this.historyTotal > Math.max(0, Number(historyLoaded) || 0);
+  }
   release() {
     this.holding = false;
     this.needRebuild = true;
@@ -114,14 +149,15 @@ export class History {
 
   get atBottom() {
     const sc = this.scroller;
-    return sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
+    return sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 6;
   }
 
   setPinned(p) {
     if (p === this.pinned) return;
     this.pinned = p;
     this.onPinnedChange(p);
-    if (p && this.stale) this.schedule();
+    if (p && (this.stale || this.rows > PINNED_MAX_ROWS)) this.schedule();
+    if (!p && (this.topNear || this.scroller.scrollTop < 400)) this.maybeLoadOlder();
   }
 
   toBottom() {
@@ -138,7 +174,7 @@ export class History {
     const t = this.term;
     if (this.hidden || y >= t.buffer.normal.baseY) { this.toBottom(); return null; }
     if (y < this.start) return null;
-    const top = this.el.offsetTop + (this.stale + y - this.start) * this.ch;
+    const top = this.el.offsetTop + (this.remoteRows + this.stale + y - this.start) * this.ch;
     const sc = this.scroller;
     sc.scrollTop = Math.max(0, top - sc.clientHeight / 3);
     this.setPinned(false);
@@ -214,7 +250,7 @@ export class History {
         // cleared it). If the user is reading history, keep what they see as stale rows
         // and add the new lines below instead of rebuilding under them.
         if (!this.pinned && this.rows && this.fillTo <= 0) {
-          this.stale = this.rows;
+          this.stale = this.rows - this.remoteRows;
           this.start = this.end = this.fillTo = 0;
         } else this.needRebuild = true;
       } else trimmed = this.markerLine - this.marker.line;
@@ -226,7 +262,11 @@ export class History {
       return;
     }
 
-    const wasPinned = this.pinned;
+    const wasPinned = this.pinned && this.atBottom;
+    if (!wasPinned && this.pinned) {
+      this.pinned = false;
+      this.onPinnedChange(false);
+    }
     let topDelta = 0; // rows added (+) or removed (-) above the user's view
 
     if (trimmed) {
@@ -239,26 +279,54 @@ export class History {
     // Rows for lines xterm has trimmed stay while the user is reading up there (changing
     // scrollTop would also stop a fling). Past a limit, drop the ones well above the view.
     if (this.stale && (wasPinned || this.stale > this.staleMax)) {
-      let n = this.stale;
+      let n = this.stale + (wasPinned ? this.remoteRows : 0);
       if (!wasPinned) {
         const above = Math.floor(this.scroller.scrollTop / this.ch) - 2 * this.term.rows;
-        n = Math.max(0, Math.min(n, above));
+        n = Math.max(0, Math.min(this.remoteRows + this.stale, above));
       }
-      if (n) {
-        this.removeTop(n);
-        topDelta -= n;
-        this.stale -= n;
+      if (n > 0) {
+        const dropRemote = Math.min(n, this.remoteRows);
+        const dropStale = Math.min(n - dropRemote, this.stale);
+        const totalDrop = dropRemote + dropStale;
+        if (totalDrop > 0) {
+          this.removeTop(totalDrop);
+          topDelta -= totalDrop;
+          this.remoteRows -= dropRemote;
+          this.stale -= dropStale;
+          if (dropRemote > 0) this.hasMore = !!this.fetchHistory;
+        }
       }
     }
     if (this.end > baseY) {
       // Rows grew: xterm pulled lines back from scrollback onto the screen.
-      const n = Math.min(this.end - baseY, this.rows - this.stale);
+      const n = Math.min(this.end - baseY, this.rows - this.remoteRows - this.stale);
       this.removeBottom(n);
       this.end -= n;
       if (this.end < this.start) { this.start = this.end; }
     } else if (this.end < baseY) {
       this.appendRows(this.html(this.end, baseY), baseY - this.end);
       this.end = baseY;
+    }
+    // While pinned at the bottom, keep the DOM compact (<= PINNED_MAX_ROWS) by trimming old
+    // rows off the top (remote first, then stale, then older xterm rows). They reload on demand
+    // whenever the user scrolls back up.
+    if (wasPinned && this.rows > PINNED_MAX_ROWS) {
+      let drop = this.rows - PINNED_MAX_ROWS;
+      const dropRemote = Math.min(drop, this.remoteRows);
+      drop -= dropRemote;
+      const dropStale = Math.min(drop, this.stale);
+      drop -= dropStale;
+      const dropBuf = Math.min(drop, Math.max(0, this.end - this.start));
+      const totalDrop = dropRemote + dropStale + dropBuf;
+      if (totalDrop > 0) {
+        this.removeTop(totalDrop);
+        this.remoteRows -= dropRemote;
+        this.stale -= dropStale;
+        this.start += dropBuf;
+        this.fillTo = Math.max(this.fillTo, this.start);
+        if (dropRemote > 0 || dropStale > 0 || this.start > 0) this.hasMore = !!this.fetchHistory;
+        topDelta -= totalDrop;
+      }
     }
     this.placeMarker();
     if (wasPinned) this.toBottom();
@@ -277,27 +345,109 @@ export class History {
     const buf = this.term.buffer.normal;
     this.needRebuild = false;
     this.fillGen++;
+    this.loadGen++;
+    this.loadingMore = false;
+    this.moreEl.hidden = true;
     this.measure();
     for (const c of this.chunks) c.el.remove();
     this.chunks = [];
     this.rows = 0;
     this.stale = 0;
+    this.remoteRows = 0;
     const baseY = buf.baseY;
     const from = Math.max(0, baseY - SYNC_NEWEST);
     this.start = from;
     this.end = baseY;
     if (baseY > from) this.appendRows(this.html(from, baseY), baseY - from);
     this.fillTo = from;
+    this.hasMore = !!this.fetchHistory && (this.historyTotal > baseY || from > 0);
     this.placeMarker();
     this.toBottom();
-    if (this.fillTo > 0) this.backfill(this.fillGen);
+    // Only backfill immediately if restoring a scrolled-up anchor; otherwise older rows load
+    // lazily when the user actually scrolls up, keeping tablet/web DOM lean.
+    if (this.fillTo > 0 && this.restoreTo) this.backfill(this.fillGen);
   }
 
-  // Older rows arrive in idle time, prepended without moving what the user sees.
+  // Lazy scroll-up pagination: first drain any unrendered rows still in xterm's local buffer
+  // (instant, zero network), then fetch older pages on demand from tmux via /history.
+  maybeLoadOlder() {
+    if (this.loadingMore || this.hidden || this.holding || this.rows <= 0) return;
+    if (this.start > 0) {
+      this.loadLocalOlder();
+      return;
+    }
+    if (!this.hasMore || !this.fetchHistory) return;
+    this.loadOlder();
+  }
+
+  loadLocalOlder() {
+    if (this.marker && !this.marker.isDisposed) {
+      const trimmed = this.markerLine - this.marker.line;
+      if (trimmed) { this.start = Math.max(0, this.start - trimmed); this.end = Math.max(0, this.end - trimmed); this.fillTo = Math.max(0, this.fillTo - trimmed); this.markerLine = this.marker.line; }
+    }
+    const to = this.start;
+    const from = Math.max(0, to - IDLE_BATCH);
+    if (to <= from) {
+      this.fillTo = 0;
+      if (this.hasMore && this.fetchHistory) this.loadOlder();
+      return;
+    }
+    const n = to - from;
+    const wasPinned = this.pinned && this.atBottom;
+    this.prependRows(this.html(from, to), n);
+    this.start = from;
+    this.fillTo = from;
+    if (wasPinned) this.toBottom();
+    else if (this.ch) this.scroller.scrollTop += n * this.ch;
+    if (!this.pinned && this.scroller.scrollTop < 120) {
+      requestAnimationFrame(() => this.maybeLoadOlder());
+    }
+  }
+
+  async loadOlder() {
+    const gen = this.loadGen;
+    const before = this.rows;
+    this.loadingMore = true;
+    let showTimer = setTimeout(() => {
+      if (gen === this.loadGen && this.loadingMore) this.moreEl.hidden = false;
+    }, 150);
+    let page = null;
+    try {
+      page = await this.fetchHistory(before, PAGE_SIZE);
+    } catch {
+      page = null;
+    } finally {
+      clearTimeout(showTimer);
+      if (gen === this.loadGen) {
+        this.loadingMore = false;
+        this.moreEl.hidden = true;
+      }
+    }
+    if (gen !== this.loadGen) return;
+    if (!page || !Array.isArray(page.lines) || page.lines.length === 0) {
+      if (page && page.hasMore === false) this.hasMore = false;
+      return;
+    }
+    const htmls = page.lines.map((line) => ansiLineHTML(line, this.palette, this.fg, this.bg));
+    const n = htmls.length;
+    const wasPinned = this.pinned && this.atBottom;
+    this.prependRows(htmls, n);
+    this.remoteRows += n;
+    this.hasMore = !!page.hasMore;
+    if (wasPinned) this.toBottom();
+    else if (this.ch) this.scroller.scrollTop += n * this.ch;
+    // If the user is still right at the top and more history exists, keep going smoothly.
+    if (!this.pinned && this.hasMore && this.scroller.scrollTop < 120) {
+      requestAnimationFrame(() => this.maybeLoadOlder());
+    }
+  }
+
+  // Older rows arrive in idle time when restoring a scrolled-up anchor after leaving alt-screen.
   backfill(gen) {
     idle(() => {
       if (gen !== this.fillGen) return;
       if (this.term.buffer.active !== this.term.buffer.normal) { this.backfill(gen); return; }
+      if (!this.restoreTo) return;
       // Account for trimming since the last step.
       if (this.marker && !this.marker.isDisposed) {
         const trimmed = this.markerLine - this.marker.line;
@@ -306,7 +456,7 @@ export class History {
       const to = Math.max(0, Math.min(this.fillTo, this.start));
       const from = Math.max(0, to - IDLE_BATCH);
       if (to > from) {
-        const wasPinned = this.pinned;
+        const wasPinned = this.pinned && this.atBottom;
         this.prependRows(this.html(from, to), to - from);
         this.start = from;
         this.fillTo = from;
@@ -315,7 +465,7 @@ export class History {
         else this.scroller.scrollTop += (to - from) * this.ch;
       }
       this.fillTo = from;
-      if (from > 0) this.backfill(gen);
+      if (from > 0 && this.restoreTo) this.backfill(gen);
     });
   }
 

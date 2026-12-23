@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
@@ -176,6 +177,16 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 		setSecHeaders(w.Header(), nil)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(txt))
+	case action == "history" && r.Method == http.MethodGet:
+		q := r.URL.Query()
+		before, _ := strconv.Atoi(q.Get("before"))
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		page, err := s.sessions.CaptureHistory(ctx, id, before, limit)
+		if err != nil {
+			writeSessionErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, page)
 	case action == "select-window" && r.Method == http.MethodPost:
 		var body struct {
 			Index any `json:"index"`

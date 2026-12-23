@@ -1,6 +1,24 @@
 package control
 
-import "testing"
+import (
+	"sync"
+	"testing"
+	"time"
+)
+
+type fakeSocket struct {
+	mu  sync.Mutex
+	bin [][]byte
+}
+
+func (f *fakeSocket) SendText([]byte) error   { return nil }
+func (f *fakeSocket) Close(int, string) error { return nil }
+func (f *fakeSocket) SendBinary(data []byte) error {
+	f.mu.Lock()
+	f.bin = append(f.bin, append([]byte(nil), data...))
+	f.mu.Unlock()
+	return nil
+}
 
 func TestParseLayoutAndTitleFilter(t *testing.T) {
 	panes, err := ParseLayout("b25d,160x48,0,0{80x48,0,0,1,79x48,81,0[79x24,81,0,2,79x23,81,25,3]}")
@@ -17,5 +35,21 @@ func TestParseLayoutAndTitleFilter(t *testing.T) {
 	}
 	if XColour("#101010") != "rgb:1010/1010/1010" {
 		t.Fatalf("xcolour = %q", XColour("#101010"))
+	}
+}
+
+func TestOutputCoalescing(t *testing.T) {
+	ws := &fakeSocket{}
+	a := &Attachment{ws: ws}
+	a.queueOutput([]byte("hello "))
+	a.queueOutput([]byte("world"))
+	time.Sleep(25 * time.Millisecond)
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	if len(ws.bin) != 1 {
+		t.Fatalf("expected 1 coalesced frame, got %d", len(ws.bin))
+	}
+	if string(ws.bin[0]) != "hello world" {
+		t.Fatalf("coalesced payload = %q", string(ws.bin[0]))
 	}
 }

@@ -157,7 +157,7 @@ const term = new Terminal({
   fontSize: settings.get('fontSize'),
   theme: terminalTheme(),
   cursorBlink: false,
-  scrollback: 5000,
+  scrollback: 1000,
   allowProposedApi: true,
   macOptionIsMeta: true,
   macOptionClickForcesSelection: true, // Option-drag selects even when a program reads the mouse
@@ -527,6 +527,14 @@ function connect() {
       seeded = true;
       seedHold = true;
       scrollback.hold();
+      scrollback.setRemoteMeta({
+        historyTotal: msg.historyTotal || 0,
+        historyLoaded: msg.historyLoaded || 0,
+        fetchHistory: async (before, limit) => {
+          const r = await ref.host.api(ref.host.sessionPath(ref.sid, `/history?before=${before}&limit=${limit}`), { timeout: 8000 });
+          return r.ok ? await r.json() : null;
+        },
+      });
       queueSize(msg.cols, msg.rows, msg.owner);
       refreshStatus(); // (not on open: the server only listens once the session is attached)
       tellColours();

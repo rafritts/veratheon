@@ -15,8 +15,10 @@ import (
 )
 
 const (
-	historyLines = 3000
-	pauseAfterS  = 3
+	initialHistoryLines = 150
+	pauseAfterS         = 3
+	outCoalesceWindow   = 6 * time.Millisecond
+	outCoalesceMaxBytes = 16 * 1024
 )
 
 var (
@@ -98,6 +100,10 @@ type Attachment struct {
 	reseedTimer    *time.Timer
 	statusTimer    *time.Timer
 	inCh           chan func()
+
+	outMu    sync.Mutex
+	outBuf   []byte
+	outTimer *time.Timer
 }
 
 var (
@@ -389,6 +395,50 @@ func (a *Attachment) onOutput(pane string, data []byte) {
 	}
 	out := a.tf.Push(tmux.UnescapeOctal(data))
 	if len(out) > 0 {
-		_ = a.ws.SendBinary(out)
+		a.queueOutput(out)
 	}
+}
+
+func (a *Attachment) queueOutput(data []byte) {
+	var immediate []byte
+	a.outMu.Lock()
+	a.outBuf = append(a.outBuf, data...)
+	if len(a.outBuf) >= outCoalesceMaxBytes {
+		if a.outTimer != nil {
+			a.outTimer.Stop()
+			a.outTimer = nil
+		}
+		immediate = a.outBuf
+		a.outBuf = nil
+	} else if a.outTimer == nil {
+		a.outTimer = time.AfterFunc(outCoalesceWindow, a.flushOutput)
+	}
+	a.outMu.Unlock()
+	if len(immediate) > 0 {
+		_ = a.ws.SendBinary(immediate)
+	}
+}
+
+func (a *Attachment) flushOutput() {
+	a.outMu.Lock()
+	if a.outTimer != nil {
+		a.outTimer.Stop()
+		a.outTimer = nil
+	}
+	buf := a.outBuf
+	a.outBuf = nil
+	a.outMu.Unlock()
+	if len(buf) > 0 {
+		_ = a.ws.SendBinary(buf)
+	}
+}
+
+func (a *Attachment) dropOutput() {
+	a.outMu.Lock()
+	if a.outTimer != nil {
+		a.outTimer.Stop()
+		a.outTimer = nil
+	}
+	a.outBuf = nil
+	a.outMu.Unlock()
 }

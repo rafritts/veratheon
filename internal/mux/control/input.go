@@ -338,6 +338,7 @@ func (a *Attachment) End(reason string) {
 	prevReason := a.exitReason
 	a.mu.Unlock()
 
+	a.dropOutput()
 	a.cancel()
 	a.cfg.Sizes.Leave(a.cfg.SID, a.me)
 	for _, g := range groups {
