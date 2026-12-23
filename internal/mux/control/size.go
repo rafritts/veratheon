@@ -57,6 +57,13 @@ func (sc *SizeCoordinator) Join(sid string, c *SizeClient) {
 	sc.stateLocked(sid).clients[c] = true
 }
 
+// Touch records recent interactive use for c under the coordinator lock.
+func (sc *SizeCoordinator) Touch(c *SizeClient) {
+	sc.mu.Lock()
+	c.LastUse = time.Now()
+	sc.mu.Unlock()
+}
+
 // IsOwner reports whether c currently owns sid's size.
 func (sc *SizeCoordinator) IsOwner(sid string, c *SizeClient) bool {
 	sc.mu.Lock()

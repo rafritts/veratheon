@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -20,7 +19,6 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/localws"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/unified"
 	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
 	"github.com/rafritts/veratheon-tyrant/internal/tailnet"
 )
 
@@ -174,8 +172,14 @@ func cmdStop(args []string) error {
 }
 
 func cmdRestart(args []string) error {
-	_ = cmdStop(args)
-	return cmdStart(args)
+	fs := flag.NewFlagSet("restart", flag.ContinueOnError)
+	port := fs.Int("port", envInt("VERATHEON_PORT", 8372), "Loopback port")
+	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	_ = cmdStop([]string{"--config-dir", *configDir})
+	return cmdStart([]string{"--port", strconv.Itoa(*port), "--config-dir", *configDir})
 }
 
 func cmdStatus(args []string) error {
@@ -352,7 +356,6 @@ func cmdConnect(args []string) error {
 		time.Sleep(2 * time.Second)
 	}
 	fmt.Println("Still waiting for sign-in; check status with: veratheon status")
-	_ = peers.LinksMachines
 	return nil
 }
 
@@ -369,7 +372,6 @@ func cmdDisconnect(args []string) error {
 		return err
 	}
 	fmt.Println("Disabled built-in Tailscale. Run `veratheon restart` to apply.")
-	_ = io.Discard
 	return nil
 }
 

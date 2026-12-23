@@ -13,7 +13,7 @@ import (
 )
 
 // skipDirs are never scanned: build output, local state, other tools' trees.
-var skipDirs = map[string]bool{".git": true, "bin": true, "var": true, "node_modules": true, "vendor": true, "testdata": true}
+var skipDirs = map[string]bool{".git": true, ".next": true, ".vercel": true, "bin": true, "var": true, "node_modules": true, "vendor": true, "testdata": true}
 
 // root is the repo root: the nearest directory above this one with go.mod.
 func root(t *testing.T) string {

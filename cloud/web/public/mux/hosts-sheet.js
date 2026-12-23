@@ -1,17 +1,17 @@
-// The Hosts section of the settings sheet (SPEC-0010): every host with its state, and the
+// The Hosts section of the settings sheet: every host with its state, and the
 // few things the owner can change about them. Rename acts on the host itself (from any
 // door); hide, unhide, add and remove change the serving host's peer list.
 
-import { $, el } from './ui.js';
+import { $, el, setText } from './ui.js';
 import { ask } from './ask.js';
 import { show, hide } from './motion.js';
 import { KeyedList, crossfade, enter, leave } from './flip.js';
 import { same } from './keyed.js';
 import { openServerPage } from './server-page.js';
-import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, askHostUpdate, updateWords, ago } from './hosts.js';
+import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, ago } from './hosts.js';
 
-// The colours a host can have (host.js HOST_COLORS on the server), in the order offered.
-export const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
+// The colours a host can have (hostcfg.HostColors on the server), in the order offered.
+const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
 
 const STATE_WORDS = {
   connected: 'connected',
@@ -19,7 +19,7 @@ const STATE_WORDS = {
   update: 'needs update',
   reload: 'reload to connect',
 };
-const stateWords = (h) => updateWords(h.update)?.text || (h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE_WORDS[h.state]) || (h.lastSeen ? `unreachable, seen ${ago(h.lastSeen)}` : 'unreachable');
+const stateWords = (h) => (h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE_WORDS[h.state]) || (h.lastSeen ? `unreachable, seen ${ago(h.lastSeen)}` : 'unreachable');
 
 const open = () => !$('#settings-sheet').hidden;
 
@@ -47,12 +47,12 @@ function showError(text) {
 
 // One row per host, kept across redraws (keyed by its address), so a row that changes
 // state cross-fades its dot, words and tag in place, a host added grows in and one removed
-// collapses (SPEC-0013, Pass 8).
+// collapses.
 const ACTIONS = {
   rename: async (id) => {
     const h = hostList().find((x) => x.id === id);
     if (!h) return;
-    // Tyrant's own dialog (ask.js), over Settings; a name the host refuses is said there.
+    // Veratheon's own dialog (ask.js), over Settings; a name the host refuses is said there.
     await ask({
       title: `Rename ${h.name}`,
       field: { label: 'Name', value: h.name, maxLength: 64, hint: 'Shown on every device.' },
@@ -68,15 +68,12 @@ const ACTIONS = {
     const h = hostList().find((x) => x.id === id);
     if (h) await setHostLook(h, { color });
   },
-  update: (id) => askHostUpdate(hostList().find((x) => x.id === id)),
-  // The host's server page (server-page.js, SPEC-0018); Settings goes as it opens.
+  // The host's server page (server-page.js); Settings goes as it opens.
   server: (id) => { const h = hostList().find((x) => x.id === id); if (h) openServerPage(h); },
   remove: (origin) => peerAction('remove', { origin }),
   hide: (id) => peerAction('hide', { id }),
   unhide: (id) => peerAction('unhide', { id }),
 };
-
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
 // The colour: a small menu of the colours, with the host's own chosen.
 function colorEl(id, current) {
@@ -101,7 +98,7 @@ function actionsEl(actions) {
   const box = el('div', 'host-row-actions');
   for (const [label, act, arg, title] of actions) {
     if (act === 'color') box.append(colorEl(arg, title));
-    else box.append(button(label, () => ACTIONS[act](arg), title, act === 'rename' || act === 'update'));
+    else box.append(button(label, () => ACTIONS[act](arg), title, act === 'rename'));
   }
   return box;
 }
@@ -139,7 +136,7 @@ const draw = {
 const DOT = { connected: 'open', connecting: 'connecting', unreachable: 'closed' };
 
 // The rows, as plain data.
-export function hostRows(hosts, reply, stateWordsOf = stateWords) {
+function hostRows(hosts, reply, stateWordsOf = stateWords) {
   const rows = [];
   const manual = new Set((reply?.manual || []).map((m) => m.origin));
   const shown = new Set();
@@ -158,7 +155,7 @@ export function hostRows(hosts, reply, stateWordsOf = stateWords) {
     shown.add(p.origin);
     rows.push({ key: `o:${p.origin}`, model: { dot: 'idle', name: p.name, tag: 'hidden', state: p.origin, actions: [['Unhide', 'unhide', p.id]] } });
   }
-  // Addresses added by hand that have not answered as tyrant yet.
+  // Addresses added by hand that have not answered as Veratheon yet.
   for (const m of reply?.manual || []) {
     if (shown.has(m.origin)) continue;
     shown.add(m.origin);

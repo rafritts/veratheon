@@ -9,7 +9,6 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/plans"
 	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
@@ -53,9 +52,7 @@ func (e *enter) guideOp() verb.Op {
 }
 
 // thisWorkspace is the limits page's last section when a bot reads it in
-// a workspace: the file's size now, and the caps from the plan's last
-// answer the file holds (plans.Answer.InFile). Nothing here is invented: a
-// cap not known to the file is said to be not known.
+// a workspace: the SQLite file's size now.
 func thisWorkspace(ctx context.Context, tx *workspace.Tx) (string, error) {
 	var b strings.Builder
 	b.WriteString("## This workspace\n\n")
@@ -64,14 +61,6 @@ func thisWorkspace(ctx context.Context, tx *workspace.Tx) (string, error) {
 		return "", err
 	}
 	fmt.Fprintf(&b, "- the workspace file is %s now.\n", size(used))
-	a, err := plans.FromFile(ctx, tx.Conn)
-	if err != nil {
-		return "", err
-	}
-	b.WriteString("- " + a.InFile() + "\n")
-	for _, l := range a.CapLines(size) {
-		b.WriteString("  - " + l + "\n")
-	}
 	return strings.TrimRight(b.String(), "\n"), nil
 }
 

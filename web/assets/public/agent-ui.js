@@ -1,4 +1,4 @@
-// What agents put on the owner's screen (SPEC-0015): the notice that says what an agent did,
+// What agents put on the owner's screen: the notice that says what an agent did,
 // and the cards it offers: a link to open, text to copy, a question to answer.
 //
 // Everything an agent wrote is set as text (textContent), never as markup, and the server has
@@ -95,7 +95,7 @@ export function dropAll() {
   for (const c of [...(cardsEl?.children || [])]) dropCard(c);
 }
 
-export function dropCard(c, { after = 0 } = {}) {
+function dropCard(c, { after = 0 } = {}) {
   if (!c || c.classList.contains('leaving')) return;
   const go = () => {
     c.classList.add('leaving');

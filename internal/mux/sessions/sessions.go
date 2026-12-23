@@ -18,6 +18,7 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
 	"github.com/rafritts/veratheon-tyrant/internal/mux/agents"
 	"github.com/rafritts/veratheon-tyrant/internal/mux/attention"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon-tyrant/internal/mux/preview"
 	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
 )
@@ -158,23 +159,18 @@ func (s *Store) InvalidateCache() {
 	s.cacheMu.Unlock()
 }
 
-// Has reports whether tmux session id exists and carries our @veratheon or @tyrant tag.
+// Has reports whether tmux session id exists and carries our @veratheon tag.
 func (s *Store) Has(ctx context.Context, id string) bool {
 	if !IDRe.MatchString(id) {
 		return false
 	}
-	if out, err := s.tmux.Run(ctx, []string{"show-options", "-qv", "-t", id + ":", "@veratheon"}, tmux.RunOpts{}); err == nil && strings.TrimSpace(out) == s.tag {
-		return true
-	}
-	if out, err := s.tmux.Run(ctx, []string{"show-options", "-qv", "-t", id + ":", "@tyrant"}, tmux.RunOpts{}); err == nil && strings.TrimSpace(out) == s.tag {
-		return true
-	}
-	return false
+	out, err := s.tmux.Run(ctx, []string{"show-options", "-qv", "-t", id + ":", "@veratheon"}, tmux.RunOpts{})
+	return err == nil && strings.TrimSpace(out) == s.tag
 }
 
 // Owned returns rows [session_id, fields...] for all owned sessions.
 func (s *Store) Owned(ctx context.Context, fields ...string) ([][]string, error) {
-	allFields := append([]string{"session_id", "@veratheon", "@tyrant"}, fields...)
+	allFields := append([]string{"session_id", "@veratheon"}, fields...)
 	rows, err := s.tmux.RunFields(ctx, []string{"list-sessions"}, allFields)
 	if err != nil {
 		if tmux.IsNoServer(err) {
@@ -183,21 +179,17 @@ func (s *Store) Owned(ctx context.Context, fields ...string) ([][]string, error)
 		return nil, err
 	}
 	globalV, _ := s.tmux.Run(ctx, []string{"show-options", "-gqv", "@veratheon"}, tmux.RunOpts{})
-	globalT, _ := s.tmux.Run(ctx, []string{"show-options", "-gqv", "@tyrant"}, tmux.RunOpts{})
-	gMatch := strings.TrimSpace(globalV) == s.tag || strings.TrimSpace(globalT) == s.tag
+	gMatch := strings.TrimSpace(globalV) == s.tag
 
 	var out [][]string
 	for _, r := range rows {
-		if len(r) < 3 || !IDRe.MatchString(r[0]) {
-			continue
-		}
-		if r[1] != s.tag && r[2] != s.tag {
+		if len(r) < 2 || !IDRe.MatchString(r[0]) || r[1] != s.tag {
 			continue
 		}
 		if gMatch && !s.Has(ctx, r[0]) {
 			continue
 		}
-		row := append([]string{r[0]}, r[3:]...)
+		row := append([]string{r[0]}, r[2:]...)
 		out = append(out, row)
 	}
 	return out, nil
@@ -218,7 +210,7 @@ func (s *Store) OwnedIDs(ctx context.Context) ([]string, error) {
 
 // SessionKeys returns tmux session ID -> stable 10-char agent key, creating one if absent.
 func (s *Store) SessionKeys(ctx context.Context) (map[string]string, error) {
-	rows, err := s.Owned(ctx, "@veratheon_key", "@tyrant_key")
+	rows, err := s.Owned(ctx, "@veratheon_key")
 	if err != nil {
 		return nil, err
 	}
@@ -228,13 +220,10 @@ func (s *Store) SessionKeys(ctx context.Context) (map[string]string, error) {
 		key := ""
 		if len(r) > 1 && KeyRe.MatchString(r[1]) {
 			key = r[1]
-		} else if len(r) > 2 && KeyRe.MatchString(r[2]) {
-			key = r[2]
 		}
 		if key == "" {
 			key = NewSessionKey()
 			_, _ = s.tmux.Run(ctx, []string{"set-option", "-t", id + ":", "@veratheon_key", key}, tmux.RunOpts{})
-			_, _ = s.tmux.Run(ctx, []string{"set-option", "-t", id + ":", "@tyrant_key", key}, tmux.RunOpts{})
 		}
 		keys[id] = key
 	}
@@ -268,13 +257,13 @@ func CleanTitle(raw, hostShort string, ag *agents.Agent) *string {
 			}
 		}
 	}
-	if len(t) > 120 {
-		t = t[:120]
+	if r := []rune(t); len(r) > 120 {
+		t = string(r[:120])
 	}
 	return &t
 }
 
-// Create starts a new owned tmux session, tagging it with @veratheon, @tyrant, and stable keys.
+// Create starts a new owned tmux session, tagging it with @veratheon and a stable key.
 func (s *Store) Create(ctx context.Context, in CreateInput) (Created, error) {
 	if in.Name != "" && !NameRe.MatchString(in.Name) {
 		return Created{}, &Error{Status: 400, Message: "Name may only contain letters, digits, _ and -"}
@@ -294,20 +283,12 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Created, error) {
 		sname = fmt.Sprintf("veratheon-new-%x", rb)
 	}
 	key := NewSessionKey()
-	args := []string{"new-session", "-d", "-P", "-F", tmux.FieldsFormat([]string{"session_id", "session_name"})}
-	useEnvFlag := s.tmux.VersionAtLeast(3, 2)
-	if useEnvFlag {
-		args = append(args, "-e", "VERATHEON_SESSION="+key, "-e", "TYRANT_SESSION="+key)
-	}
-	args = append(args, "-s", sname, "-c", dir,
-		";", "set-option", "-t", "="+sname+":", "@veratheon", s.tag,
-		";", "set-option", "-t", "="+sname+":", "@tyrant", s.tag,
-		";", "set-option", "-t", "="+sname+":", "@veratheon_key", key,
-		";", "set-option", "-t", "="+sname+":", "@tyrant_key", key)
-	if !useEnvFlag {
-		args = append(args,
-			";", "set-environment", "-t", "="+sname+":", "VERATHEON_SESSION", key,
-			";", "set-environment", "-t", "="+sname+":", "TYRANT_SESSION", key)
+	args := []string{
+		"new-session", "-d", "-P", "-F", tmux.FieldsFormat([]string{"session_id", "session_name"}),
+		"-e", "VERATHEON_SESSION=" + key,
+		"-s", sname, "-c", dir,
+		";", "set-option", "-t", "=" + sname + ":", "@veratheon", s.tag,
+		";", "set-option", "-t", "=" + sname + ":", "@veratheon_key", key,
 	}
 	out, err := s.tmux.Run(ctx, args, tmux.RunOpts{StartsServer: true})
 	if err != nil {
@@ -407,13 +388,7 @@ func (s *Store) ReleaseStaleSizes(ctx context.Context) {
 }
 
 func tildePath(cwd, home string) string {
-	if cwd == home {
-		return "~"
-	}
-	if home != "" && strings.HasPrefix(cwd, home+"/") {
-		return "~" + cwd[len(home):]
-	}
-	return cwd
+	return hostcfg.TildePath(cwd, home)
 }
 
 func expandHome(p, home string) string {

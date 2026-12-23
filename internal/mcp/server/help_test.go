@@ -22,8 +22,15 @@ func bigVerb() verb.Verb {
 	return v
 }
 
+func smallVerb() verb.Verb {
+	return verb.Verb{Name: "note", Summary: "Read and write notes.", Ops: []verb.Op{
+		{Name: "read", Summary: "Read a note.", Args: []verb.Arg{{Name: "path", Type: verb.String, Required: true, Summary: "Note path."}}},
+		{Name: "write", Summary: "Write a note.", Mutates: true, Args: []verb.Arg{{Name: "path", Type: verb.String, Required: true, Summary: "Note path."}, {Name: "body", Type: verb.String, Required: true, Summary: "Note body."}}},
+	}}
+}
+
 func TestHelp(t *testing.T) {
-	small, big := testVerb(), bigVerb()
+	small, big := smallVerb(), bigVerb()
 	full, _ := help(small, map[string]any{})
 	for _, o := range small.Ops {
 		if !strings.Contains(full.Body, "op="+o.Name+"  ") || !strings.Contains(full.Body, "e.g. "+example(small, o).String()) {

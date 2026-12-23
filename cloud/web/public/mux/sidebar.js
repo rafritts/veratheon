@@ -15,21 +15,15 @@
 // goes but the session is resized once, when it is let go (holdingRoom). Dragged well past
 // its narrowest, it collapses when let go.
 //
-// Remembered per device: tyrant.sideWidth (the width chosen, in px) and tyrant.sideCollapsed.
+// Remembered per device: veratheon.sideWidth (the width chosen, in px) and veratheon.sideCollapsed.
 // motion-boot.js applies both before the first paint (keep it in step with readSide below).
 
 import { panelSlide } from './files-motion.js';
+import { store } from './ui.js';
 
 import {
   SIDE_DEFAULT, SIDE_MIN, SNAP, STEP, sideMax, clampSide, readSide,
 } from './sidebar-width.js';
-
-export { SIDE_DEFAULT, SIDE_MIN, SIDE_MAX, sideMax, clampSide, readSide } from './sidebar-width.js';
-
-const ls = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-};
 
 let current = null;
 // Whether the session list can be seen on a wide screen: open, or sliding in or out.
@@ -60,7 +54,7 @@ export function createSidebar(opts) {
   const wide = () => !narrow.matches;
   const side = () => opts.side?.() || 'left';
   const strip = () => !!opts.strip?.();
-  const saved = readSide(ls.get);
+  const saved = readSide((k) => store.rawGet(k.replace(/^veratheon\./, '')));
   let chosen = saved.width;           // the width asked for (the window may hold it narrower)
   let collapsed = saved.collapsed;    // where it is heading
   let dragging = false;
@@ -121,7 +115,7 @@ export function createSidebar(opts) {
     if (on === collapsed && !slide.moving) return;
     const hadFocus = panel.contains(document.activeElement) || document.activeElement === showBtn;
     collapsed = on;
-    ls.set('tyrant.sideCollapsed', String(on));
+    store.rawSet('sideCollapsed', String(on));
     labels();
     opts.beforeMove?.();
     if (on) {
@@ -130,7 +124,7 @@ export function createSidebar(opts) {
       if (focus || hadFocus) showBtn.focus({ preventScroll: true });
     } else {
       // Turned round before it had gone: it stays at the width it was dragged to.
-      if (restore != null) { restore = null; ls.set('tyrant.sideWidth', String(chosen)); }
+      if (restore != null) { restore = null; store.rawSet('sideWidth', String(chosen)); }
       slide.show();
       if (focus || hadFocus) hideBtn.focus({ preventScroll: true });
     }
@@ -166,7 +160,7 @@ export function createSidebar(opts) {
   }
   function choose(w) {
     chosen = clampSide(w, window.innerWidth, opts.filesOpen());
-    ls.set('tyrant.sideWidth', String(chosen));
+    store.rawSet('sideWidth', String(chosen));
     return apply();
   }
 

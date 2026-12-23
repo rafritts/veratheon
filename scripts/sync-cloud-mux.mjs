@@ -64,7 +64,7 @@ function buildFontsMeta() {
   const fontsDir = path.join(publicSrc, 'fonts');
   const packs = [];
   for (const entry of fs.readdirSync(fontsDir, { withFileTypes: true })) {
-    if (!entry.isDir && !entry.isDirectory()) continue;
+    if (!entry.isDirectory()) continue;
     const jsonPath = path.join(fontsDir, entry.name, 'font.json');
     if (!fs.existsSync(jsonPath)) continue;
     const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
@@ -97,7 +97,7 @@ function buildFontsMeta() {
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
-  return `<meta name="tyrant-fonts" content="${esc}">`;
+  return `<meta name="veratheon-fonts" content="${esc}">`;
 }
 
 function buildTemplate() {
@@ -108,11 +108,10 @@ function buildTemplate() {
   // Remove manifest link (so /app/[slug] doesn't hijack the main site manifest).
   html = html.replace(/<link rel="manifest"[^>]*>\n?/g, '');
 
-  // Rewrite root-relative static asset links to /mux/... and brand link to /
+  // Rewrite root-relative static asset links to /mux/... and brand link to /app
   html = html
-    .replace(/href="https:\/\/veratheon\.com"/g, 'href="/"')
-    .replace(/(href|src)="\/(favicon\.svg|favicon-32\.png|apple-touch-icon\.png|motion-boot\.js|term-font\.js|style\.css|app\.js|reach-notice\.js)"/g, '$1="/mux/$2"')
-    .replace(/(href|src)="\/vendor\//g, '$1="/mux/vendor/');
+    .replace(/href="https:\/\/veratheon\.com"/g, 'href="/app"')
+    .replace(/(href|src)="\/(?!mux\/)([^"]+\.(?:svg|png|ico|js|css))"/g, '$1="/mux/$2"');
 
   // Inject fonts meta and per-request host meta placeholder inside <head>.
   html = html.replace('<head>', `<head>\n<!--VERATHEON_HOST_META-->\n${fontsMeta}`);

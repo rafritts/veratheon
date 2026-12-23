@@ -2,10 +2,10 @@
 
 import { icon } from './icon.js';
 
-const SHELLS = new Set(['zsh', 'bash', 'fish', 'sh', 'dash', 'ksh', 'mksh', 'tcsh', 'csh', 'nu', 'xonsh', 'login', 'elvish']);
+export const SHELLS = new Set(['zsh', 'bash', 'fish', 'sh', 'dash', 'ksh', 'mksh', 'tcsh', 'csh', 'nu', 'xonsh', 'login', 'elvish']);
 
 // ~/workspace/home-finances -> ~/w/home-finances (fish-style)
-function abbrevPath(p) {
+export function abbrevPath(p) {
   if (!p) return '';
   const parts = p.split('/');
   return parts.map((seg, i) => {
@@ -13,7 +13,7 @@ function abbrevPath(p) {
     return seg.startsWith('.') ? seg.slice(0, 2) : [...seg][0];
   }).join('/');
 }
-function baseName(p) {
+export function baseName(p) {
   if (!p || p === '~' || p === '/') return p || '';
   return p.replace(/\/+$/, '').split('/').pop();
 }

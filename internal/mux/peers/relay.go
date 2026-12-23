@@ -44,6 +44,15 @@ var (
 		"retry-after":         true,
 	}
 	relayAnswerTimeout = 15 * time.Second
+	relayHTTPClient    = &http.Client{
+		Transport: &http.Transport{
+			ResponseHeaderTimeout: relayAnswerTimeout,
+			DialContext:           (&net.Dialer{Timeout: relayAnswerTimeout}).DialContext,
+			MaxIdleConns:          32,
+			IdleConnTimeout:       90 * time.Second,
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 )
 
 // RelayTarget identifies a trusted peer that can be relayed to.
@@ -115,14 +124,7 @@ func RelayHTTP(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest, o
 	if origin != "" {
 		upReq.Header.Set("Origin", origin)
 	}
-	client := &http.Client{
-		Transport: &http.Transport{
-			ResponseHeaderTimeout: relayAnswerTimeout,
-			DialContext:           (&net.Dialer{Timeout: relayAnswerTimeout}).DialContext,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	resp, err := client.Do(upReq)
+	resp, err := relayHTTPClient.Do(upReq)
 	if err != nil {
 		writeRelayJSON(w, http.StatusBadGateway, map[string]string{"error": peer.Name + " did not answer"})
 		return

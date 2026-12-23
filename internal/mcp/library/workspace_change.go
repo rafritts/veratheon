@@ -8,7 +8,6 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/supabase"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
@@ -47,7 +46,7 @@ func (l *lib) changeSettings(ctx context.Context, tx *workspace.Tx, a settingsAr
 		if r := slugRefusal(status, *a.slug, cur.OrganizationSlug); r != nil {
 			return answer.Answer{Refusal: r}, nil
 		}
-		checks.Add("slug "+*a.slug, map[bool]string{true: "already this workspace's", false: "free in organization " + cur.OrganizationSlug}[status == supabase.SlugSame])
+		checks.Add("slug "+*a.slug, map[bool]string{true: "already this workspace's", false: "free in organization " + cur.OrganizationSlug}[status == store.SlugSame])
 	}
 
 	after := map[string]string{store.SettingName: cur.Name, store.SettingSlug: cur.Slug, store.SettingDescription: cur.Description}
@@ -59,10 +58,10 @@ func (l *lib) changeSettings(ctx context.Context, tx *workspace.Tx, a settingsAr
 	}
 	differs := after[store.SettingName] != cur.Name || after[store.SettingSlug] != cur.Slug || after[store.SettingDescription] != cur.Description
 	if differs && !tx.DryRun {
-		d, err := l.cfg.Settings.ChangeWorkspaceSettings(ctx, tx.WorkspaceID, supabase.SettingsChange{Name: a.name, Slug: a.slug, Description: a.description})
+		d, err := l.cfg.Settings.ChangeWorkspaceSettings(ctx, tx.WorkspaceID, store.SettingsChange{Name: a.name, Slug: a.slug, Description: a.description})
 		if obs.CodeOf(err) == obs.Conflict && a.slug != nil {
 			// Taken between the check and the change.
-			return answer.Answer{Refusal: slugRefusal(supabase.SlugTaken, *a.slug, cur.OrganizationSlug)}, nil
+			return answer.Answer{Refusal: slugRefusal(store.SlugTaken, *a.slug, cur.OrganizationSlug)}, nil
 		}
 		if err != nil {
 			return answer.Answer{}, err
@@ -129,11 +128,11 @@ func (l *lib) changeSettings(ctx context.Context, tx *workspace.Tx, a settingsAr
 // when it can.
 func slugRefusal(status, slug, org string) *answer.Refusal {
 	switch status {
-	case supabase.SlugFree, supabase.SlugSame:
+	case store.SlugFree, store.SlugSame:
 		return nil
-	case supabase.SlugTaken:
+	case store.SlugTaken:
 		return &answer.Refusal{Code: obs.Conflict, Why: "Another workspace of organization " + org + " has the slug " + slug + ". Nothing was changed. Choose another slug=."}
-	case supabase.SlugReserved:
+	case store.SlugReserved:
 		return &answer.Refusal{Code: obs.BadRequest, Why: "The slug " + slug + " is kept for Veratheon's own addresses. Nothing was changed. Choose another slug=."}
 	}
 	return &answer.Refusal{Code: obs.BadRequest, Why: "A slug is 3 to 40 lower case letters, digits and single hyphens. Nothing was changed."}

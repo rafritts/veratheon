@@ -3,8 +3,10 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -54,11 +56,39 @@ func TestStaticAndHTMLInjection(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET / status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	html := rec.Body.String()
-	for _, want := range []string{`id="icon-sprite"`, `name="tyrant-build" content="test-build-1"`, `name="tyrant-fonts"`, `name="tyrant-peer-origins"`} {
-		if !strings.Contains(html, want) {
+	pageHTML := rec.Body.String()
+	for _, want := range []string{`id="icon-sprite"`, `name="veratheon-build" content="test-build-1"`, `name="veratheon-fonts"`, `name="veratheon-peer-origins"`} {
+		if !strings.Contains(pageHTML, want) {
 			t.Errorf("GET / missing %q", want)
 		}
+	}
+	// Verify bundled fonts meta payload is valid and populated with expected schema.
+	reFonts := regexp.MustCompile(`<meta name="veratheon-fonts" content="([^"]+)">`)
+	fm := reFonts.FindStringSubmatch(pageHTML)
+	if len(fm) != 2 {
+		t.Fatalf("missing veratheon-fonts content attribute")
+	}
+	var fontsMeta struct {
+		Default string             `json:"default"`
+		Packs   []hostcfg.FontPack `json:"packs"`
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(fm[1])), &fontsMeta); err != nil {
+		t.Fatalf("unmarshal veratheon-fonts: %v", err)
+	}
+	if fontsMeta.Default != hostcfg.DefaultFontID || len(fontsMeta.Packs) < 4 {
+		t.Fatalf("unexpected fonts payload: default=%q packs=%d", fontsMeta.Default, len(fontsMeta.Packs))
+	}
+	var foundJB bool
+	for _, p := range fontsMeta.Packs {
+		if p.ID == "jetbrains-mono" {
+			foundJB = true
+			if p.Name != "JetBrains Mono" || p.Weight != 400 || p.BoldWeight != 700 || len(p.Faces) == 0 {
+				t.Fatalf("malformed jetbrains-mono pack: %+v", p)
+			}
+		}
+	}
+	if !foundJB {
+		t.Fatalf("jetbrains-mono pack missing from veratheon-fonts")
 	}
 	etag := rec.Header().Get("ETag")
 	if etag == "" {
@@ -133,7 +163,7 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 		}
 	}
 
-	// Overview payload shape: structured log entries, MCP info, workspaces, canUpdate=false.
+	// Overview payload shape: structured log entries, MCP info, workspaces.
 	s.logf("test server started on 8372")
 	ovRec := doReq(s, http.MethodGet, "/api/host/overview", "127.0.0.1:8372", "", nil)
 	var ov map[string]any
@@ -149,18 +179,9 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 		t.Fatalf("unexpected log entry: %#v", firstLog)
 	}
 	srvMap, _ := ov["server"].(map[string]any)
-	if srvMap["canUpdate"] != false {
-		t.Fatalf("expected canUpdate=false, got %v", srvMap["canUpdate"])
-	}
 	mcpMap, _ := srvMap["mcp"].(map[string]any)
 	if mcpMap == nil || mcpMap["endpoint"] == "" {
 		t.Fatalf("expected server.mcp.endpoint, got %#v", srvMap["mcp"])
-	}
-
-	// POST /api/host/update returns 501 Not Implemented (not 409).
-	updRec := doReq(s, http.MethodPost, "/api/host/update", "127.0.0.1:8372", "http://127.0.0.1:8372", nil)
-	if updRec.Code != http.StatusNotImplemented {
-		t.Fatalf("POST /api/host/update status=%d, want 501", updRec.Code)
 	}
 }
 

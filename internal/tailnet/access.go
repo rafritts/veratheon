@@ -15,12 +15,11 @@ type whoIser interface {
 	WhoIs(ctx context.Context, remoteAddr string) (*apitype.WhoIsResponse, error)
 }
 
-// admit decides whether the device Tailscale names may use tyrant. Only an untagged device
+// admit decides whether the device Tailscale names may use Veratheon. Only an untagged device
 // of the same user as this node, not shared in from another tailnet and not in the netmap
 // because this node was shared out to its owner, is let in. This node's own user must be
 // known and the node itself untagged: a tagged node belongs to the tailnet, not to a person,
-// so there is no "same user" to compare with. The reason is for the helper's log and names
-// no person.
+// so there is no "same user" to compare with. The reason is for the log and names no person.
 func admit(who *apitype.WhoIsResponse, self tailcfg.UserID, selfTagged bool) (ok bool, reason string) {
 	switch {
 	case selfTagged:

@@ -1,17 +1,15 @@
 // Drawing the session list's items from their models (listmodel.js): a session's row, a
 // host's heading, a host's "No sessions" line. create() makes an item once; patch() brings
 // it from one model to the next, touching only what changed, and cross-fading text that
-// changes in place (SPEC-0013, Pass 7 and 8). Used by sessions.js.
+// changes in place. Used by sessions.js.
 
-import { el } from './ui.js';
+import { el, setText } from './ui.js';
 import { iconEl } from './labels.js';
 import { icon } from './icon.js';
 import { stop, duration } from './motion.js';
 import { changedFields } from './keyed.js';
 import { crossfade, swap, enter, leave, slideFrom } from './flip.js';
 
-
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const setAttr = (node, name, v) => { if (node.getAttribute(name) !== v) node.setAttribute(name, v); };
 const setTitle = (node, v) => { if (node.title !== v) node.title = v; };
 
@@ -244,16 +242,9 @@ function slotEl(slot, on) {
     b.addEventListener('click', () => on.reload());
     return b;
   }
-  if (slot.kind === 'update') {
-    // The update mark asks the host to update itself (hosts.js startHostUpdate).
-    const b = el('button', 'host-update', slot.text);
-    b.type = 'button';
-    b.addEventListener('click', (e) => { e.stopPropagation(); on.update(b.closest('.host-head').__model.hostId); });
-    return b;
-  }
   return el('span', 'host-state', slot.text);
 }
-const slotKind = (node) => (node.classList.contains('host-reload') ? 'reload' : node.classList.contains('host-update') ? 'update' : 'words');
+const slotKind = (node) => (node.classList.contains('host-reload') ? 'reload' : 'words');
 
 function patchHead(li, prev, m, animate, on) {
   li.__model = m;

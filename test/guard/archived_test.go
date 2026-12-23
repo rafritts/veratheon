@@ -28,14 +28,11 @@ var fileWriters = map[string]string{
 // workspace or one whose deletion was requested.
 var passThrough = map[string]string{
 	"internal/mcp/library/workspace.go": "library op=workspace: read the settings, bring back, request or cancel deletion",
-	"internal/mcp/feedback/verb.go":     "feedback leaves the file as it was",
 	"internal/mcp/enter/briefing.go":    "the briefing says the workspace's state first",
 	"internal/mcp/watch/overview.go":    "the overview says the workspace's state first",
-	"internal/api/copies.go":            "recording a restore that already happened",
 	"internal/mcp/verb/gate.go":         "carries the flags from verb.Work to workspace.Op",
 	"internal/workspace/archived.go":    "the check itself",
 	"internal/workspace/deleting.go":    "the check of the deletion mark in the file",
-	"internal/app/guard.go":             "the account gate reads WhileDeleting",
 }
 
 func TestEveryChangeMeetsTheArchivedCheck(t *testing.T) {

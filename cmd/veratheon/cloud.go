@@ -109,7 +109,7 @@ func cmdLogin(args []string) error {
 				return fmt.Errorf("save cloud.json: %w", err)
 			}
 			_ = os.Chmod(filepath.Join(*configDir, "cloud.json"), 0o600)
-			slug := pushImmediateHeartbeat(cfg, *configDir, h)
+			slug := pushImmediateHeartbeat(cfg, h)
 			fmt.Printf("Linked %q to %s (%s)\n", h.Name(), base, poll.Email)
 			if slug != "" {
 				fmt.Printf("Open:      %s/app/%s\n", base, slug)
@@ -147,7 +147,7 @@ func cmdLogout(args []string) error {
 	return nil
 }
 
-func pushImmediateHeartbeat(cfg app.CloudConfig, configDir string, h *hostcfg.Host) string {
+func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host) string {
 	port := envInt("VERATHEON_PORT", 8372)
 	payload := map[string]any{
 		"name":          h.Name(),
@@ -195,7 +195,6 @@ func pushImmediateHeartbeat(cfg app.CloudConfig, configDir string, h *hostcfg.Ho
 		} `json:"host"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 32*1024)).Decode(&out)
-	_ = configDir
 	return out.Host.Slug
 }
 

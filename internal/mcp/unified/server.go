@@ -1,11 +1,13 @@
 package unified
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/doc"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/library"
+	mcpserver "github.com/rafritts/veratheon-tyrant/internal/mcp/server"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
@@ -84,10 +87,12 @@ func New(cfg Config) *Server {
 // delegates to the go-sdk Streamable HTTP handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c, err := ResolveCaller(r.Header, s.hostToken, s.app.Engine())
-	if err != nil {
-		// Allow POST /mcp without Authorization only if it's an initialize or enter op=redeem;
-		// otherwise return 401 cleanly.
-		if s.hostToken != "" {
+	if err != nil && s.hostToken != "" {
+		allowed := false
+		if obs.CodeOf(err) == obs.NoCredential && r.Method == http.MethodPost {
+			allowed = allowsUnauthenticatedRPC(r)
+		}
+		if !allowed {
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
@@ -96,6 +101,32 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r = r.WithContext(context.WithValue(r.Context(), callerCtxKey{}, c))
 	s.httpHand.ServeHTTP(w, r)
+}
+
+func allowsUnauthenticatedRPC(r *http.Request) bool {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 64*1024))
+	if err != nil {
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	var rpc struct {
+		Method string `json:"method"`
+		Params struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(body, &rpc) != nil {
+		return false
+	}
+	if rpc.Method == "initialize" || rpc.Method == "notifications/initialized" {
+		return true
+	}
+	if rpc.Method == "tools/call" && rpc.Params.Name == "enter" {
+		op, _ := rpc.Params.Arguments["op"].(string)
+		return op == "redeem" || op == "request"
+	}
+	return false
 }
 
 func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
@@ -112,6 +143,10 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 			"topic":   map[string]any{"type": "string"},
 			"session": map[string]any{"type": "string"},
 			"code":    map[string]any{"type": "string"},
+			"name":    map[string]any{"type": "string"},
+			"model":   map[string]any{"type": "string"},
+			"wants":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"reason":  map[string]any{"type": "string"},
 		},
 		s.handleEnter,
 	)
@@ -303,61 +338,53 @@ func (s *Server) callWorkspaceVerb(ctx context.Context, c Caller, verbName, opNa
 		return "", obs.E(obs.BadRequest, fmt.Sprintf("Unknown workspace verb %q.", verbName), nil)
 	}
 	if opName == "" || opName == "help" {
-		var lines []string
-		lines = append(lines, fmt.Sprintf("%s — %s\nOps:", v.Name, v.Summary))
-		for _, o := range v.Ops {
-			lines = append(lines, fmt.Sprintf("  %-14s %s", o.Name, o.Summary))
+		ans, _ := mcpserver.Help(v, raw)
+		if ans.Refused() {
+			return "", obs.E(ans.Code(), ans.Render(), nil)
 		}
-		return strings.Join(lines, "\n"), nil
-	}
-	op, ok := v.Find(opName)
-	if !ok {
-		var names []string
-		for _, o := range v.Ops {
-			names = append(names, o.Name)
-		}
-		return "", obs.E(obs.BadRequest, fmt.Sprintf("%s has no op %q. Valid ops: %s.", v.Name, opName, strings.Join(names, ", ")), nil)
+		return ans.Render(), nil
 	}
 	if !c.HasWorkspace() || s.app.Engine() == nil {
 		return "", obs.E(obs.NotFound, "No Veratheon workspace is attached.", nil)
 	}
-	vargs := verb.Args{}
-	for k, val := range raw {
-		if k == "op" || k == "pat" || k == "dry_run" || k == "why" || k == "request_id" {
-			continue
-		}
-		vargs[k] = val
+	built, refusal, _ := mcpserver.BuildCall(v, opName, raw, s.wsVerbs)
+	if refusal != nil {
+		return "", obs.E(refusal.Code(), refusal.Render(), nil)
 	}
-	work, err := op.Build(vargs)
-	if err != nil {
-		return "", err
-	}
-	ans := s.runWorkspaceOp(ctx, c, v.Name, op, work, raw)
+	ans := s.runWorkspaceOp(ctx, c, v, built, raw)
 	if ans.Refused() {
 		return "", obs.E(ans.Code(), ans.Render(), nil)
 	}
 	return ans.Render(), nil
 }
 
-func (s *Server) runWorkspaceOp(ctx context.Context, c Caller, verbName string, op verb.Op, work verb.Work, raw map[string]any) answer.Answer {
+func (s *Server) runWorkspaceOp(ctx context.Context, c Caller, v verb.Verb, built mcpserver.BuiltCall, raw map[string]any) answer.Answer {
 	cred := workspace.Credential{HumanID: "local-owner"}
 	if c.PAT != nil {
 		cred = workspace.Credential{PAT: c.PAT}
 	}
-	dryRun, _ := raw["dry_run"].(bool)
-	why := strArg(raw, "why")
-	reqID := strArg(raw, "request_id")
-	return s.app.Engine().Service.Do(ctx, workspace.Request{
+	eng := s.app.Engine()
+	wop := verb.WorkspaceOp(v, built.Op, built.Work)
+	waiter := verb.Waiter{Now: time.Now, Sleep: verb.Sleep}
+	var check func(context.Context, workspace.Request) answer.Answer
+	if rop, ok := verb.ReadyOp(v, built.Op, built.Work); ok {
+		check = func(ctx context.Context, req workspace.Request) answer.Answer {
+			return eng.Service.Do(ctx, req, rop)
+		}
+	}
+	return waiter.Run(ctx, built.Work.Wait, workspace.Request{
 		WorkspaceID: c.WorkspaceID,
 		Credential:  cred,
-		Verb:        verbName,
-		Op:          op.Name,
-		RequestID:   reqID,
-		DryRun:      dryRun,
-		Why:         why,
-		Target:      work.Target,
+		Verb:        v.Name,
+		Op:          built.Op.Name,
+		RequestID:   built.RequestID,
+		DryRun:      built.DryRun,
+		Why:         built.Why,
+		Target:      built.Work.Target,
 		Args:        raw,
-	}, workspace.Op{Mutates: op.Mutates || work.Mutates, Run: work.Run})
+	}, func(ctx context.Context, req workspace.Request) answer.Answer {
+		return eng.Service.Do(ctx, req, wop)
+	}, check)
 }
 
 func textResult(text string, isErr bool) *mcp.CallToolResult {

@@ -1,4 +1,4 @@
-// Loading the page again (BUG-0029): after a deploy (the update chip) and for a host the page
+// Loading the page again: after a deploy (the update chip) and for a host the page
 // was not allowed to reach ("reload to connect"). The page is asked for at a new address (a
 // `v` query: the build it is for, or a stamp), so no cache along the way can hand back the
 // page it already has; the files it loads are served `no-cache` and asked again. The query is
@@ -8,7 +8,7 @@
 // to it anyway), it is loaded once more, after asking for each of its files again past any
 // cache; a mark in sessionStorage says it was, so it never loops.
 
-const MARK = 'tyrant.reload';
+const MARK = 'veratheon.reload';
 const read = () => { try { return JSON.parse(sessionStorage.getItem(MARK) || 'null'); } catch { return null; } };
 const write = (v) => { try { v ? sessionStorage.setItem(MARK, JSON.stringify(v)) : sessionStorage.removeItem(MARK); } catch {} };
 

@@ -1,5 +1,5 @@
 // Package input splits terminal input into units that must reach the
-// program whole (BUG-0015): escape sequences and multi-byte UTF-8 characters
+// program whole: escape sequences and multi-byte UTF-8 characters
 // are never split across tmux send-keys commands.
 package input
 

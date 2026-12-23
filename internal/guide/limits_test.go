@@ -5,21 +5,14 @@ import (
 	"testing"
 
 	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/plans"
 )
 
-// The limits page states every limit with the value the code enforces,
-// and names every plan cap without a number.
+// The limits page states every limit with the value the code enforces.
 func TestLimitsPageMatchesTheConstants(t *testing.T) {
 	page := Limits()
 	for _, l := range limits.All() {
 		if !strings.Contains(page, "- "+l.What+": "+Value(l)+".") {
 			t.Errorf("the page does not state %s as %s", l.Key, Value(l))
-		}
-	}
-	for _, c := range plans.Table {
-		if !strings.Contains(page, "- "+c.Noun+" ("+c.Unit+")") {
-			t.Errorf("the page does not name the cap %s", c.Name)
 		}
 	}
 	for _, want := range []string{"512 KB (524,288 bytes)", "50 MB (52,428,800 bytes)", "2,000", "5 seconds", "60 seconds", "120 minutes"} {

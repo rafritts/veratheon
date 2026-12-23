@@ -3,10 +3,6 @@ package membudget
 import (
 	"context"
 	"errors"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -86,51 +82,5 @@ func TestHoldGrowsInSteps(t *testing.T) {
 	h.Release()
 	if now, _ := b.Used(); now != 0 {
 		t.Fatalf("after release %d", now)
-	}
-}
-
-func TestAdmitReservesAndRefuses(t *testing.T) {
-	saved := Machine
-	defer func() { Machine = saved }()
-	Machine = New(requestBase + bodyCopies*1000)
-	inside := make(chan struct{})
-	release := make(chan struct{})
-	h := Admit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.ReadAll(r.Body)
-		inside <- struct{}{}
-		<-release
-	}), 4000)
-	srv := httptest.NewServer(h)
-	defer srv.Close()
-	post := func(n int) *http.Response {
-		resp, err := http.Post(srv.URL, "application/json", strings.NewReader(strings.Repeat("a", n)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return resp
-	}
-	if r := post(5000); r.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Fatalf("a body past the door's longest: %d", r.StatusCode)
-	}
-	done := make(chan *http.Response)
-	go func() { done <- post(1000) }()
-	<-inside
-	// The budget is now held by the first request: the next waits, then
-	// is refused.
-	began := time.Now()
-	r := post(10)
-	if r.StatusCode != http.StatusTooManyRequests || r.Header.Get("Retry-After") == "" || time.Since(began) < requestWait-time.Second {
-		t.Fatalf("over the budget: %d after %s", r.StatusCode, time.Since(began))
-	}
-	b, _ := io.ReadAll(r.Body)
-	if !strings.Contains(string(b), `"rate_limited"`) {
-		t.Fatalf("body: %s", b)
-	}
-	close(release)
-	if r := <-done; r.StatusCode != http.StatusOK {
-		t.Fatalf("first: %d", r.StatusCode)
-	}
-	if now, _ := Machine.Used(); now != 0 {
-		t.Fatalf("held after: %d", now)
 	}
 }

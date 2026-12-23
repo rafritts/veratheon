@@ -14,7 +14,7 @@
 //   settings-sheet.js  the settings sheet
 //   typing.js          whether autocorrect is on, and so which way typing goes
 //   motion.js          the Motion setting's scale, springs, showing and hiding (spring.js: the maths)
-//   agent.js           agents' commands to this device and its state for them (SPEC-0015)
+//   agent.js           agents' commands to this device and its state for them
 //   labels.js, ui.js   session labels and icons; small page helpers
 
 import { Terminal } from './vendor/xterm/lib/xterm.mjs';
@@ -33,7 +33,7 @@ import { SessionChoices } from './session-choice.js';
 import { History } from './history.js';
 import { LiveText } from './live.js';
 import { createFilesPanel } from './files.js';
-import { $, store, isTouch, toast, showNotice, hideNotice, reveal, pulseDot, NOTICE_DELAY } from './ui.js';
+import { $, store, isTouch, narrowMq, toast, showNotice, hideNotice, reveal, pulseDot, NOTICE_DELAY } from './ui.js';
 import { isMac, ctrlify, ctrlChord, keySeq } from './keys.js';
 import { initClipboard, termSelection, doPaste, copyText } from './clipboard.js';
 import { classifyLink, linkLabel, siteMismatch } from './links.js';
@@ -148,7 +148,7 @@ const THEME = terminalVars();
 
 // The terminal font (term-font.js): the stack is kept in style.css (--term-font); the pack
 // gives the weights and the line height.
-const termFont = window.tyrantTermFont;
+const termFont = window.veratheonTermFont;
 const termStack = () => getComputedStyle(document.documentElement).getPropertyValue('--term-font').trim() || 'monospace';
 const fontOptions = (pack) => ({ fontFamily: termStack(), lineHeight: pack.lineHeight, fontWeight: pack.weight, fontWeightBold: pack.boldWeight });
 
@@ -201,13 +201,13 @@ function remeasureFont() {
 }
 document.fonts?.ready.then(remeasureFont);
 document.fonts?.addEventListener?.('loadingdone', remeasureFont);
-// The icon font (style.css, "Tyrant Nerd Symbols") is fetched only when an icon is first on
+// The icon font (style.css, "Veratheon Nerd Symbols") is fetched only when an icon is first on
 // screen, which is after the WebGL renderer has drawn that icon without it and kept the
 // drawing. When it arrives, the kept drawings are dropped and the screen drawn again. The
 // scrollback and live rows are text and redraw by themselves. Cell size is not affected: the
 // font covers only the private use areas, and xterm measures the cell with "W".
 for (const face of document.fonts || []) {
-  if (face.family.replace(/["']/g, '') !== 'Tyrant Nerd Symbols') continue;
+  if (face.family.replace(/["']/g, '') !== 'Veratheon Nerd Symbols') continue;
   face.loaded.then(() => {
     term.clearTextureAtlas();
     term.refresh(0, term.rows - 1);
@@ -322,7 +322,7 @@ sidebar = createSidebar({
   hideBtn: $('#side-hide-btn'),
   showBtn: $('#side-show-btn'),
   isMac,
-  narrow: matchMedia('(max-width: 899px)'),
+  narrow: narrowMq,
   followers: () => document.querySelectorAll(panelSide() === 'right'
     ? '#topbar .top-actions, #term-wrap > :not(#scroller):not(#notice):not(.switch-ghost), #notice-body, #files'
     : '#topbar > :not(.top-actions):not(#side-show-btn), #term-wrap > :not(#notice):not(.switch-ghost), #notice-body, #statusbar, #keybar, #files'),
@@ -340,7 +340,6 @@ sidebar = createSidebar({
 });
 // Where the sessions are (places.js): the side panel at either side, or tabs at the top or
 // bottom. Changing it moves things to their new places and fits the terminal once, at the end.
-const narrowMq = matchMedia('(max-width: 899px)');
 // The new-session button, theme switch and settings: in the sidebar's header, or in the bar
 // with the tabs on a wide screen (on a phone they stay in the drawer the bar's toggle opens).
 function placeHeadActions() {
@@ -2036,7 +2035,7 @@ $('#text-copy').addEventListener('click', async () => {
   copyTimer = setTimeout(() => copyLabel('Copy all'), 1500);
 });
 
-// ---------------------------------------------------------------- agents (SPEC-0015)
+// ---------------------------------------------------------------- agents
 
 let line = null;          // the line at the cursor as this device left it (line-rule.js)
 let agentTyping = false;  // what is sent now is an agent's draft, not the owner's typing
@@ -2136,7 +2135,7 @@ initSettingsSheet({
 });
 initHostsSheet();
 initAgentsSheet();
-// The server page (SPEC-0018): from the sessions' header, Settings' hosts and /server.
+// The server page: from the sessions' header, Settings' hosts and /server.
 initServerPage({
   ready: loadedBuild,
   beforeOpen: () => { closeMenu(); if (!app.classList.contains('drawer-open')) noteFocus(); closeDrawer(); if (settingsOpen()) closeSettings(); },
@@ -2168,7 +2167,7 @@ settings.onChange((key, value) => {
   if (key === 'motion') applyStop(value);
   if (key === 'sessionsPosition') places.go(value);
 });
-// Motion (SPEC-0013) was applied before the first paint (motion-boot.js). While the slider has
+// Motion was applied before the first paint (motion-boot.js). While the slider has
 // never been moved, it follows the device's own wish for reduced motion if that changes.
 applyStop(settings.get('motion'));
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => applyStop(settings.get('motion')));
@@ -2188,9 +2187,9 @@ async function checkBuild(serverId) {
 loadedBuild.then((b) => {
   $('#build-id').textContent = b ? b.id : 'unknown';
   if (b?.builtAt) $('#build-id').title = `built ${b.builtAt}`;
-  // The build that served this page itself (server.js puts it in the page), against the one
+  // The build that served this page itself (server injects it into the page), against the one
   // the server runs: they differ only if a cache held on to an old page (reload.js).
-  settleReload(document.querySelector('meta[name="tyrant-build"]')?.getAttribute('content') || '', b?.id || '');
+  settleReload(document.querySelector('meta[name="veratheon-build"]')?.getAttribute('content') || '', b?.id || '');
 });
 // Says so at once: a reload that takes a moment does not read as nothing.
 $('#update-reload').addEventListener('click', (e) => {
@@ -2303,4 +2302,4 @@ document.addEventListener('visibilitychange', () => {
 })();
 
 // For debugging from the console (and the test harness).
-window.tyrant = { term, scrollback, screenSwitch, strip, get renderer() { return renderer; }, get ws() { return ws; }, get currentKey() { return currentKey; }, get placing() { return !!places?.holdingRoom; }, get mode() { return mode; }, get pendingBytes() { return pendingBytes; }, get line() { return line; }, ownerBusy, idleFor(ms) { ownerKeyAt = Date.now() - ms; } };
+window.veratheon = { term, scrollback, screenSwitch, strip, get renderer() { return renderer; }, get ws() { return ws; }, get currentKey() { return currentKey; }, get placing() { return !!places?.holdingRoom; }, get mode() { return mode; }, get pendingBytes() { return pendingBytes; }, get line() { return line; }, ownerBusy, idleFor(ms) { ownerKeyAt = Date.now() - ms; } };

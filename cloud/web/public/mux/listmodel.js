@@ -1,14 +1,12 @@
-// What the session list shows (SPEC-0013, Pass 7 and 8), as plain data: one entry per item
-// of the list (a host's heading, a host's "No sessions" line, a session's row), each with a
-// key that names it across redraws and the fields it draws. Pure (no page in it), so the
-// unit tests run it under Node; rows.js draws the entries and keyed.js / flip.js decide what
-// changed. Two polls that change nothing give equal entries, so the list is not touched.
+// What the session list shows, as plain data: one entry per item of the list
+// (a host's heading, a host's "No sessions" line, a session's row), each with a
+// key that names it across redraws and the fields it draws. rows.js draws the
+// entries and keyed.js / flip.js decide what changed.
 
 import { labelsFor, userName, attentionWords, attentionText } from './labels.js';
-import { outdated, updateWords } from './hosts.js';
 
 // A host's state in words, for its heading.
-export function hostStateText(h, ago) {
+function hostStateText(h, ago) {
   switch (h.state) {
     case 'connected': return h.via ? `via ${h.via}` : 'connected';
     case 'connecting': return 'connecting…';
@@ -19,17 +17,13 @@ export function hostStateText(h, ago) {
 }
 
 // The state dot's colour for a host state.
-export const HOST_DOT = { connected: 'open', connecting: 'connecting', unreachable: 'closed' };
+const HOST_DOT = { connected: 'open', connecting: 'connecting', unreachable: 'closed' };
 
-// all: every host shown, to tell whether this one runs older code than another (outdated).
-export function headModel(h, ago, all = [h]) {
+function headModel(h, ago) {
   const words = hostStateText(h, ago);
-  const upd = updateWords(h.update);
   let slot;
-  if (upd) slot = { kind: 'words', text: upd.text, title: upd.title };
-  else if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'This host appeared after the page was loaded. Reload to connect to it.' };
-  else if (h.state === 'update') slot = { kind: 'update', text: 'update', title: `${h.name} speaks another version of Veratheon${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.` };
-  else if (h.state === 'connected' && outdated(h, all)) slot = { kind: 'update', text: 'update', title: `${h.name} runs older code than another of your hosts${h.build ? ` (build ${h.build})` : ''}. Update it.` };
+  if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'This host appeared after the page was loaded. Reload to connect to it.' };
+  else if (h.state === 'update') slot = { kind: 'words', text: words, title: `${h.name} speaks another version of Veratheon${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.` };
   else slot = { kind: 'words', text: words, title: '' };
   return {
     kind: 'head',
@@ -219,12 +213,12 @@ export function listItems({ hosts, multi, flat = null, currentKey = null, menuKe
   if (multi && flat) {
     const byHost = new Map(hosts.map(({ host }) => [host.id, host]));
     for (const s of flat) addRow(s, byHost.get(s.hostId)?.name || s.hostId, byHost.get(s.hostId)?.color || '');
-    for (const { host } of hosts) items.push({ key: `host:${host.id}`, model: { ...headModel(host, ago, all), foot: true } });
+    for (const { host } of hosts) items.push({ key: `host:${host.id}`, model: { ...headModel(host, ago), foot: true } });
     return { items, attention };
   }
   for (const { host, sessions } of hosts) {
     if (multi) {
-      items.push({ key: `host:${host.id}`, model: headModel(host, ago, all) });
+      items.push({ key: `host:${host.id}`, model: headModel(host, ago) });
       if (!sessions.length && host.state === 'connected') items.push({ key: `empty:${host.id}`, model: { kind: 'empty', text: 'No sessions' } });
     }
     for (const s of sessions) addRow(s, null);

@@ -1,20 +1,20 @@
 // The terminal font (the Font setting): which one, its faces, and the stack every piece of
 // terminal text is drawn with. A plain script in <head>, not a module, so the chosen font is
 // asked for before the page is first drawn; app.js and the settings sheet use it through
-// window.tyrantTermFont.
+// window.veratheonTermFont.
 //
-// The fonts are packs (docs/terminal.md, Font packs; docs/settings.md, Your own fonts). The server lists them in a meta tag
-// (fonts.js), so nothing here waits for a request. A device downloads only the font it uses:
-// a pack's faces are made only when it is chosen.
+// The server lists bundled and owner font packs in a meta tag (internal/mux/hostcfg/fonts.go),
+// so nothing here waits for a request. A device downloads only the font it uses: a pack's
+// faces are made only when it is chosen.
 //
 // style.css builds the stack: --term-font is --term-pick (set here: the chosen family and a
 // comma, or nothing for System), then the device's own monospace fonts, which also stand in
 // for what the font lacks (CJK, emoji), then the icon font, always last.
 (function () {
-  var SETTINGS_KEY = 'tyrant.settings';
+  var SETTINGS_KEY = 'veratheon.settings';
   var list = { default: 'system', packs: [] };
   try {
-    var meta = document.querySelector('meta[name="tyrant-fonts"]');
+    var meta = document.querySelector('meta[name="veratheon-fonts"]');
     if (meta) {
       var l = JSON.parse(meta.getAttribute('content'));
       if (l && Array.isArray(l.packs)) list = l;
@@ -93,7 +93,7 @@
   apply(first);
   var ready = load(first).then(function () { return true; }, function () { return false; });
 
-  window.tyrantTermFont = {
+  window.veratheonTermFont = {
     list: list,
     SYSTEM: SYSTEM,
     resolve: resolve,

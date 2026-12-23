@@ -1,8 +1,6 @@
 package peers
 
 import (
-	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,22 +23,12 @@ type HostNameTimings struct {
 
 // DefaultHostNameTimings reads optional env overrides with safe defaults.
 func DefaultHostNameTimings() HostNameTimings {
-	ms := func(key string, def int) time.Duration {
-		v := os.Getenv("VERATHEON_" + key)
-		if v == "" {
-			v = os.Getenv("TYRANT_" + key)
-		}
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			return time.Duration(n) * time.Millisecond
-		}
-		return time.Duration(def) * time.Millisecond
-	}
 	return HostNameTimings{
-		Gap:      ms("HOST_NAMES_GAP_MS", 2000),
-		Wait:     ms("HOST_NAMES_WAIT_MS", 6000),
-		Retry:    ms("HOST_NAMES_RETRY_MS", 2000),
-		RetryMax: ms("HOST_NAMES_RETRY_MAX_MS", 60000),
-		Refresh:  ms("HOST_NAMES_REFRESH_MS", 60000),
+		Gap:      envDurationMS("HOST_NAMES_GAP_MS", 2000),
+		Wait:     envDurationMS("HOST_NAMES_WAIT_MS", 6000),
+		Retry:    envDurationMS("HOST_NAMES_RETRY_MS", 2000),
+		RetryMax: envDurationMS("HOST_NAMES_RETRY_MAX_MS", 60000),
+		Refresh:  envDurationMS("HOST_NAMES_REFRESH_MS", 60000),
 	}
 }
 
@@ -169,11 +157,6 @@ func (h *HostNames) known(host string) bool {
 	return false
 }
 
-// Known reports whether header is currently known without triggering a refresh.
-func (h *HostNames) Known(header string) bool {
-	return h.known(HostOnly(header))
-}
-
 func (h *HostNames) ask() <-chan struct{} {
 	h.mu.Lock()
 	if h.inflight != nil {
@@ -281,17 +264,6 @@ func waitBounded(ch <-chan struct{}, deadline time.Time) {
 	case <-ch:
 	case <-t.C:
 	}
-}
-
-// Names returns a copy of currently known Tailscale host names.
-func (h *HostNames) Names() []string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	out := make([]string, 0, len(h.tsNames))
-	for k := range h.tsNames {
-		out = append(out, k)
-	}
-	return out
 }
 
 // Start begins background Tailscale host-name polling.

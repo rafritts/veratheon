@@ -53,7 +53,7 @@ func New(bin, socket string) (*Client, error) {
 	c := &Client{Bin: bin, Socket: socket, env: env}
 	c.Version, c.VersionText = c.readVersion()
 	c.SendKeysK = c.VersionAtLeast(3, 8)
-	c.PaneColours = c.VersionAtLeast(3, 5) && os.Getenv("VERATHEON_TMUX_PANE_COLOURS") != "0" && os.Getenv("TYRANT_TMUX_PANE_COLOURS") != "0"
+	c.PaneColours = c.VersionAtLeast(3, 5) && os.Getenv("VERATHEON_TMUX_PANE_COLOURS") != "0"
 	c.UseScope = probeScope(env)
 	return c, nil
 }

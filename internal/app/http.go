@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/rafritts/veratheon-tyrant/internal/mux/files"
@@ -175,15 +176,7 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 	}
 	if r.Method == http.MethodOptions && access == "peer" {
-		h := w.Header()
-		h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE")
-		h.Set("Access-Control-Allow-Headers", "Content-Type")
-		h.Set("Access-Control-Max-Age", "600")
-		h.Set("Cache-Control", "no-store")
-		if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
-			h.Set("Access-Control-Allow-Private-Network", "true")
-		}
-		w.WriteHeader(http.StatusNoContent)
+		writePreflight(w, r, "Content-Type")
 		return
 	}
 	refused := access == "foreign" || crossSite(r, access) ||
@@ -257,160 +250,6 @@ func (s *Server) handleDeviceSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"machine": true, "settings": s.devSet.Put(machine, body.Settings)})
 }
 
-func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts []string) {
-	m := r.Method
-	if parts[1] == "host" {
-		if len(parts) == 2 {
-			switch m {
-			case http.MethodGet:
-				writeJSON(w, http.StatusOK, s.hostInfo())
-			case http.MethodPut:
-				var body map[string]any
-				if err := readJSONBody(r, 64*1024, &body); err != nil {
-					writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-					return
-				}
-				if rawCol, ok := body["color"]; ok {
-					colStr, _ := rawCol.(string)
-					if _, valid := hostcfg.CleanColor(colStr); !valid {
-						writeJSON(w, http.StatusBadRequest, map[string]string{"error": "A colour is one of: " + strings.Join(hostcfg.HostColors, ", ") + ", or none"})
-						return
-					}
-				}
-				if rawName, ok := body["name"]; ok {
-					nameStr, _ := rawName.(string)
-					if !s.host.SetName(nameStr) {
-						writeJSON(w, http.StatusBadRequest, map[string]string{"error": "A name is at most 64 characters, with no control characters"})
-						return
-					}
-				}
-				if rawCol, ok := body["color"]; ok {
-					colStr, _ := rawCol.(string)
-					s.host.SetColor(colStr)
-				}
-				writeJSON(w, http.StatusOK, s.hostInfo())
-			default:
-				writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-			}
-			return
-		}
-		if len(parts) == 3 {
-			switch parts[2] {
-			case "agents":
-				if m == http.MethodPut {
-					var body map[string]any
-					if err := readJSONBody(r, 64*1024, &body); err != nil {
-						writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Expected { enabled } or { terminals }"})
-						return
-					}
-					if v, ok := body["enabled"]; ok {
-						on, _ := v.(bool)
-						s.hub.SetEnabled(on)
-						if !on {
-							s.attention.ClearAllAgent()
-							s.RefreshLists()
-						}
-					}
-					if v, ok := body["terminals"]; ok {
-						on, _ := v.(bool)
-						s.hub.SetTerminals(on)
-					}
-				} else if m != http.MethodGet {
-					writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-					return
-				}
-				writeJSON(w, http.StatusOK, map[string]any{
-					"enabled":   s.hub.Enabled(),
-					"terminals": s.hub.Terminals(),
-					"log":       s.hub.Log(),
-				})
-				return
-			case "overview":
-				if m != http.MethodGet {
-					writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-					return
-				}
-				writeJSON(w, http.StatusOK, s.buildOverview(r.Context()))
-				return
-			case "reach":
-				if m != http.MethodGet {
-					writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-					return
-				}
-				writeJSON(w, http.StatusOK, peers.Public(s.reach.Get(false)))
-				return
-			case "update":
-				if m == http.MethodGet {
-					writeJSON(w, http.StatusOK, map[string]any{"state": "idle", "supported": false, "build": s.cfg.Build.ID})
-					return
-				}
-				if m == http.MethodPost {
-					writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "Self-update is not enabled; rebuild or reinstall veratheon on this host.", "state": "idle", "build": s.cfg.Build.ID})
-					return
-				}
-				writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-				return
-			}
-		}
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
-		return
-	}
-
-	// /api/peers
-	peerList := func() map[string]any {
-		snap := s.peers.Snapshot()
-		snap["self"] = s.hostInfo()
-		return snap
-	}
-	if len(parts) == 2 && m == http.MethodGet {
-		writeJSON(w, http.StatusOK, peerList())
-		return
-	}
-	if len(parts) != 3 || m != http.MethodPost {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
-		return
-	}
-	if parts[2] == "refresh" {
-		s.peers.Refresh(true)
-		writeJSON(w, http.StatusOK, peerList())
-		return
-	}
-	var body struct {
-		Origin string `json:"origin"`
-		ID     string `json:"id"`
-	}
-	if err := readJSONBody(r, 64*1024, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-	switch parts[2] {
-	case "add":
-		if s.peers.AddManual(body.Origin) == "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Give an address like name.example or https://name.example:8372"})
-			return
-		}
-	case "remove":
-		if !s.peers.RemoveManual(body.Origin) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "That address is not on the list"})
-			return
-		}
-	case "hide":
-		if !s.peers.SetHidden(body.ID, true) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad host id"})
-			return
-		}
-	case "unhide":
-		if !s.peers.SetHidden(body.ID, false) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad host id"})
-			return
-		}
-	default:
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
-		return
-	}
-	writeJSON(w, http.StatusOK, peerList())
-}
-
 func readJSONBody(r *http.Request, capBytes int64, dst any) error {
 	data, err := io.ReadAll(io.LimitReader(r.Body, capBytes+1))
 	if err != nil {
@@ -465,20 +304,16 @@ func stringifyIndex(v any) string {
 	case string:
 		return x
 	case float64:
-		return strings.TrimSuffix(strings.TrimSuffix(jsonNumber(x), ".0"), ".")
+		return strconv.FormatFloat(x, 'f', -1, 64)
 	default:
 		return ""
 	}
 }
 
-func jsonNumber(f float64) string {
-	b, _ := json.Marshal(f)
-	return string(b)
-}
-
 func truncStr(s string, max int) string {
-	if len(s) <= max {
+	r := []rune(s)
+	if len(r) <= max {
 		return s
 	}
-	return s[:max]
+	return string(r[:max])
 }

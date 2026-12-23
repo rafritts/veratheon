@@ -8,7 +8,6 @@ import (
 
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/supabase"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
@@ -76,14 +75,14 @@ func ReadSettings(ctx context.Context, tx *workspace.Tx, src Settings) (Settings
 	return v, nil
 }
 
-func viewOf(s supabase.Settings) SettingsView {
+func viewOf(s store.WorkspaceSettings) SettingsView {
 	vis := s.Visibility
 	if vis == "" {
 		vis = store.VisibilityPrivate
 	}
 	v := SettingsView{Name: s.Name, Slug: s.Slug, Description: s.Description, CreatedAt: s.CreatedAt, Visibility: vis,
 		Organization: OrganizationView{ID: s.OrganizationID, Slug: s.OrganizationSlug, Name: s.OrganizationName}}
-	if s.Status == supabase.StatusDeleting && s.DeleteRequestedAt != nil {
+	if s.Status == store.StatusDeleting && s.DeleteRequestedAt != nil {
 		d := &DeletionView{RequestedAt: *s.DeleteRequestedAt}
 		if s.DeletesAt != nil {
 			d.DeletesAt = *s.DeletesAt

@@ -19,7 +19,7 @@ type LineState struct {
 	At    time.Time
 }
 
-// NextLine applies the line-cleanliness rule from public/line-rule.js.
+// NextLine tracks whether a terminal input line is clean, owner-held, or agent-held.
 func NextLine(prev *LineState, text, by string) *LineState {
 	if text == "" {
 		return prev

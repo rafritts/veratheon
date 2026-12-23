@@ -1,4 +1,4 @@
-// Motion on the page (SPEC-0013): the one scale, the stop of the Motion setting, the spring
+// Motion on the page: the one scale, the stop of the Motion setting, the spring
 // that drives anything following a finger, and showing and hiding elements that the app
 // toggles with `hidden`. The maths is in spring.js.
 //
@@ -10,7 +10,6 @@ import { springForDuration, reducedSpring, parseEasing, easingSlope, springStep,
 
 export { VelocityTracker, project, rubberband } from './spring.js';
 
-export const STOPS = ['off', 'reduced', 'full'];
 const STOP_SCALE = { full: 1, reduced: 0.5, off: 0 };
 
 const root = () => document.documentElement;

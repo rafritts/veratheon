@@ -9,7 +9,7 @@
 // settings join the bar's own buttons, and at the bottom the whole bar sits under the
 // terminal. The strip can be collapsed (data-tabs="collapsed"): the bar then shows the session
 // on screen, as beside a collapsed sidebar, with the toggle at its start to bring the tabs
-// back. Remembered per device (tyrant.tabsCollapsed). On a phone the tabs are always shown,
+// back. Remembered per device (veratheon.tabsCollapsed). On a phone the tabs are always shown,
 // and the toggle at the bar's start opens the drawer with the full list.
 //
 // Changing the place is one piece of choreography. What must change edge leaves toward the
@@ -20,7 +20,7 @@
 // fitted once, at the end. At Reduced it is quicker; at Off it all happens at once.
 
 import { duration, easing } from './motion.js';
-import { $ } from './ui.js';
+import { $, store } from './ui.js';
 
 const root = document.documentElement;
 export const PLACES = ['left', 'right', 'top', 'bottom'];
@@ -32,11 +32,6 @@ export const panelSide = (p = placeNow()) => (p === 'right' ? 'right' : 'left');
 // edge of its own to slide from and an inner edge to be dragged by.
 export const filesSide = (p = placeNow()) => (p === 'right' ? 'left' : 'right');
 export const tabsCollapsed = () => root.dataset.tabs === 'collapsed';
-
-const ls = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-};
 
 function setPlaceAttr(p) {
   if (p === 'left') delete root.dataset.sessions; else root.dataset.sessions = p;
@@ -226,7 +221,7 @@ export function createPlaces(opts) {
     const before = snapshot(kids0);
     const ghosts = anim ? [...kids0].filter((k) => k !== tabsBtn).map((k) => [k, k]) : [];
     setCollapsedAttr(on);
-    ls.set('tyrant.tabsCollapsed', String(on));
+    store.rawSet('tabsCollapsed', String(on));
     labels();
     opts.onTabsChange();
     if (anim) {

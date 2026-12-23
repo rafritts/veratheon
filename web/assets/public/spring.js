@@ -1,7 +1,6 @@
-// The maths of motion (SPEC-0013), with no page in it, so it runs under Node too: a real
-// spring, the curves the stylesheet uses, easing functions evaluated in script, velocity from
-// pointer samples, and the give of a surface pulled past its limit. motion.js puts these on
-// the page.
+// The maths of motion: a real spring, the curves the stylesheet uses, easing functions
+// evaluated in script, velocity from pointer samples, and the give of a surface pulled past
+// its limit. motion.js puts these on the page.
 //
 // A spring is described by two numbers, each one thing you can see:
 //   response      the time of one swing, in seconds, as if there were no damping: how quick.
@@ -11,11 +10,6 @@
 // damping = 4π · dampingRatio / response.
 
 const TAU = Math.PI * 2;
-
-export const springConstants = ({ response, dampingRatio }) => ({
-  stiffness: (TAU / response) ** 2,
-  damping: (2 * TAU * dampingRatio) / response,
-});
 
 // Advance a spring's state by dt seconds, exactly: the closed-form solution of the damped
 // oscillator, so the result is the same whether it is reached in one step or a hundred, at
@@ -42,53 +36,6 @@ export function springStep(x, v, dt, { response, dampingRatio }) {
   return [c1 * e1 + c2 * e2, r1 * c1 * e1 + r2 * c2 * e2];
 }
 
-// A value pulled toward a target. Retarget it at any moment and it carries on from where it
-// is, at the speed it has: nothing jumps. It comes to rest, exactly on the target, once it
-// is within restDelta of it and slower than restSpeed (both in the value's own units).
-export class Spring {
-  constructor({ response = 0.35, dampingRatio = 0.82, value = 0, velocity = 0, target = value, restDelta = 0.01, restSpeed = 0.05 } = {}) {
-    this.config = { response, dampingRatio };
-    this.value = value;
-    this.velocity = velocity;
-    this.target = target;
-    this.restDelta = restDelta;
-    this.restSpeed = restSpeed;
-    this.settle();
-  }
-
-  get atRest() { return this.value === this.target && this.velocity === 0; }
-
-  // Head somewhere else, keeping position and velocity (optionally a new velocity, e.g. the
-  // finger's at the moment it lets go).
-  retarget(target, velocity = this.velocity) {
-    this.target = target;
-    this.velocity = velocity;
-    this.settle();
-  }
-
-  // Put it somewhere at once (a finger holding it).
-  jump(value, velocity = 0) {
-    this.value = value;
-    this.velocity = velocity;
-  }
-
-  step(dt) {
-    if (this.atRest || dt <= 0) return this.value;
-    const [x, v] = springStep(this.value - this.target, this.velocity, dt, this.config);
-    this.value = this.target + x;
-    this.velocity = v;
-    this.settle();
-    return this.value;
-  }
-
-  settle() {
-    if (Math.abs(this.value - this.target) < this.restDelta && Math.abs(this.velocity) < this.restSpeed) {
-      this.value = this.target;
-      this.velocity = 0;
-    }
-  }
-}
-
 // How long a spring takes to come to rest, moving from 0 to 1 (or from `from` with `velocity`),
 // to within `precision`. Found by stepping, which the closed form makes exact.
 export function settleTime(config, { from = 0, velocity = 0, precision = 0.001, dt = 1 / 1000, limit = 10 } = {}) {
@@ -100,16 +47,6 @@ export function settleTime(config, { from = 0, velocity = 0, precision = 0.001, 
     else if (t - lastOut > 0.2 && Math.abs(v) < precision * 10) return lastOut;
   }
   return limit;
-}
-
-// How far past 1 a spring from 0 to 1, from rest, goes (0 when it never passes it).
-export function overshoot(config, { dt = 1 / 1000, limit = 4 } = {}) {
-  let x = -1, v = 0, most = 0;
-  for (let t = 0; t < limit; t += dt) {
-    [x, v] = springStep(x, v, dt, config);
-    if (x > most) most = x;
-  }
-  return most;
 }
 
 // Critically damped, the time of one undamped swing follows from the settle time: a critically
@@ -130,21 +67,6 @@ export function springForDuration(seconds, precision = 0.001) {
 // The same spring at the Reduced stop: half the time, and no bounce.
 export function reducedSpring(config) {
   return springForDuration(settleTime(config) / 2);
-}
-
-// The spring as a CSS easing curve: its path from 0 to 1, from rest, sampled at even steps
-// over its settle time. The stylesheet's --ease-spring is this string for its spring.
-export function springEasing(config, steps = 32) {
-  const T = settleTime(config);
-  const pts = [0];
-  let x = -1, v = 0;
-  const dt = T / steps;
-  for (let i = 1; i < steps; i++) {
-    [x, v] = springStep(x, v, dt, config);
-    pts.push(Math.round((1 + x) * 1000) / 1000);
-  }
-  pts.push(1);
-  return `linear(${pts.join(', ')})`;
 }
 
 // ---------------------------------------------------------------- easing functions

@@ -25,6 +25,12 @@ export function cleanText(v: unknown, max: number): string {
   return v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 }
 
+export function bearerToken(req: { headers: Headers }): string {
+  const auth = req.headers.get('authorization') || '';
+  if (!auth.toLowerCase().startsWith('bearer ')) return '';
+  return auth.slice(7).trim();
+}
+
 export function slugifyHostName(name: string, fallback = 'host'): string {
   const base = name
     .toLowerCase()

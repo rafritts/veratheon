@@ -222,8 +222,6 @@ func (c *Call) line(ctx context.Context, code Code) {
 	if answerBytes > 0 {
 		attrs = append(attrs, slog.Int64("answer_bytes", answerBytes))
 	}
-	publishCall(Ended{At: time.Now(), Door: c.Door, Workspace: c.Workspace, CallerKind: c.CallerKind, Rank: c.Rank,
-		Verb: c.Verb, Op: c.Op, Code: code, Duration: took, Storage: st, Counts: n, Shape: shape, AnswerBytes: answerBytes})
 
 	level := slog.LevelInfo
 	if code == Internal {

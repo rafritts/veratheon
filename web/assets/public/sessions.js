@@ -5,14 +5,14 @@
 //
 // The list is the merge of every host's own list (hosts.js), grouped under a heading per
 // host when there is more than one, or, with the Sessions setting at One list, in one order
-// across hosts (GAP-0007, flatOrder). Each host is polled on its own timer with its own
+// across hosts (flatOrder). Each host is polled on its own timer with its own
 // timeout, and each answer redraws the list by itself, so a slow or dead host never holds
 // up the others. A session is known by its key (host id + tmux id) everywhere here.
 //
 // Which session is on screen, and switching to another, belong to app.js: it passes them
 // in through initSessions.
 
-import { $, el, store, isNarrow, toast, showNotice, hideNotice } from './ui.js';
+import { $, el, store, isNarrow, narrowMq, toast, showNotice, hideNotice } from './ui.js';
 import * as motion from './motion.js';
 import { createDrawer } from './drawer.js';
 import { createSheet } from './sheets.js';
@@ -34,7 +34,6 @@ import { sidebarOnScreen, showSidebar } from './sidebar.js';
 import { panelSide } from './places.js';
 import {
   hostList, getHost, localHost, sessionKey, sessionRef, multiHost, onHostsChange, afterPoll, ago, fetchList,
-  askHostUpdate,
 } from './hosts.js';
 
 let sessions = [];
@@ -82,7 +81,7 @@ function mergeLists() {
 
 // Poll one host. Only fetching is allowed to fail quietly: an error in what follows is a
 // bug, and shows.
-export function refreshHost(h) {
+function refreshHost(h) {
   if (!h?.usable || !h.pollable) return Promise.resolve();
   if (refreshing.has(h.id)) return refreshing.get(h.id);
   const p = (async () => {
@@ -289,7 +288,6 @@ const draw = listDraw({
   cog: (key, cog) => toggleSessionMenu(key, cog),
   newOn: (hostId) => quickNew(hostId),
   reload: () => freshReload(),
-  update: (hostId) => askHostUpdate(getHost(hostId), () => refreshSessions(hostId)),
 });
 // Motion only where it can be seen: not in a background tab, not in a closed drawer (a drawer
 // still closing is seen: picking a row slides the highlight to it as the drawer goes), not in
@@ -413,7 +411,7 @@ export const menuOpen = () => menuSid != null;
 
 // The menu grows out of the cog that opened it and shrinks back into it (motion.js show and
 // hide: turned round part-way, it goes back from where it is).
-export const MENU_MOTION = { from: { scale: 0.86, opacity: 0 }, ease: 'spring', arrive: 'medium', leave: 'fast' };
+const MENU_MOTION = { from: { scale: 0.86, opacity: 0 }, ease: 'spring', arrive: 'medium', leave: 'fast' };
 let menuOrigin = '';
 let menuCog = null;       // the cog it last grew from (kept while it shrinks back into it)
 const menuMotion = (extra) => ({ ...MENU_MOTION, origin: menuOrigin, ...extra });
@@ -571,7 +569,7 @@ function closeSession(key) {
   }, motion.duration('fast') * HANDOFF);
 }
 
-// Renaming asks in Tyrant's own dialog (ask.js); a name the host refuses is said there,
+// Renaming asks in Veratheon's own dialog (ask.js); a name the host refuses is said there,
 // and the dialog stays open to correct it.
 function renameSession(key, from = null) {
   const s = findSession(key);
@@ -769,12 +767,11 @@ export function initSessions(opts) {
     if (key === 'sessionKeys') hints?.stop();
   });
   hints = watchHotkeyHints({ target: window, mode: () => settings.get('sessionKeys'), show: showHotkeyNumbers });
-  const narrow = matchMedia('(max-width: 899px)');
   drawer = createDrawer({
     panel: $('#sidebar'),
     scrim: $('#scrim'),
-    active: () => narrow.matches,
-    onActiveChange: (fn) => narrow.addEventListener('change', fn),
+    active: () => narrowMq.matches,
+    onActiveChange: (fn) => narrowMq.addEventListener('change', fn),
     left: () => $('#app').getBoundingClientRect().left + (parseFloat(getComputedStyle($('#app')).paddingLeft) || 0),
     right: () => $('#app').getBoundingClientRect().right - (parseFloat(getComputedStyle($('#app')).paddingRight) || 0),
     side: () => panelSide(),
@@ -788,7 +785,7 @@ export function initSessions(opts) {
     scrim: $('#sheet .sheet-scrim'),
     scroller: $('#new-form .sheet-body'),
     handle: $('#new-form .sheet-grab'),
-    form: () => (narrow.matches ? 'bottom' : 'centre'),
+    form: () => (narrowMq.matches ? 'bottom' : 'centre'),
     requestClose: closeNewSheet,
   });
   $('#title-btn').addEventListener('click', () => { if (isNarrow()) openDrawer(); });
@@ -802,7 +799,6 @@ export function initSessions(opts) {
       menu: (key, anchor) => toggleSessionMenu(key, anchor, 'tab'),
       newOn: (hostId) => quickNew(hostId),
       reload: () => freshReload(),
-      update: (hostId) => askHostUpdate(getHost(hostId), () => refreshSessions(hostId)),
       menuKey: () => menuSid,
     },
   });

@@ -1,4 +1,4 @@
-// This device's side of agent control (SPEC-0015).
+// This device's side of agent control.
 //
 // The page's socket to the session on screen is also how agents reach this device: the host
 // sends { t: 'agent', n, op, args, by } and this module does it, as the owner's own tap would,
@@ -20,8 +20,8 @@ import { current as currentTheme, forgetPress } from './theme.js';
 // One page, one device: an id kept for the tab's life (a reload keeps it).
 export function deviceId() {
   try {
-    let id = sessionStorage.getItem('tyrant.deviceId');
-    if (!id) { id = Math.random().toString(36).slice(2, 12); sessionStorage.setItem('tyrant.deviceId', id); }
+    let id = sessionStorage.getItem('veratheon.deviceId');
+    if (!id) { id = Math.random().toString(36).slice(2, 12); sessionStorage.setItem('veratheon.deviceId', id); }
     return id;
   } catch { return 'page'; }
 }
@@ -35,7 +35,7 @@ function allowed(def) {
     case 'stepper': return `${def.min} to ${def.max}`;
     case 'choice': return `one of: ${def.options.map(([v, l]) => (String(v) === l ? v : `${v} (${l})`)).join(', ')}`;
     case 'slider': return `one of: ${def.stops.map(([v, l]) => (String(v) === l ? v : `${v} (${l})`)).join(', ')}`;
-    case 'font': return `one of: ${(window.tyrantTermFont?.choices() || []).map((p) => (p.id === p.name ? p.id : `${p.id} (${p.name})`)).join(', ')}`;
+    case 'font': return `one of: ${(window.veratheonTermFont?.choices() || []).map((p) => (p.id === p.name ? p.id : `${p.id} (${p.name})`)).join(', ')}`;
     case 'text': return `text, at most ${def.max || 32} characters`;
     default: return 'set in the settings sheet only';
   }
@@ -53,7 +53,7 @@ function coerce(def, v) {
     case 'choice': return def.options.find(([x, l]) => String(x) === String(v) || l.toLowerCase() === String(v).toLowerCase())?.[0];
     case 'slider': return def.stops.find(([x, l]) => String(x) === String(v) || l.toLowerCase() === String(v).toLowerCase())?.[0];
     case 'font': {
-      const p = (window.tyrantTermFont?.choices() || []).find((x) => x.id === v || x.name.toLowerCase() === String(v).toLowerCase());
+      const p = (window.veratheonTermFont?.choices() || []).find((x) => x.id === v || x.name.toLowerCase() === String(v).toLowerCase());
       return p?.id;
     }
     case 'text': {

@@ -100,7 +100,6 @@ type Server struct {
 	pushMu    sync.Mutex
 
 	tsMu      sync.Mutex
-	tsSeenAt  time.Time
 	tsIndex   map[string]tailnetNodeMeta
 	tsMachine map[string]any
 
@@ -126,7 +125,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.PeerPort = 8372
 	}
 	if cfg.Tag == "" {
-		cfg.Tag = envAny("TAG")
+		cfg.Tag = os.Getenv("VERATHEON_TAG")
 		if cfg.Tag == "" {
 			cfg.Tag = "main"
 		}
@@ -422,13 +421,6 @@ func (s *Server) selfOrigin() string {
 		return fmt.Sprintf("http://127.0.0.1:%d", s.Port())
 	}
 	return s.peers.TailnetOrigin()
-}
-
-func envAny(suffix string) string {
-	if v := os.Getenv("VERATHEON_" + suffix); v != "" {
-		return v
-	}
-	return os.Getenv("TYRANT_" + suffix)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

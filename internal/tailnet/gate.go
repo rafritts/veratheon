@@ -35,7 +35,7 @@ package tailnet
 //     TLS handshake), an idle keep-alive connection is closed after idleTimeout. There is
 //     no read or write timeout on bodies or upgraded connections, so uploads may be slow
 //     and terminal sockets may idle; those are bounded by the re-checks above and by the
-//     tyrant server's own ping, which ends a socket whose device stops answering.
+//     Veratheon server's own ping, which ends a socket whose device stops answering.
 
 import (
 	"context"

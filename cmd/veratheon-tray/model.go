@@ -17,7 +17,6 @@ const (
 	ActLogin   = "login"
 	ActNotify  = "notify"
 	ActQuit    = "quit"
-	ActNone    = ""
 )
 
 type Item struct {
@@ -187,8 +186,6 @@ func BuildModel(in Inputs) Model {
 		state = in.Result
 	case !snap.Answered:
 		state = "Veratheon is not running"
-	case snap.Old:
-		state = "Veratheon is running"
 	case len(waiting) > 0:
 		state = fmt.Sprintf("%d waiting for you · %s", len(waiting), plural(len(snap.Sessions), "session", "sessions"))
 	case len(snap.Sessions) == 0:
@@ -223,7 +220,7 @@ func BuildModel(in Inputs) Model {
 
 	var g3 []Item
 	idle := in.Busy == ""
-	if r := snap.Reach; snap.Answered && !snap.Old && r != nil && r.Known {
+	if r := snap.Reach; snap.Answered && r != nil && r.Known {
 		if r.Reachable {
 			if r.Address != "" {
 				g3 = append(g3, Item{Key: "address", Label: "Other devices: " + clip(r.Address, 60), Tip: r.Via})
@@ -243,7 +240,7 @@ func BuildModel(in Inputs) Model {
 				g3 = append(g3, Item{Key: "why", Label: clip(capital(r.Why), 60), Tip: r.Why})
 			}
 			next := r.Next
-			wantsConnect := strings.Contains(next, "veratheon connect") || strings.Contains(next, "tyrant connect")
+			wantsConnect := strings.Contains(next, "veratheon connect")
 			if wantsConnect && in.HaveCommand {
 				g3 = append(g3, Item{Key: "connect", Label: "Connect…", Tip: "Runs veratheon connect and opens the sign-in link", Enabled: idle, Action: ActConnect})
 			}

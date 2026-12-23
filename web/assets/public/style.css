@@ -4,13 +4,13 @@
    only once such a glyph is drawn. Last in --term-font: a font of the device's own that has the
    glyph wins. */
 @font-face {
-  font-family: "Tyrant Nerd Symbols";
+  font-family: "Veratheon Nerd Symbols";
   src: url("./fonts/nerd-symbols-3.5.1.woff2") format("woff2");
   font-display: block;
   unicode-range: U+E000-F8FF, U+F0000-FFFFD;
 }
 
-/* ---------- themes (SPEC-0012) ----------
+/* ---------- themes ----------
    Every colour the app draws is one of these, defined once per theme; nothing outside this
    block names a colour. data-theme on the root picks the set (motion-boot.js before the first
    paint, theme.js after); dark is also the set for a page with no data-theme. The terminal's
@@ -369,7 +369,7 @@
      device's own monospace fonts, Apple, then Windows, then Linux, then the generic one, which
      also stand in for what the chosen font lacks (CJK, emoji), then the icons, always last. */
   --term-system: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, "Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Ubuntu Mono", monospace;
-  --term-font: var(--term-pick,) var(--term-system), "Tyrant Nerd Symbols";
+  --term-font: var(--term-pick,) var(--term-system), "Veratheon Nerd Symbols";
   --mono: var(--term-font);
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --top-h: 44px;
@@ -380,7 +380,7 @@
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
 
-  /* ---------- motion (SPEC-0013) ----------
+  /* ---------- motion ----------
      Every animation and transition in the app is built from these; none carries its own
      numbers (test/motion-guard.test.mjs checks). --motion is the one scale, set by the
      Motion setting through data-motion on this element: 1 Full, 0.5 Reduced, 0 Off. The
@@ -411,13 +411,11 @@
   --motion-fast: 120ms;    /* small and frequent */
   --motion-medium: 200ms;  /* most arrivals */
   --motion-slow: 300ms;    /* big surfaces, rare events */
-  --motion-stagger: 30ms;  /* between items of a group arriving together (at most six) */
   --motion-switch: 90ms;   /* the session switch's fade (kept under 120 ms at Full) */
-  --motion-reveal: 450ms;  /* the theme's circle growing over the window (SPEC-0012); 350 ms on a phone */
+  --motion-reveal: 450ms;  /* the theme's circle growing over the window; 350 ms on a phone */
   --dur-fast: calc(var(--motion-fast) * var(--motion));
   --dur-medium: calc(var(--motion-medium) * var(--motion));
   --dur-slow: calc(var(--motion-slow) * var(--motion));
-  --dur-reveal: calc(var(--motion-reveal) * var(--motion));
   --ease-arrive: cubic-bezier(0.2, 0.8, 0.2, 1);  /* arriving: quick start, long soft landing */
   --ease-leave: cubic-bezier(0.4, 0, 1, 1);       /* leaving: sharper, gathering speed as it goes */
   /* Text changing in place fades through (flip.js crossfade): the old words are gone by this
@@ -596,7 +594,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* At the very narrowest the server button gives way (Settings' hosts list has it too). */
 @container (max-width: 245px) { .side-head #server-btn { display: none; } }
 #title-icon { margin-right: -2px; }
-#session-list, .sess-list-sample {
+#session-list {
   list-style: none;
   margin: 0;
   padding: 6px;
@@ -1447,7 +1445,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .error { margin: 0; color: var(--bad); font-size: 13px; }
 .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* ---------- Tyrant's own question (ask.js): renaming, discarding, updating ---------- */
+/* ---------- Veratheon's own question (ask.js): renaming, discarding ---------- */
 /* Over everything, the files panel and Settings included: it is asked from inside them. */
 .ask-wrap { z-index: 60; }
 .ask-sheet { max-width: 380px; }
@@ -1683,7 +1681,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .font-sample .s-path { color: var(--ansi-blue); }
 .font-sample .s-branch { color: var(--ansi-magenta); }
 .font-sample .s-ok { color: var(--ansi-green); }
-.font-sample .s-kw { color: var(--ansi-magenta); font-weight: var(--term-bold, 700); }
 .font-sample .s-num { color: var(--ansi-yellow); }
 .font-sample .s-dim { color: var(--ansi-bright-black); }
 .font-sample .s-bold { font-weight: var(--term-bold, 700); }
@@ -2199,7 +2196,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   pointer-events: none; text-align: center;
 }
 
-/* ---------- hosts (SPEC-0010) ---------- */
+/* ---------- hosts ---------- */
 /* A heading per host, only when there is more than one: a quiet small-caps line with the
    host's state dot, its name, its state in words and its own +. */
 .host-head {
@@ -2219,10 +2216,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .host-head.state-unreachable .host-state { color: var(--bad); opacity: .8; }
 button.host-reload { flex: 1; text-align: left; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; --press-scale: 1; }
 button.host-reload.pressed { color: var(--link-press); }
-.host-update {
-  flex: none; margin-right: auto; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;
-  color: var(--warn); border: 1px solid var(--warn-line);
-}
 .host-new {
   flex: none; width: 30px; height: 30px; margin-left: auto;
   display: grid; place-items: center; border-radius: 8px; color: var(--dim);
@@ -2249,8 +2242,6 @@ button.host-reload.pressed { color: var(--link-press); }
 .host-head[data-color="blue"] .host-name, .host-row[data-color="blue"] .host-row-label, .sess-host.hc-blue, .host-color[data-color="blue"] { color: var(--host-blue); }
 .host-head[data-color="purple"] .host-name, .host-row[data-color="purple"] .host-row-label, .sess-host.hc-purple, .host-color[data-color="purple"] { color: var(--host-purple); }
 .host-head[data-color="pink"] .host-name, .host-row[data-color="pink"] .host-row-label, .sess-host.hc-pink, .host-color[data-color="pink"] { color: var(--host-pink); }
-button.host-update { --press-scale: var(--press-small); cursor: pointer; }
-button.host-update:hover { background: var(--warn-hover); }
 /* A host's state dot (in its heading and in Settings): its colour cross-fades when the
    state changes (the old colour, a copy over it, fades out), and it pulses gently while the
    host is being reached: a loop, so once at Reduced. */
@@ -2811,7 +2802,6 @@ button.host-update:hover { background: var(--warn-hover); }
 /* Another host: as the hosts list in Settings, with its own server page a press away. */
 .srv-host { padding: 9px 0; }
 .srv-host .srv-sub { margin-left: 18px; }
-.srv-host .btn.small[hidden] { display: none; }
 .srv-host[data-color="red"] .srv-title { color: var(--host-red); }
 .srv-host[data-color="orange"] .srv-title { color: var(--host-orange); }
 .srv-host[data-color="yellow"] .srv-title { color: var(--host-yellow); }

@@ -32,29 +32,26 @@ type Timings struct {
 	RetryFor  time.Duration
 }
 
+func envDurationMS(key string, def int) time.Duration {
+	if n, err := strconv.Atoi(os.Getenv("VERATHEON_" + key)); err == nil && n >= 0 {
+		return time.Duration(n) * time.Millisecond
+	}
+	return time.Duration(def) * time.Millisecond
+}
+
 // DefaultTimings reads optional env overrides with production defaults.
 func DefaultTimings() Timings {
-	ms := func(key string, def int) time.Duration {
-		v := os.Getenv("VERATHEON_" + key)
-		if v == "" {
-			v = os.Getenv("TYRANT_" + key)
-		}
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-			return time.Duration(n) * time.Millisecond
-		}
-		return time.Duration(def) * time.Millisecond
-	}
-	refresh := ms("PEER_REFRESH_MS", 60_000)
-	drop := ms("PEER_DROP_MS", 3*24*3600_000)
+	refresh := envDurationMS("PEER_REFRESH_MS", 60_000)
+	drop := envDurationMS("PEER_DROP_MS", 3*24*3600_000)
 	return Timings{
 		Refresh:   refresh,
-		Timeout:   ms("PEER_TIMEOUT_MS", 3000),
-		Trust:     ms("PEER_TRUST_MS", int(drop/time.Millisecond)),
+		Timeout:   envDurationMS("PEER_TIMEOUT_MS", 3000),
+		Trust:     envDurationMS("PEER_TRUST_MS", int(drop/time.Millisecond)),
 		Drop:      drop,
-		Grace:     ms("PEER_GRACE_MS", int(refresh/time.Millisecond)*2+30_000),
-		DemandGap: ms("PEER_DEMAND_GAP_MS", 5000),
-		Retry:     ms("PEER_RETRY_MS", 2000),
-		RetryFor:  ms("PEER_RETRY_FOR_MS", 60_000),
+		Grace:     envDurationMS("PEER_GRACE_MS", int(refresh/time.Millisecond)*2+30_000),
+		DemandGap: envDurationMS("PEER_DEMAND_GAP_MS", 5000),
+		Retry:     envDurationMS("PEER_RETRY_MS", 2000),
+		RetryFor:  envDurationMS("PEER_RETRY_FOR_MS", 60_000),
 	}
 }
 

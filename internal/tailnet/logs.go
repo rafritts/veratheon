@@ -15,10 +15,8 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 )
 
-// The helper's standard error ends up in tyrant's log file. Sign-in links, auth keys and
-// private keys must never reach it, so every line the helper or the library writes goes
-// through redact first. Links are dropped whole: the sign-in link is only ever given out
-// over the private socket.
+// Sign-in links, auth keys, and private keys must never reach the log, so every line
+// written by the in-process Tailscale node goes through redact first.
 var (
 	linkRE   = regexp.MustCompile(`https?://\S+`)
 	secretRE = regexp.MustCompile(`(?i)\b(tskey|privkey|nlpriv|discokey|nodekey|mkey)[-:][0-9A-Za-z_\-]+`)
@@ -37,7 +35,7 @@ func redactedLogf(prefix string) func(string, ...any) {
 }
 
 // setLogUpload decides, once and before the library starts, whether Tailscale's own
-// diagnostic logs are uploaded. Off is tyrant's default: logtail.Disable is a process-wide
+// diagnostic logs are uploaded. Off is Veratheon's default: logtail.Disable is a process-wide
 // switch that makes the uploader drop every entry (nothing is buffered to disk either),
 // and the no-logs-no-support knob tells the coordination server so and keeps network flow
 // logging off. The price is that Tailscale's support cannot see this device's logs.

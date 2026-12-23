@@ -1,7 +1,6 @@
-// The server page's words (SPEC-0018): how what GET /api/host/overview says is put on the
-// page. Pure (no DOM, no network), so the unit tests run it in Node.
+// The server page's words: how what GET /api/host/overview says is put on the page.
 
-import { attentionWords } from './labels.js';
+import { SHELLS, abbrevPath, baseName, attentionWords } from './labels.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -34,7 +33,6 @@ export function when(ms, now = Date.now()) {
 }
 
 // What runs in a session: the agent's name, else the program, else "Shell".
-const SHELLS = new Set(['zsh', 'bash', 'fish', 'sh', 'dash', 'ksh', 'mksh', 'tcsh', 'csh', 'nu', 'xonsh', 'login', 'elvish']);
 export function sessionWhat(s) {
   if (s.agent) return s.agent.label;
   const cmd = String(s.command || '').replace(/^-/, '');
@@ -71,25 +69,16 @@ export function deviceDoing(d, sessions) {
   return `Viewing ${s ? sessionTitle(s) : 'a session'}`;
 }
 
-// A session's title as the sidebar shows it (labels.js labelsFor's primary).
+// A session's title as the sidebar shows it.
 export function sessionTitle(s) {
   if (s.agent) return s.title || baseName(s.path) || s.agent.label;
-  return abbrev(s.path) || s.name;
-}
-function baseName(p) {
-  if (!p || p === '~' || p === '/') return p || '';
-  return p.replace(/\/+$/, '').split('/').pop();
-}
-function abbrev(p) {
-  if (!p) return '';
-  const parts = p.split('/');
-  return parts.map((seg, i) => (i === parts.length - 1 || seg === '' || seg === '~' ? seg : seg.startsWith('.') ? seg.slice(0, 2) : [...seg][0])).join('/');
+  return abbrevPath(s.path) || s.name;
 }
 
-// Where a session is, under its title (the sidebar's second label): an agent's folder,
-// shortened; for a shell (whose title is already its folder) the name it was given, if any.
+// Where a session is, under its title: an agent's folder, shortened; for a shell
+// (whose title is already its folder) the name it was given, if any.
 export function sessionPlace(s) {
-  if (s.agent) return abbrev(s.path);
+  if (s.agent) return abbrevPath(s.path);
   return /^\d+$/.test(s.name || '') ? '' : s.name || '';
 }
 
@@ -97,7 +86,7 @@ export const waitingWords = (s) => (s.attention ? attentionWords(s.attention) : 
 
 // Whether other devices can reach the host, for the top of the page and the Tailscale
 // section: { tone: 'ok' | 'bad' | 'warn' | 'unknown', title, detail, next } from the
-// server's reach words (reach.js reachWords, the same words as `tyrant status`).
+// server's reach words (same wording as `veratheon status`).
 export function reachSummary(reach) {
   const w = reach?.words;
   if (!w) return { tone: 'unknown', title: 'Not known yet whether other devices can reach this host', detail: '', next: '' };
@@ -136,22 +125,10 @@ export function machineTailscaleWords(m) {
   return m.state ? `Not running (${m.state})` : 'Not running';
 }
 
-// Built-in Tailscale's heading (tailnet-words.js tailnetFacts) without its "Built-in
-// Tailscale: " lead, capitalised.
+// Built-in Tailscale's heading, capitalised.
 export function builtInWords(b) {
   const h = String(b?.heading || '').replace(/^Built-in Tailscale:\s*/, '');
   return h ? cap(h) : 'Off';
-}
-
-// A session's or device's times, in words: "started 3 h ago", "active just now".
-export function agoWords(ms, now = Date.now()) {
-  if (!ms) return '';
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 45) return 'just now';
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  const d = Math.round(s / 86400);
-  return `${d} day${d === 1 ? '' : 's'} ago`;
 }
 
 // One log line as shown: "14:02:11  text".

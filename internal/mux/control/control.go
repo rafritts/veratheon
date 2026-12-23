@@ -98,7 +98,6 @@ type Attachment struct {
 	statusVals     map[string]string
 	statusSent     string
 	reseedTimer    *time.Timer
-	statusTimer    *time.Timer
 	inCh           chan func()
 
 	outMu    sync.Mutex

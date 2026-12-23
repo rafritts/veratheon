@@ -12,7 +12,6 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/supabase"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
@@ -124,7 +123,7 @@ func TestSettingsWhoMayDoWhat(t *testing.T) {
 					t.Errorf("a refused call changed Supabase")
 				}
 				if act.name == "delete" && s.who[who].HumanID == "" && codes[i] == obs.OK {
-					if s.sb.Calls != before || s.sb.S.Status == supabase.StatusDeleting {
+					if s.sb.Calls != before || s.sb.S.Status == store.StatusDeleting {
 						t.Errorf("a bot asked for deletion and Supabase changed")
 					}
 					if r := a.Render(); !strings.Contains(r, "Not done: only a human can ask for this workspace to be deleted") ||
@@ -199,7 +198,7 @@ func TestSettingsDryRunsChangeNothing(t *testing.T) {
 	verbtest.Want(t, s.do("human", verb.Args{"delete": true, "confirm": "nope", "dry_run": true}), obs.BadRequest)
 	a := s.do("human", verb.Args{"delete": true, "confirm": "finance", "dry_run": true})
 	verbtest.Want(t, a, obs.OK)
-	if !strings.Contains(a.Render(), "dry run") || s.sb.S.Status == supabase.StatusDeleting || len(s.trail()) != 0 {
+	if !strings.Contains(a.Render(), "dry run") || s.sb.S.Status == store.StatusDeleting || len(s.trail()) != 0 {
 		t.Fatalf("the human's dry run of a deletion changed something:\n%s", a.Render())
 	}
 }
@@ -313,7 +312,7 @@ func TestDeletionRequestAndCancel(t *testing.T) {
 	a := s.do("human", verb.Args{"delete": true, "confirm": "finance", "why": "the team moved"})
 	verbtest.Want(t, a, obs.OK)
 	deletes := s.Clock.Now().Add(30 * 24 * time.Hour).UTC().Format("2006-01-02 15:04 UTC")
-	if !strings.Contains(a.Render(), deletes) || s.sb.S.Status != supabase.StatusDeleting || s.forgotten != 1 {
+	if !strings.Contains(a.Render(), deletes) || s.sb.S.Status != store.StatusDeleting || s.forgotten != 1 {
 		t.Fatalf("request: forgotten %d\n%s", s.forgotten, a.Render())
 	}
 	// Asked again: nothing changes, nothing more recorded.
@@ -326,7 +325,7 @@ func TestDeletionRequestAndCancel(t *testing.T) {
 		t.Errorf("the settings do not say deletion was requested:\n%s", r.Render())
 	}
 	verbtest.Want(t, s.do("chief", verb.Args{"delete": false}), obs.OK)
-	if s.sb.S.Status != supabase.StatusActive || s.forgotten != 3 {
+	if s.sb.S.Status != store.StatusActive || s.forgotten != 3 {
 		t.Fatalf("cancel: %s forgotten %d", s.sb.S.Status, s.forgotten)
 	}
 	// Past the grace period, cancelling is refused.
@@ -372,7 +371,7 @@ func TestOnlyTheHumanPublishesOrDeletes(t *testing.T) {
 	if r := a.Render(); !strings.Contains(r, "Not done: only a human can ask for this workspace to be deleted") || !strings.Contains(r, "d2") {
 		t.Errorf("deletion answer:\n%s", r)
 	}
-	if s.sb.Calls != 0 || s.sb.S.Visibility != supabase.VisibilityPrivate || s.sb.S.Status == supabase.StatusDeleting ||
+	if s.sb.Calls != 0 || s.sb.S.Visibility != store.VisibilityPrivate || s.sb.S.Status == store.StatusDeleting ||
 		s.fileVisibility() != "" || len(s.trail()) != 0 || s.forgotten != 0 {
 		t.Fatalf("a bot's call changed the workspace: calls %d visibility %s status %s", s.sb.Calls, s.sb.S.Visibility, s.sb.S.Status)
 	}
@@ -383,7 +382,7 @@ func TestOnlyTheHumanPublishesOrDeletes(t *testing.T) {
 	}
 	// The human does both, and the bot's neighbouring powers stay.
 	verbtest.Want(t, s.do("human", goPublic), obs.OK)
-	if s.sb.S.Visibility != supabase.VisibilityPublic {
+	if s.sb.S.Visibility != store.VisibilityPublic {
 		t.Fatal("the human could not make it public")
 	}
 	a = s.do("chief", goPrivate)

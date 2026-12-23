@@ -8,7 +8,7 @@ const ua = navigator.userAgent;
 const chromeOS = /CrOS/.test(ua);
 const safari = /Safari\//.test(ua) && !/Chrome|Chromium|Edg|OPR|Firefox|FxiOS|CriOS|EdgiOS/.test(ua);
 
-const KEY = 'tyrant.settings';
+const KEY = 'veratheon.settings';
 
 // The sheet's groups, in the order it shows them; each setting names its own. A group with no
 // setting to show is not drawn. The sheet's jump list adds the two host-level sections
@@ -30,7 +30,7 @@ export const SETTINGS = [
     hint: 'Auto: on while you type to a coding agent on an on-screen keyboard. The top bar’s switch sets one session.',
   },
   {
-    // SPEC-0012. System follows the device, live; the sidebar's sun or moon sets Light or Dark.
+    // System follows the device, live; the sidebar's sun or moon sets Light or Dark.
     // motion-boot.js applies it before the first paint, theme.js after.
     group: 'appearance', key: 'theme', type: 'choice', default: 'system',
     options: [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']],
@@ -46,10 +46,10 @@ export const SETTINGS = [
     // The terminal's font (term-font.js): a pack's id, or 'system'. A pack this host does not
     // have is drawn in the default, and the choice kept.
     group: 'appearance', key: 'termFont', type: 'font', label: 'Font',
-    default: () => window.tyrantTermFont?.list.default || 'system',
+    default: () => window.veratheonTermFont?.list.default || 'system',
   },
   {
-    // SPEC-0013. Until it is moved, a device that asks for reduced motion starts at Off; once
+    // Until it is moved, a device that asks for reduced motion starts at Off; once
     // stored, the choice stands. motion-boot.js applies it before the first paint.
     group: 'appearance', key: 'motion', type: 'slider', label: 'Motion',
     stops: [['off', 'Off'], ['reduced', 'Reduced'], ['full', 'Full']],
@@ -72,7 +72,7 @@ export const SETTINGS = [
     hint: 'Where the sessions are: a side panel, or a row of tabs along the top or bottom.',
   },
   {
-    // GAP-0007. Shown only with more than one host; one host's list looks the same either way.
+    // Shown only with more than one host; one host's list looks the same either way.
     group: 'sessions', key: 'sessionList', type: 'choice', default: 'grouped',
     options: [['grouped', 'By host'], ['flat', 'One list']],
     label: 'Session order',
@@ -110,7 +110,7 @@ export const SETTINGS = [
     hint: 'When an agent stops or a session rings, and you are not looking at it.',
   },
   {
-    // SPEC-0015: what agents and the owner call this device ("show it on the iPhone").
+    // What agents and the owner call this device ("show it on the iPhone").
     group: 'device', key: 'deviceName', type: 'text', max: 32,
     default: () => platformName(),
     // Kept to this browser: two browsers on one machine share a synced record (device-sync.js).
@@ -124,12 +124,6 @@ const byKey = new Map(SETTINGS.map((s) => [s.key, s]));
 const listeners = new Set();
 let values = {};
 try { values = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { values = {}; }
-// Settings that no longer exist (inlineTyping: typing is always inline with autocorrect on).
-const RETIRED = ['inlineTyping'];
-if (RETIRED.some((k) => k in values)) {
-  for (const k of RETIRED) delete values[k];
-  try { localStorage.setItem(KEY, JSON.stringify(values)); } catch {}
-}
 
 export function get(key) {
   // An empty text setting (a device name cleared) means its default.
@@ -140,7 +134,7 @@ export function get(key) {
 
 // When each value was chosen (device-sync.js): the newer of two wins when this device's
 // settings meet the copy kept on the hosts. A value kept from before has none (0).
-const AT_KEY = 'tyrant.settingsAt';
+const AT_KEY = 'veratheon.settingsAt';
 let times = {};
 try { times = JSON.parse(localStorage.getItem(AT_KEY)) || {}; } catch { times = {}; }
 
@@ -166,7 +160,7 @@ export function set(key, value) {
 
 // The settings that follow the device from host to host, as { key: { v, at } }, only those
 // this device has chosen.
-export const syncable = (key) => byKey.has(key) && !byKey.get(key).local;
+const syncable = (key) => byKey.has(key) && !byKey.get(key).local;
 export function stamped() {
   const out = {};
   for (const [k, v] of Object.entries(values)) if (syncable(k)) out[k] = { v, at: times[k] || 0 };

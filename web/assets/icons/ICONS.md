@@ -1,8 +1,7 @@
 # Icons
 
-Every icon Tyrant uses, by what it means (SPEC-0014). `icons.json` beside this file is the
-machine-readable copy; `test/icons.test.mjs` keeps the two in agreement with each other, with
-the files in this directory, and with the web client's code.
+Every icon Veratheon uses, by what it means. `icons.json` beside this file is the
+machine-readable copy loaded by `internal/mux/hostcfg/icons.go`.
 
 ## Rules
 
@@ -80,35 +79,19 @@ file here), the file, and a row here and in `icons.json`.
 | `cursor` | `cursor.png` | (same) | 1 | raster 1024 px | cursor.com/brand, brand assets zip: APP_ICON_25D_DARK.png. The vector there (CUBE_25D.svg) is the cube without its tile. |
 | `amp` | `amp.svg` | (same) | 1 | vector | ampcode.com/favicon.svg, the site's icon; the same mark as the App Icon on ampcode.com/press-kit, with rounded corners. |
 | `aider` | `aider.png` | (same) | 1 | raster 384 px | aider.chat/assets/icons/android-chrome-384x384.png (from the Aider-AI/aider repository, aider/website/assets/icons/). No full-colour vector is published; the site's safari-pinned-tab.svg is a one-colour mask. |
-| `pi` | `pi.svg` | (same) | 1.35 | vector | pi.dev/logo-auto.svg (the site of the badlogic/pi-mono repository). The three-colour logo, which reads on any background. The site's favicon.svg switches between near-black and near-white by the system's colour scheme, not the page's, so in some browsers it vanishes on Tyrant's dark page. |
+| `pi` | `pi.svg` | (same) | 1.35 | vector | pi.dev/logo-auto.svg (the site of the badlogic/pi-mono repository). The three-colour logo, which reads on any background. The site's favicon.svg switches between near-black and near-white by the system's colour scheme, not the page's, so in some browsers it vanishes on Veratheon's dark page. |
 | `grok` | `grok.png` | (same) | 1.35 | raster 512 px | grok.com/images/android-chrome-512x512.png (grok.com's web app manifest). The site's favicon.svg holds a <foreignObject>, so the PNG is used. |
 
-## App icon
+## App & tray icons
 
-`app/tyrant.svg` is the drawing (TASTE-0017). `npm run app-icons` (scripts/app-icons.mjs)
-makes the formats in use from it, without redrawing it:
+Web app icons live in `web/assets/public/` (`favicon.svg`, `favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`).
 
-| Use | Files |
-|---|---|
-| Web | `public/favicon.svg`, `favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` |
-| Tray helper | `tray/icons/` (below) |
-
-There are no native apps yet, so no icon files are made for them; when one is built, its
-formats are made here from the same drawing.
-
-## Tray icon
-
-The tray helper's icon (`tray/`, docs/menu-bar.md, TASTE-0278), made by `npm run
-app-icons` from the same drawing through `scripts/tray-icons.mjs`, in two styles: `mono-*.png`,
-the crowned face alone in black on transparent, which macOS draws as a template image in the
-menu bar's own colour (32 px, shown at 16 pt); and `color-*`, the gold tile as it is, for Linux
-(`.png`, 32 px). Its looks are told apart by shape, so they
-read without colour, at 16 px, on light and dark bars:
+The macOS/Linux tray helper icons live in `cmd/veratheon-tray/icons/` (`mono-*.png` template icons for macOS, `color-*.png` for Linux). Its states are told apart by shape so they read without colour at 16 px on light and dark menu bars:
 
 | Look | Means | Mark |
 |---|---|---|
-| `running` | Tyrant answers, other devices can reach the host, nothing waits | the face as it is |
-| `waiting` | A session is waiting for you (macOS: the number waiting beside it) | a solid dot at the top right, cut out of the face (red on the tile) |
-| `unreachable` | Other devices cannot reach this host | a slash from top left to bottom right, cut out of the face |
+| `running` | Veratheon answers, other devices can reach the host, nothing waits | the flag mark as it is |
+| `waiting` | A session is waiting for you (macOS: the number waiting beside it) | a solid dot at the top right, cut out of the mark |
+| `unreachable` | Other devices cannot reach this host | a diagonal slash, cut out of the mark |
 | `unreachable-waiting` | Both | the slash and the dot |
-| `stopped` | Tyrant is not answering | the face in outline, faint (on the tile: the tile grey) |
+| `stopped` | Veratheon is not answering | the mark in faint outline |

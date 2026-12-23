@@ -34,7 +34,7 @@ var instead = map[string]string{
 // names Veratheon does not choose: a third-party API field (Supabase's
 // "role" JWT claim), SQL syntax (CREATE POLICY), a library's identifier.
 var vocabularyAllowed = map[[2]string]string{
-	{"internal/guide/librarian.md", "roles"}:          "the owner's exact question to the human about Grants (VERATHEON_APP.md section 10); the one place the word is allowed",
+	{"internal/guide/librarian.md", "roles"}:          "the owner's exact question to the human about Grants; the one place the word is allowed",
 	{"internal/mcp/enter/handoff.go", "roles"}:        "the same question, word for word, which the librarian's briefing puts on the desk for the human when there is nobody else to ask",
 	{"internal/app/http.go", "Policy"}:                "standard HTTP header names (Content-Security-Policy, Referrer-Policy)",
 	{"internal/app/http.go", "Access-Control"}:        "standard HTTP CORS header names (Access-Control-*)",

@@ -130,10 +130,14 @@ func (s *Server) isCloudPreflight(r *http.Request) bool {
 }
 
 func (s *Server) writeCloudPreflight(w http.ResponseWriter, r *http.Request) {
+	writePreflight(w, r, "Content-Type, Authorization, X-Veratheon-Token")
+}
+
+func writePreflight(w http.ResponseWriter, r *http.Request, allowHeaders string) {
 	h := w.Header()
 	h.Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 	h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE")
-	h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Veratheon-Token")
+	h.Set("Access-Control-Allow-Headers", allowHeaders)
 	h.Set("Access-Control-Max-Age", "600")
 	h.Set("Cache-Control", "no-store")
 	if r.Header.Get("Access-Control-Request-Private-Network") == "true" {

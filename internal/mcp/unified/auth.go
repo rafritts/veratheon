@@ -131,10 +131,7 @@ func ResolveCaller(h http.Header, hostToken string, eng *localws.Engine) (Caller
 	return Caller{}, obs.E(obs.BadCredential, "Invalid host token.", nil)
 }
 
-// EnvSession returns VERATHEON_SESSION (falling back to TYRANT_SESSION).
+// EnvSession returns VERATHEON_SESSION.
 func EnvSession() string {
-	if v := os.Getenv("VERATHEON_SESSION"); v != "" {
-		return v
-	}
-	return os.Getenv("TYRANT_SESSION")
+	return os.Getenv("VERATHEON_SESSION")
 }

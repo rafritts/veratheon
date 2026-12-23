@@ -9,28 +9,12 @@ import (
 	"strings"
 )
 
-// newProxy passes admitted requests to the tyrant server on loopback, WebSockets included.
+// newProxy passes admitted requests to the Veratheon server on loopback, WebSockets included.
 //
-// The Host header is the one the browser sent, the device's own name on the tailnet. The
-// server checks it against its allowlist and compares the page's Origin with it, exactly as
-// for a request through `tailscale serve`, so both checks keep their meaning: nothing is
-// rewritten to an address the server always accepts.
-//
-// Headers a caller could use to claim an identity (Tailscale-* as `tailscale serve` sets
-// them, and Forwarded / X-Forwarded-*) are removed, so the server never sees a caller's own
-// copy. Then one is set: X-Forwarded-For, to the tailnet address of the caller the check
-// just admitted, as `tailscale serve` sets it (device-settings.js keeps a machine's settings
-// under it). See callerAddr.
-//
-// Authorization is removed too. Nothing a browser uses sends it; its one use is the agent
-// credential of `tyrant mcp` (agent-auth.js), which is only for processes on this host. The
-// server already refuses /api/agent/ from here (the X-Forwarded-For set above, and a Host
-// that is not its loopback address); without the header, a credential that leaked to a
-// device on the tailnet still could not be used through the helper, however the path is
-// spelled.
-//
-// FlushInterval -1 writes every chunk through at once, and an upgraded connection is
-// copied both ways as it arrives: typing and terminal output are never held back.
+// The Host header is preserved as sent by the browser so Veratheon's Host/Origin checks keep
+// their meaning. Incoming identity headers (Tailscale-*, Forwarded, X-Forwarded-*, Authorization)
+// are stripped and X-Forwarded-For is set to the admitted tailnet caller address.
+// FlushInterval -1 streams chunks immediately for low-latency terminal I/O.
 func newProxy(port int, logs *logLimiter) http.Handler {
 	target := &url.URL{Scheme: "http", Host: fmt.Sprintf("127.0.0.1:%d", port)}
 	return &httputil.ReverseProxy{
@@ -44,10 +28,10 @@ func newProxy(port int, logs *logLimiter) http.Handler {
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(rw http.ResponseWriter, r *http.Request, err error) {
-			logs.note(fmt.Sprintf("the Tyrant server did not answer on loopback port %d", port))
+			logs.note(fmt.Sprintf("the Veratheon server did not answer on loopback port %d", port))
 			rw.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			rw.WriteHeader(http.StatusBadGateway)
-			rw.Write([]byte("Tyrant is not answering on this machine\n"))
+			rw.Write([]byte("Veratheon is not answering on this machine\n"))
 		},
 	}
 }

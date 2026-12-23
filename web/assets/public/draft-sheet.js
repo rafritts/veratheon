@@ -1,4 +1,4 @@
-// The draft sheet (GAP-0011): a place to write and revise a long or multi-line message for
+// The draft sheet: a place to write and revise a long or multi-line message for
 // the session on screen and send it whole. It is not a way of typing: typing at the cursor
 // stays as it is. The sheet is opened on purpose (the key bar's Draft key, the top bar's
 // pencil on a desktop, ⌘Enter or Ctrl+Shift+Enter), written in, sent, and it is gone.
@@ -14,7 +14,7 @@ import { DraftStore, sendBlocker, sendDraft, draftToSend } from './draft.js';
 import { imagePaths, pasteImages } from './attach.js';
 import { revealInRow, FILES_POSE } from './edges.js';
 import { isMac } from './keys.js';
-import { $, toast } from './ui.js';
+import { $, narrowMq, toast } from './ui.js';
 
 let ctx = null;
 let store = null;
@@ -28,9 +28,8 @@ const wrap = $('#draft-sheet');
 const ta = $('#draft-text');
 const sendBtn = $('#draft-send');
 const why = $('#draft-why');
-const narrow = matchMedia('(max-width: 899px)');
 
-export const SHORTCUT = isMac ? '⌘Enter' : 'Ctrl+Shift+Enter';
+const SHORTCUT = isMac ? '⌘Enter' : 'Ctrl+Shift+Enter';
 
 // opts:
 //   currentKey()         the session on screen
@@ -55,9 +54,9 @@ export function initDrafts(opts) {
     scrim: $('#draft-sheet .sheet-scrim'),
     scroller: $('#draft-sheet .sheet-body'),
     handle: $('#draft-sheet .sheet-grab'),
-    form: () => (narrow.matches ? 'bottom' : 'centre'),
+    form: () => (narrowMq.matches ? 'bottom' : 'centre'),
     // On a wide screen it sits under the terminal with nothing dimmed: not a dialog.
-    modal: () => narrow.matches,
+    modal: () => narrowMq.matches,
     requestClose: closeDraft,
   });
   $('#draft-btn').title = `Draft a message (${SHORTCUT})`;
@@ -109,7 +108,7 @@ export function openDraft({ from } = {}) {
   watch = setInterval(() => { if (++n % 4 === 0) ctx.checkTty(); refresh(); }, 300);
 }
 
-export function closeDraft({ velocity, refocus = true } = {}) {
+function closeDraft({ velocity, refocus = true } = {}) {
   if (!sheet.open) return;
   keep();
   clearInterval(watch);

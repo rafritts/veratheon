@@ -1,11 +1,10 @@
-// The top-bar autocorrect switch's choice for each session (TASTE-0122), kept on this device
-// only. Pure (no DOM), so the unit tests run it in Node; app.js decides when to ask.
+// The top-bar autocorrect switch's choice for each session, kept on this device only.
 //
 // A choice is kept by the session's key (host and tmux id, hosts.js sessionKey), with the
 // session's creation time so a tmux id reused after a restart of tmux is not taken for the old
 // session (as drafts are, draft.js). A session with no choice follows the Autocorrect setting.
 
-const KEY = 'tyrant.acSessions';
+const KEY = 'veratheon.acSessions';
 
 // The keys of a host's entries whose session is not in the host's list, or is another session
 // under the same id (created at another time). all: { key: { created } }.

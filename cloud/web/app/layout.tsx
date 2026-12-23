@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: 'Veratheon — Terminal Multiplexer & Unified MCP Server',
   description:
     'Self-hosted pure-Go terminal multiplexer, local SQLite workspace engine, and unified MCP server. Bring your own machines and subscriptions.',
-  icons: { icon: '/mark.svg' },
+  icons: { icon: '/mark.svg', apple: '/icon-512.png' },
 };
 
 const THEME_BOOT = `(function(){try{var t=localStorage.getItem('veratheon.theme');if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){}})();`;

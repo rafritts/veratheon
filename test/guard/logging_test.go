@@ -3,18 +3,9 @@ package guard
 import (
 	"fmt"
 	"go/ast"
-	"sort"
 	"strings"
 	"testing"
 )
-
-// errorsNewAllowed is TEMPORARY: files under internal/ that called
-// errors.New when this guard was added. Each should move to obs.E with a
-// code from internal/obs/codes.go, and its entry be deleted. Do not add to
-// this list.
-var errorsNewAllowed = map[string]string{
-	"internal/storage/storetest/pattern.go": "test-support reader",
-}
 
 // TestLoggingDiscipline: only internal/obs and cmd/ mains write output
 // directly. Everything else goes through obs.
@@ -52,7 +43,7 @@ func TestLoggingDiscipline(t *testing.T) {
 	}
 	if len(bad) > 0 {
 		t.Errorf("direct output outside internal/obs and cmd/ mains. Use obs.Log(ctx), obs.Event, obs.Fail "+
-			"or the *obs.Call in the context (CLAUDE.md, \"Errors and logs\"):\n  %s", strings.Join(bad, "\n  "))
+			"or the *obs.Call in the context (CLAUDE.md, \"Errors & Logs\"):\n  %s", strings.Join(bad, "\n  "))
 	}
 }
 
@@ -60,7 +51,6 @@ func TestLoggingDiscipline(t *testing.T) {
 // made with obs.E, never errors.New.
 func TestNoErrorsNew(t *testing.T) {
 	var bad []string
-	used := map[string]bool{}
 	for _, f := range goFiles(t) {
 		if f.isTest() || !f.under("internal") || f.under("internal/obs") {
 			continue
@@ -72,10 +62,6 @@ func TestNoErrorsNew(t *testing.T) {
 				return true
 			}
 			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Obj == nil && imports[pkg.Name] == "errors" {
-				if _, ok := errorsNewAllowed[f.rel]; ok {
-					used[f.rel] = true
-					return true
-				}
 				bad = append(bad, fmt.Sprintf("%s:%d", f.rel, f.line(sel.Pos())))
 			}
 			return true
@@ -84,15 +70,5 @@ func TestNoErrorsNew(t *testing.T) {
 	if len(bad) > 0 {
 		t.Errorf("errors.New under internal/: use obs.E(code, msg, cause) with a code from internal/obs/codes.go:\n  %s",
 			strings.Join(bad, "\n  "))
-	}
-	var stale []string
-	for f := range errorsNewAllowed {
-		if !used[f] {
-			stale = append(stale, f)
-		}
-	}
-	sort.Strings(stale)
-	for _, f := range stale {
-		t.Logf("errorsNewAllowed: %s no longer calls errors.New; delete its entry", f)
 	}
 }

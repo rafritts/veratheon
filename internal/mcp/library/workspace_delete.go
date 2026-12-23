@@ -5,9 +5,7 @@ import (
 
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/plans"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/supabase"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
@@ -25,7 +23,7 @@ func (l *lib) setDeletion(ctx context.Context, tx *workspace.Tx, a settingsArgs)
 			if err != nil {
 				return answer.Answer{}, err
 			}
-			if cur.Status == supabase.StatusDeleting {
+			if cur.Status == store.StatusDeleting {
 				return alreadyDone(tx, "deletion already requested", "the human has already asked for this workspace's deletion"), nil
 			}
 		}
@@ -51,14 +49,14 @@ func (l *lib) setDeletion(ctx context.Context, tx *workspace.Tx, a settingsArgs)
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	deleting := cur.Status == supabase.StatusDeleting && cur.DeleteRequestedAt != nil
+	deleting := cur.Status == store.StatusDeleting && cur.DeleteRequestedAt != nil
 	if a.del {
 		return l.requestDeletion(ctx, tx, a, cur, deleting, kept)
 	}
 	return l.cancelDeletion(ctx, tx, cur, deleting, kept)
 }
 
-func (l *lib) requestDeletion(ctx context.Context, tx *workspace.Tx, a settingsArgs, cur supabase.Settings, deleting bool, kept string) (answer.Answer, error) {
+func (l *lib) requestDeletion(ctx context.Context, tx *workspace.Tx, a settingsArgs, cur store.WorkspaceSettings, deleting bool, kept string) (answer.Answer, error) {
 	if a.confirm != cur.Slug {
 		fix := answer.C("library", "workspace", "delete", "true", "confirm", cur.Slug)
 		return answer.Answer{Refusal: &answer.Refusal{Code: obs.BadRequest, Fix: &fix,
@@ -75,7 +73,7 @@ func (l *lib) requestDeletion(ctx context.Context, tx *workspace.Tx, a settingsA
 		}
 		requested = at
 	}
-	deletes := requested.Add(plans.DeletionGrace)
+	deletes := requested.Add(store.DeletionGrace)
 	now := store.FormatTime(requested)
 	if err := store.SetWorkspaceSetting(ctx, tx.Conn, store.SettingDeletion, now); err != nil {
 		return answer.Answer{}, err
@@ -103,7 +101,7 @@ func (l *lib) requestDeletion(ctx context.Context, tx *workspace.Tx, a settingsA
 	return settingsAnswer(tx, st, undo), nil
 }
 
-func (l *lib) cancelDeletion(ctx context.Context, tx *workspace.Tx, cur supabase.Settings, deleting bool, kept string) (answer.Answer, error) {
+func (l *lib) cancelDeletion(ctx context.Context, tx *workspace.Tx, cur store.WorkspaceSettings, deleting bool, kept string) (answer.Answer, error) {
 	if !deleting && kept == "" {
 		return answer.Answer{Refusal: &answer.Refusal{Code: obs.Conflict, Why: "No deletion of this workspace has been requested. Nothing was changed."}}, nil
 	}

@@ -22,12 +22,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/mux/fonts/:path*',
-        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
-      },
-      {
         source: '/mux/:path*',
         headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+      },
+      {
+        source: '/mux/fonts/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
     ];
   },

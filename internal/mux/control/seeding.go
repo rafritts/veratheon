@@ -216,7 +216,7 @@ func (a *Attachment) claimSize() {
 	if !a.me.Follow {
 		return
 	}
-	a.me.LastUse = time.Now()
+	a.cfg.Sizes.Touch(a.me)
 	if a.cfg.Sizes.IsOwner(a.cfg.SID, a.me) {
 		a.imposeSize()
 	} else {
@@ -241,7 +241,7 @@ func (a *Attachment) claimForInput() {
 		return
 	}
 	if a.cfg.Sizes.IsOwner(a.cfg.SID, a.me) {
-		a.me.LastUse = time.Now()
+		a.cfg.Sizes.Touch(a.me)
 	} else {
 		a.claimSize()
 	}

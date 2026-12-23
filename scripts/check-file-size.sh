@@ -5,6 +5,7 @@ set -euo pipefail
 limit=${1:-500}
 bad=0
 while IFS= read -r f; do
+  [ -f "$f" ] || continue
   case "$f" in *_test.go|*.gen.go) continue ;; esac
   head -1 "$f" | grep -q '^// size-ok: .' && continue
   n=$(wc -l < "$f")

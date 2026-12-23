@@ -87,15 +87,6 @@ func ShapeOf(ctx context.Context, conn *sql.Conn, table string) (Shape, bool, er
 	return sh, true, nil
 }
 
-// KeyJSON is a row's key as v_row_changes keeps it: {"id":42} for a table
-// keyed by one column, {"rowid":42} for one keyed by rowid.
-func KeyJSON(column string, value any) string {
-	if column == "" {
-		column = "rowid"
-	}
-	return jsonObject([]string{column}, []any{value})
-}
-
 // JSONValue is a stored value as JSON carries it: a blob as its hex.
 func JSONValue(v any) any { return jsonValue(v) }
 
@@ -103,10 +94,6 @@ func reservedName(n string) bool {
 	low := strings.ToLower(n)
 	return strings.HasPrefix(low, "v_") || strings.HasPrefix(low, "sqlite_") || strings.HasPrefix(low, "pragma_")
 }
-
-// KeyObject is a key of several columns as v_row_changes keeps it:
-// {"region":"eu","n":3}, the columns in key order.
-func KeyObject(names []string, values []any) string { return jsonObject(names, values) }
 
 // Reference is one REFERENCES of a table: its columns name a row of Table
 // by To, that table's primary key when To holds "".

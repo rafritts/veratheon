@@ -33,7 +33,7 @@ func TestNoDumpingGroundPackages(t *testing.T) {
 		return nil
 	})
 	if len(bad) > 0 {
-		t.Errorf("a package does one job; name it after that job and move the code there (CLAUDE.md, \"Code shape\"):\n  %s",
+		t.Errorf("a package does one job; name it after that job and move the code there:\n  %s",
 			strings.Join(bad, "\n  "))
 	}
 }

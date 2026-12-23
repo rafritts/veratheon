@@ -1,4 +1,4 @@
-// Tyrant's own small dialog (POLISH-0014), in place of the browser's prompt() and confirm():
+// Veratheon's own small dialog, in place of the browser's prompt() and confirm():
 // a question, an optional field, Cancel and one button that does it. It is a sheet like the
 // others (sheets.js): a centred dialog on a wide screen, on the bottom edge of a phone, where
 // it can be dragged away. Escape, the scrim and Cancel all say no.
@@ -18,7 +18,7 @@
 // Only one is open at a time: a second ask while one is open says no to the first.
 
 import { createSheet } from './sheets.js';
-import { el } from './ui.js';
+import { el, narrowMq } from './ui.js';
 import * as motion from './motion.js';
 
 let parts = null;
@@ -61,10 +61,9 @@ function build() {
   wrap.append(scrim, form);
   document.body.append(wrap);
 
-  const narrow = matchMedia('(max-width: 899px)');
   const sheet = createSheet({
     wrap, sheet: form, scrim, scroller: body, handle: grab,
-    form: () => (narrow.matches ? 'bottom' : 'centre'),
+    form: () => (narrowMq.matches ? 'bottom' : 'centre'),
     requestClose: () => answer(null),
     onHidden: () => { const a = parts.pendingAfter; parts.pendingAfter = null; a?.(); },
   });
@@ -117,8 +116,6 @@ function answer(value) {
   // A sheet hidden before it ever showed (no motion) has already run onHidden.
   if (!parts.sheet.open && parts.wrap.hidden && parts.pendingAfter) { const a = parts.pendingAfter; parts.pendingAfter = null; a(); }
 }
-
-export const askOpen = () => !!current;
 
 export function ask({ title, text = '', field = null, ok = 'OK', danger = false, from = null, run = null, after = null } = {}) {
   parts ||= build();

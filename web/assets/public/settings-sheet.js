@@ -7,7 +7,7 @@
 import * as settings from './settings.js';
 import * as motion from './motion.js';
 import { createSheet } from './sheets.js';
-import { $, el } from './ui.js';
+import { $, el, narrowMq } from './ui.js';
 import { segmented } from './press.js';
 import { tick } from './flip.js';
 import { initSettingsNav, renderNav, jumpTo } from './settings-nav.js';
@@ -22,14 +22,13 @@ let sheet = null;        // its motion (sheets.js)
 
 export function initSettingsSheet(opts) {
   ({ shown = {}, note = {}, disabled = {}, beforeOpen, afterClose } = opts);
-  const narrow = matchMedia('(max-width: 899px)');
   sheet = createSheet({
     wrap: $('#settings-sheet'),
     sheet: $('#settings-sheet .sheet'),
     scrim: $('#settings-sheet .sheet-scrim'),
     scroller: $('#settings-sheet .sheet-body'),
     handle: $('#settings-sheet .sheet-grab'),
-    form: () => (narrow.matches ? 'bottom' : 'centre'),
+    form: () => (narrowMq.matches ? 'bottom' : 'centre'),
     requestClose: closeSettings,
   });
   $('#settings-btn').addEventListener('click', () => openSettings({ from: $('#settings-btn') }));
@@ -208,11 +207,11 @@ function settingRow(def) {
 // (app.js chooseTermFont); the sample and the button change with it.
 let fontsOpen = false;
 const SAMPLE = [
-  [['~/code/tyrant', 's-path'], [' \ue0a0 main', 's-branch'], [' ❯ ', 's-ok'], ['npm test', null]],
+  [['~/code/veratheon', 's-path'], [' \ue0a0 main', 's-branch'], [' ❯ ', 's-ok'], ['npm test', null]],
   [['0O', 's-num'], [' ', null], ['1lI', 's-num'], [' {[(|)]} ', null], ['≠ → ', 's-dim'], ['┌─┐▁▃▅▇ ', null], ['bold', 's-bold'], [' ', null], ['italic', 's-it']],
 ];
 function fontPicker(def) {
-  const tf = window.tyrantTermFont;
+  const tf = window.veratheonTermFont;
   const sample = el('div', 'font-sample');
   sample.setAttribute('aria-hidden', 'true');
   sample.style.setProperty('--sample-fs', `${settings.get('fontSize')}px`);

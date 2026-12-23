@@ -1,0 +1,162 @@
+package app
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
+)
+
+func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts []string) {
+	if parts[1] == "host" {
+		s.handleHost(w, r, parts)
+		return
+	}
+	s.handlePeers(w, r, parts)
+}
+
+func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []string) {
+	m := r.Method
+	if len(parts) == 2 {
+		switch m {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, s.hostInfo())
+		case http.MethodPut:
+			var body map[string]any
+			if err := readJSONBody(r, 64*1024, &body); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			var nextColor string
+			rawCol, hasColor := body["color"]
+			if hasColor {
+				colStr, _ := rawCol.(string)
+				cleaned, valid := hostcfg.CleanColor(colStr)
+				if !valid {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "A colour is one of: " + strings.Join(hostcfg.HostColors, ", ") + ", or none"})
+					return
+				}
+				nextColor = cleaned
+			}
+			if rawName, ok := body["name"]; ok {
+				nameStr, _ := rawName.(string)
+				if !s.host.SetName(nameStr) {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "A name is at most 64 characters, with no control characters"})
+					return
+				}
+			}
+			if hasColor {
+				s.host.SetColor(nextColor)
+			}
+			writeJSON(w, http.StatusOK, s.hostInfo())
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		}
+		return
+	}
+	if len(parts) != 3 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		return
+	}
+	switch parts[2] {
+	case "agents":
+		if m == http.MethodPut {
+			var body map[string]any
+			if err := readJSONBody(r, 64*1024, &body); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Expected { enabled } or { terminals }"})
+				return
+			}
+			if v, ok := body["enabled"]; ok {
+				on, _ := v.(bool)
+				s.hub.SetEnabled(on)
+				if !on {
+					s.attention.ClearAllAgent()
+					s.RefreshLists()
+				}
+			}
+			if v, ok := body["terminals"]; ok {
+				on, _ := v.(bool)
+				s.hub.SetTerminals(on)
+			}
+		} else if m != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":   s.hub.Enabled(),
+			"terminals": s.hub.Terminals(),
+			"log":       s.hub.Log(),
+		})
+	case "overview":
+		if m != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		writeJSON(w, http.StatusOK, s.buildOverview(r.Context()))
+	case "reach":
+		if m != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		writeJSON(w, http.StatusOK, peers.Public(s.reach.Get(false)))
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+	}
+}
+
+func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request, parts []string) {
+	m := r.Method
+	peerList := func() map[string]any {
+		snap := s.peers.Snapshot()
+		snap["self"] = s.hostInfo()
+		return snap
+	}
+	if len(parts) == 2 && m == http.MethodGet {
+		writeJSON(w, http.StatusOK, peerList())
+		return
+	}
+	if len(parts) != 3 || m != http.MethodPost {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		return
+	}
+	if parts[2] == "refresh" {
+		s.peers.Refresh(true)
+		writeJSON(w, http.StatusOK, peerList())
+		return
+	}
+	var body struct {
+		Origin string `json:"origin"`
+		ID     string `json:"id"`
+	}
+	if err := readJSONBody(r, 64*1024, &body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	switch parts[2] {
+	case "add":
+		if s.peers.AddManual(body.Origin) == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Give an address like name.example or https://name.example:8372"})
+			return
+		}
+	case "remove":
+		if !s.peers.RemoveManual(body.Origin) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "That address is not on the list"})
+			return
+		}
+	case "hide":
+		if !s.peers.SetHidden(body.ID, true) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad host id"})
+			return
+		}
+	case "unhide":
+		if !s.peers.SetHidden(body.ID, false) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad host id"})
+			return
+		}
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, peerList())
+}

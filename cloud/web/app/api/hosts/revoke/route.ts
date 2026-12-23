@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { sha256Hex } from '@/lib/crypto';
+import { bearerToken, sha256Hex } from '@/lib/crypto';
 
 export async function POST(req: NextRequest) {
-  const auth = req.headers.get('authorization') || '';
-  const token = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
+  const token = bearerToken(req);
   if (!token) {
     return NextResponse.json({ error: 'Missing bearer token' }, { status: 401 });
   }

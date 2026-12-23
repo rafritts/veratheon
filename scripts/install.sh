@@ -17,15 +17,17 @@ fi
 mkdir -p "$PREFIX"
 install -m 755 "$ROOT/bin/veratheon" "$PREFIX/veratheon"
 install -m 755 "$ROOT/bin/vthlog" "$PREFIX/vthlog"
+INSTALLED="veratheon and vthlog"
 if [ -x "$ROOT/bin/veratheon-tray" ]; then
   install -m 755 "$ROOT/bin/veratheon-tray" "$PREFIX/veratheon-tray"
+  INSTALLED="veratheon, vthlog, and veratheon-tray"
 fi
-echo "Installed veratheon, vthlog, and veratheon-tray to $PREFIX"
+echo "Installed $INSTALLED to $PREFIX"
 
 case "$(uname -s)" in
   Darwin)
     PLIST="$HOME/Library/LaunchAgents/com.veratheon.server.plist"
-    mkdir -p "$(dirname "$PLIST")"
+    mkdir -p "$(dirname "$PLIST")" "$HOME/.veratheon"
     cat >"$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

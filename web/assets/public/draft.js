@@ -1,4 +1,4 @@
-// Drafts (GAP-0011): what is kept for each session, when Send can go, and how a draft is sent.
+// Drafts: what is kept for each session, when Send can go, and how a draft is sent.
 // Pure (no DOM), so the unit tests run it in Node; draft-sheet.js is the sheet around it.
 //
 // A draft is kept on this device only, one per session by its key (host and tmux id), with
@@ -7,7 +7,7 @@
 
 import { goneKeys } from './session-choice.js';
 
-const KEY = 'tyrant.drafts';
+const KEY = 'veratheon.drafts';
 
 export class DraftStore {
   // storage: a localStorage-like object (getItem, setItem, removeItem).
@@ -123,7 +123,7 @@ export async function sendDraft(text, io, timing) {
   return r === 'cancelled' ? 'cancelled' : r ? 'sent' : 'no-enter';
 }
 
-// Input typed while a sent draft waits for its Enter (BUG-0014). Sent at once it would reach
+// Input typed while a sent draft waits for its Enter. Sent at once it would reach
 // the program before that Enter and join the message, so it is held, every route alike (keys,
 // the inline field, the key bar, a paste, a dropped image), and goes right after the Enter,
 // in the order it was typed. app.js puts every input message through take() at the one place

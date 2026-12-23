@@ -1,7 +1,7 @@
-// Files panel (SPEC-0011): browse the session's directory, see what git says changed, view
+// Files panel: browse the session's directory, see what git says changed, view
 // a file (code highlighted, Markdown rendered, images shown) and make basic edits.
 //
-// A session here is the app's session key (host and id, SPEC-0010); sessionUrl(key) gives
+// A session here is the app's session key (host and id); sessionUrl(key) gives
 // the address of its API on its own host, so a peer's files come straight from that peer.
 //
 // A side panel beside the terminal on a wide screen, a sheet over it on a phone. Everything
@@ -15,7 +15,7 @@ import { diffLines, hunks } from './linediff.js';
 import { findPaths, docLinkPath } from './paths.js';
 import { createSheet } from './sheets.js';
 import { ask } from './ask.js';
-import { toastIn } from './ui.js';
+import { narrowMq, store, toastIn } from './ui.js';
 import { icon } from './icon.js';
 import { segmented, segmentedRect } from './press.js';
 import { duration } from './motion.js';
@@ -114,12 +114,11 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   // own here (sheets.js form 'none').
   const scrim = h('div', { class: 'files-scrim', hidden: true });
   host.append(scrim, root);
-  const narrow = matchMedia('(max-width: 899px)');
   const sheet = createSheet({
     wrap: root,
     sheet: root,
     scrim,
-    form: () => (narrow.matches ? 'bottom' : 'none'),
+    form: () => (narrowMq.matches ? 'bottom' : 'none'),
     dragFrom: [grab, bar],
     noDrag: 'input, textarea',
     handle: grab,
@@ -131,12 +130,12 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   // Beside the terminal on a wide screen it slides in from the right, the terminal resized
   // once (files-motion.js). Each time it opens, one of the two moves it: the sheet on a phone,
   // the slide on a wide screen; a phone turned wide while it is open keeps it in place.
-  const slide = panelSlide({ root, followers, onRoomChange, side, wide: () => !narrow.matches, onHidden: () => { body.textContent = ''; } });
+  const slide = panelSlide({ root, followers, onRoomChange, side, wide: () => !narrowMq.matches, onHidden: () => { body.textContent = ''; } });
   let mover = null;
-  narrow.addEventListener?.('change', () => {
+  narrowMq.addEventListener?.('change', () => {
     slide.settle();
     // Open beside the terminal and now on a phone: the sheet has it from here.
-    if (mover === slide && slide.open && narrow.matches) { mover = sheet; sheet.show(); }
+    if (mover === slide && slide.open && narrowMq.matches) { mover = sheet; sheet.show(); }
   });
   const pages = pager({ root, parts: () => [tools, body] });
   // Cross-fade the body's content (or the tools') unless a page is sliding, which moves it anyway.
@@ -184,7 +183,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
 
   const isOpen = () => !!mover?.open;
   const dirty = () => !!st.file?.conflict || (st.file?.mode === 'edit' && !!st.file.ta && st.file.ta.value !== st.file.data.text);
-  // Leaving a file with unsaved edits asks first, in Tyrant's own dialog (ask.js). The
+  // Leaving a file with unsaved edits asks first, in Veratheon's own dialog (ask.js). The
   // answer comes later, so the leave is refused now and `retry` does it again once the owner
   // has said Discard. Returns whether it may go ahead now.
   let discarding = false;
@@ -209,7 +208,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   function show(sid) {
     if (sid !== st.sid) { st.sid = sid; st.tree = null; st.changes = null; }
     if (!isOpen()) {
-      mover = narrow.matches ? sheet : slide;
+      mover = narrowMq.matches ? sheet : slide;
       mover.show();
       document.activeElement?.blur?.(); // a phone keyboard goes away
       onOpenChange(true);
@@ -1174,9 +1173,8 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   window.addEventListener('beforeunload', (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
   // Desktop: drag the panel's inner edge (its left, or its right when it is at the left).
-  const WKEY = 'tyrant.filesWidth';
   const applyWidth = (w) => host.style.setProperty('--files-w', `${Math.round(w)}px`);
-  try { const w = Number(localStorage.getItem(WKEY)); if (w > 0) applyWidth(w); } catch {}
+  { const w = Number(store.rawGet('filesWidth')); if (w > 0) applyWidth(w); }
   // The edge follows the pointer with no motion of its own; the terminal's grid is resized once,
   // when it is let go (app.js holds the resize while holdingRoom).
   let dragging = false;
@@ -1196,7 +1194,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       resize.removeEventListener('pointermove', move);
       dragging = false;
       onRoomChange();
-      try { localStorage.setItem(WKEY, String(root.getBoundingClientRect().width)); } catch {}
+      store.rawSet('filesWidth', String(root.getBoundingClientRect().width));
     };
     resize.addEventListener('pointermove', move);
     resize.addEventListener('pointerup', up, { once: true });
@@ -1292,9 +1290,9 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     // Sliding beside the terminal: there at once (the sidebar is about to slide too).
     settleSlide: () => slide.settle(),
     // Covers the terminal (the phone sheet), so terminal key handling should stand back.
-    covering: () => isOpen() && matchMedia('(max-width: 899px)').matches,
+    covering: () => isOpen() && narrowMq.matches,
     get dirty() { return dirty(); },
-    // What the panel shows, for an agent's status block (SPEC-0015), or null when closed.
+    // What the panel shows, for an agent's status block, or null when closed.
     state() {
       if (!isOpen()) return null;
       const f = st.file;

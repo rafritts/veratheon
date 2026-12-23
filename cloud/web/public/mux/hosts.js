@@ -1,4 +1,4 @@
-// Hosts (SPEC-0010): the machines whose sessions this page shows, and the only way the page
+// Hosts: the machines whose sessions this page shows, and the only way the page
 // talks to any of them.
 //
 // One Host object per machine: the one that served the page (origin '', so its requests stay
@@ -7,28 +7,25 @@
 // exactly as a local one, with its bytes going straight between this device and that peer.
 // Static files (the app, xterm, highlight.js, icons) always come from the serving origin.
 //
-// When this device cannot reach a peer at its own address but the serving host can (the
-// device's name lookup sends it elsewhere; BUG-0013), the page goes through the serving
-// host's relay instead (/peer/<id>/..., relay.js on the server): the host's route. A peer is
+// When this device cannot reach a peer at its own address but the serving host can,
+// the page goes through the serving host's relay instead (/peer/<id>/...). A peer is
 // tried directly first; when that fails and the relay answers, the relay is used, and the
 // direct way is tried again now and then in the background. A page opened at a loopback
 // address uses the relay for every peer from the start: no peer trusts a loopback origin.
 //
 // A session is known by its host and its tmux id together (sessionKey): ids repeat between
 // hosts. With a single host this is the same code with a list of one.
-//
-// The top half of this file is pure (no DOM, no network) so the unit tests run it in Node.
 
-// The version of the host interface this page speaks (host.js INTERFACE_VERSION on the
-// server). A host that reports another one, or none, is listed with an update mark and not used.
-export const INTERFACE_VERSION = 2;
+// The version of the host interface this page speaks (hostcfg.InterfaceVersion on the
+// server). A host that reports another one, or none, is listed as needing an update and not used.
+const INTERFACE_VERSION = 2;
 
 // How long a poll may take before the host counts as not answering, and how many polls in a
 // row must fail before it is shown as unreachable (one lost packet should not flash the list).
-export const POLL_TIMEOUT_MS = 4000;
-export const FAILS_UNREACHABLE = 2;
+const POLL_TIMEOUT_MS = 4000;
+const FAILS_UNREACHABLE = 2;
 // How often a host reached through the relay is tried directly again.
-export const DIRECT_RETRY_MS = 60000;
+const DIRECT_RETRY_MS = 60000;
 
 // ---------------------------------------------------------------- session keys
 
@@ -37,29 +34,12 @@ const SID_RE = /^\$\d+$/;
 export const sessionKey = (hostId, sid) => `${hostId}/${sid}`;
 
 // { hostId, sid } of a key, or null. Host ids never contain '/', tmux ids never do either.
-export function parseKey(key) {
+function parseKey(key) {
   if (typeof key !== 'string') return null;
   const i = key.lastIndexOf('/');
   if (i <= 0) return null;
   const hostId = key.slice(0, i), sid = key.slice(i + 1);
   return SID_RE.test(sid) ? { hostId, sid } : null;
-}
-
-// Before hosts, the last session viewed was stored as a bare tmux id ("$3"), which can only
-// have meant a session on the host that served the page. Rewritten once as a key on that
-// host, so the owner's last session still opens. Returns whether anything changed.
-export function migrateStorage(storage, localId) {
-  let changed = false;
-  try {
-    const raw = storage.getItem('tyrant.last');
-    if (raw == null) return false;
-    const v = JSON.parse(raw);
-    if (typeof v === 'string' && SID_RE.test(v)) {
-      storage.setItem('tyrant.last', JSON.stringify(sessionKey(localId, v)));
-      changed = true;
-    }
-  } catch {}
-  return changed;
 }
 
 // ---------------------------------------------------------------- host state
@@ -128,48 +108,30 @@ export function peersFromOtherHost(reply, via, localId, allowed, hiddenIds = new
 }
 
 // The origins the page's Content-Security-Policy lets it reach, as the serving host wrote
-// them into the page (<meta name="tyrant-peer-origins">), or null when the page has none.
-export function allowedFromMeta(content) {
+// them into the page (<meta name="veratheon-peer-origins">), or null when the page has none.
+function allowedFromMeta(content) {
   if (typeof content !== 'string') return null;
   return new Set(content.split(/\s+/).filter((o) => /^https?:\/\/[^\s/]+$/.test(o)));
 }
 
 // Whether the page was opened at a loopback address (http://127.0.0.1:8372 on the host
 // itself): an origin no peer trusts, so peers are reached only through the relay.
-export function isLoopbackPage(loc) {
+function isLoopbackPage(loc) {
   return !!loc && loc.protocol === 'http:' && /^(127(\.\d{1,3}){3}|localhost|\[::1\])$/.test(loc.hostname);
 }
 
 // The ways to try a host's list in, as `relay` flags: the serving host only directly; a
 // relay-only host (loopback page) only through the relay; any other peer the way that
 // worked last, then the other.
-export function routeOrder(h) {
+function routeOrder(h) {
   if (h.local) return [false];
   if (h.relayOnly) return [true];
   return h.relay ? [true, false] : [false, true];
 }
 
 // The serving host first, then the peers by name (then id, so the order never jitters).
-export function orderHosts(list) {
+function orderHosts(list) {
   return [...list].sort((a, b) => (b.local - a.local) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
-
-// Whether a host runs older code than another host here: its commit is older than the
-// newest commit any host reports (hosts on builds from before commits were reported say
-// nothing, and are never marked by this). The page cannot know what the repository holds
-// beyond that, so the newest host here is never marked.
-export function outdated(h, hosts) {
-  if (!h.committedAt) return false;
-  const newest = Math.max(0, ...hosts.map((x) => x.committedAt || 0));
-  return h.committedAt < newest;
-}
-
-// The words for a host's update in progress (startHostUpdate), or null.
-export function updateWords(u) {
-  if (!u) return null;
-  if (u.state === 'running') return { text: 'updating…', title: 'Updating Veratheon and restarting. Sessions keep running.' };
-  if (u.state === 'done') return { text: u.build ? `updated · ${u.build}` : 'updated', title: u.build ? `Now on build ${u.build}` : '' };
-  return { text: 'update failed', title: u.message || 'The update did not finish.' };
 }
 
 // "just now", "2 min ago", "3 h ago", "4 days ago".
@@ -194,8 +156,7 @@ export class Host {
     this.local = local;
     this.build = '';
     this.committedAt = 0;     // when the commit it runs was made (0: not reported)
-    this.color = '';          // the owner's colour for it (host.js HOST_COLORS), or none
-    this.update = null;       // an update asked of it from this page: { state, build, message }
+    this.color = '';          // the owner's colour for it, or none
     this.interface = INTERFACE_VERSION;
     this.status = 'connecting';
     this.fails = 0;
@@ -376,10 +337,9 @@ export async function initHosts() {
   local.committedAt = Number.isFinite(info?.committedAt) ? info.committedAt : 0;
   local.color = info?.host?.color || '';
   byId.set(id, local);
-  allowedOrigins = allowedFromMeta(document.querySelector('meta[name="tyrant-peer-origins"]')?.getAttribute('content'));
-  try { migrateStorage(localStorage, id); } catch {}
-  // A connect-src refusal means a host the page was not allowed to reach (GAP-0006). The
-  // page avoids it, but a peer that appeared between page and peer list slips through.
+  allowedOrigins = allowedFromMeta(document.querySelector('meta[name="veratheon-peer-origins"]')?.getAttribute('content'));
+  // A connect-src refusal means a host the page was not allowed to reach. The page avoids it,
+  // but a peer that appeared between page load and the peer list can slip through.
   document.addEventListener('securitypolicyviolation', (e) => {
     let origin = '';
     try { origin = new URL(e.blockedURI).origin.replace(/^ws/, 'http'); } catch { return; }
@@ -485,62 +445,3 @@ export async function setHostLook(host, look) {
   hostsChanged();
 }
 export const renameHost = (host, name) => setHostLook(host, { name });
-
-// The owner's go-ahead, in Tyrant's own dialog (ask.js, loaded when asked: this module also
-// runs under Node for its tests), then the update (from a heading's update mark or the Hosts
-// list).
-export async function askHostUpdate(h, after, from = null) {
-  if (!h || h.update?.state === 'running') return;
-  const { ask } = await import('./ask.js');
-  const yes = await ask({
-    title: `Update ${h.name}?`,
-    text: 'It updates Veratheon and restarts. Its sessions keep running.',
-    ok: 'Update',
-    from,
-  });
-  if (!yes || h.update?.state === 'running') return;
-  startHostUpdate(h, { onDone: () => { refreshPeers(); after?.(); } });
-}
-
-// Ask a host to update itself (`tyrant update` on it: update.js on the server), then follow
-// it until it says how it went. Nothing is sent but the request: the host decides what runs.
-// The host restarts on the way, so a few unanswered reads are expected.
-const UPDATE_POLL_MS = 2000;
-const UPDATE_GIVE_UP_MS = 16 * 60_000;
-const UPDATE_SHOWN_MS = 60_000;
-export async function startHostUpdate(h, { onDone } = {}) {
-  if (h.update?.state === 'running') return;
-  const show = (u) => { h.update = u; hostsChanged(); };
-  const failed = (message) => {
-    show({ state: 'failed', message });
-    setTimeout(() => { if (h.update?.state === 'failed') show(null); }, 5 * UPDATE_SHOWN_MS);
-  };
-  let r, data = {};
-  try {
-    r = await h.api('/api/host/update', { method: 'POST', timeout: 15000 });
-    data = await r.json().catch(() => ({}));
-  } catch { return failed(`${h.name} did not answer.`); }
-  if (r.status === 404 || r.status === 405 || r.status === 501) return failed(data.error || `${h.name} does not support in-app updates; rebuild or reinstall veratheon on it.`);
-  if (!r.ok && r.status !== 409) return failed(data.error || `${h.name} refused the update.`);
-  const startedAt = data.startedAt;
-  show({ state: 'running' });
-  const until = Date.now() + UPDATE_GIVE_UP_MS;
-  while (Date.now() < until) {
-    await new Promise((res) => setTimeout(res, UPDATE_POLL_MS));
-    let s = null;
-    try {
-      const q = await h.api('/api/host/update', { timeout: 5000 });
-      s = q.ok ? await q.json() : null;
-    } catch {}
-    if (!s || s.state === 'running' || (startedAt && s.startedAt !== startedAt)) continue;
-    if (s.state === 'done') {
-      show({ state: 'done', build: s.build });
-      setTimeout(() => { if (h.update?.state === 'done') show(null); }, UPDATE_SHOWN_MS);
-      onDone?.(h);
-      return;
-    }
-    const lines = (s.output || '').trim().split('\n').slice(-3).join(' ');
-    return failed(lines ? `The update failed: ${lines}` : 'The update failed.');
-  }
-  failed('No word from the update after a quarter of an hour.');
-}

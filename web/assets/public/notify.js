@@ -113,9 +113,9 @@ export function initNotify({ hostList, localHost, onHostsChange, refreshSettings
       return enable().then(refresh);
     }).catch(failed);
   });
-  // A tap on a notification while Tyrant is open (sw.js).
+  // A tap on a notification while Veratheon is open (sw.js).
   navigator.serviceWorker?.addEventListener('message', (e) => {
-    if (e.data?.t === 'tyrant-open' && typeof e.data.key === 'string') open(e.data.key);
+    if (e.data?.t === 'veratheon-open' && typeof e.data.key === 'string') open(e.data.key);
   });
   onHostsChange(forwardAll);
   // On at the last visit: still subscribed? (The host may have lost it, or the owner may

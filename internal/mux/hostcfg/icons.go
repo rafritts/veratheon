@@ -28,10 +28,21 @@ type iconVocab struct {
 	} `json:"agents"`
 }
 
+type keepAttr struct {
+	name string
+	re   *regexp.Regexp
+}
+
 var (
 	svgElemRe = regexp.MustCompile(`(?s)<svg\b([^>]*)>(.*?)</svg>`)
 	commentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
-	keepAttrs = []string{"viewBox", "fill", "stroke", "stroke-linecap", "stroke-linejoin"}
+	keepAttrs = []keepAttr{
+		{"viewBox", regexp.MustCompile(`\sviewBox="([^"]*)"`)},
+		{"fill", regexp.MustCompile(`\sfill="([^"]*)"`)},
+		{"stroke", regexp.MustCompile(`\sstroke="([^"]*)"`)},
+		{"stroke-linecap", regexp.MustCompile(`\sstroke-linecap="([^"]*)"`)},
+		{"stroke-linejoin", regexp.MustCompile(`\sstroke-linejoin="([^"]*)"`)},
+	}
 )
 
 // Icons builds the inline SVG symbol sprite and reads agent mark scales from an fs.FS.
@@ -90,10 +101,9 @@ func symbolFor(id, svgText string) (string, error) {
 		return "", fmt.Errorf("icon %s: no <svg> element", id)
 	}
 	var attrs strings.Builder
-	for _, k := range keepAttrs {
-		re := regexp.MustCompile(`\s` + k + `="([^"]*)"`)
-		if am := re.FindStringSubmatch(m[1]); len(am) == 2 {
-			attrs.WriteString(" " + k + `="` + am[1] + `"`)
+	for _, a := range keepAttrs {
+		if am := a.re.FindStringSubmatch(m[1]); len(am) == 2 {
+			attrs.WriteString(" " + a.name + `="` + am[1] + `"`)
 		}
 	}
 	body := commentRe.ReplaceAllString(m[2], "")

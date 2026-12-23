@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -77,7 +78,7 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request, parts []stri
 			URL:      "/?s=" + url.QueryEscape(body.Key),
 			Renotify: body.Renotify,
 		}
-		go s.push.Send(r.Context(), msg, push.Topic(body.Key), "high", "")
+		go s.push.Send(context.Background(), msg, push.Topic(body.Key), "high", "")
 		writeJSON(w, http.StatusOK, map[string]int{"subscribers": s.push.Count()})
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})

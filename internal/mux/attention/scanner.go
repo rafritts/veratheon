@@ -34,8 +34,8 @@ func cleanOSC(s string) string {
 		}
 	}
 	out := strings.TrimSpace(spaceRe.ReplaceAllString(b.String(), " "))
-	if len(out) > 200 {
-		out = out[:200]
+	if r := []rune(out); len(r) > 200 {
+		out = string(r[:200])
 	}
 	return out
 }

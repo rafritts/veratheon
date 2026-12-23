@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, RefreshCw, Server, Terminal, Trash2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
@@ -48,11 +48,16 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
   const [hosts, setHosts] = useState<HostRow[]>(initialHosts);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  async function removeHost(id: string, name: string) {
+  useEffect(() => {
+    setHosts(initialHosts);
+  }, [initialHosts]);
+
+  async function removeHost(id: string, hostId: string, name: string) {
     if (!confirm(`Remove ${name} from your Veratheon dashboard? (Your machine keeps running locally.)`)) return;
     setBusyId(id);
     try {
       const supabase = createClient();
+      await supabase.from('host_tokens').delete().eq('host_id', hostId);
       const { error } = await supabase.from('hosts').delete().eq('id', id);
       if (!error) {
         setHosts((prev) => prev.filter((h) => h.id !== id));
@@ -181,7 +186,7 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
                   <button
                     type="button"
                     disabled={busyId === h.id}
-                    onClick={() => removeHost(h.id, h.name)}
+                    onClick={() => removeHost(h.id, h.host_id, h.name)}
                     aria-label={`Remove ${h.name}`}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] text-[var(--dim)] hover:border-[var(--bad)] hover:text-[var(--bad)] disabled:opacity-40"
                   >

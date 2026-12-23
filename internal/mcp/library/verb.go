@@ -35,11 +35,8 @@ type Config struct {
 	// reads and changes nothing and says the settings cannot be reached.
 	Settings Settings
 	// Forget drops this machine's cached account state for a workspace,
-	// once its deletion was requested or cancelled (plans.Book.Forget).
+	// once its deletion was requested or cancelled.
 	Forget func(workspaceID string)
-	// Demos extends a demo workspace's time, for library op=workspace
-	// extend=true: supabase.Client. Nil: no demo can be extended here.
-	Demos DemoExtender
 }
 
 // rank is the lowest rank that calls library.

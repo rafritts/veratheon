@@ -112,23 +112,12 @@ func Start(ctx context.Context, cfg Config) (*Node, error) {
 // StatusReply is the exported tailnet node status returned by Node.Status.
 type StatusReply = statusReply
 
-// DevicesReply is the exported tailnet device list returned by Node.Devices.
-type DevicesReply = devicesReply
-
 // Status returns the current tailnet node status (including auth URL when signing in).
 func (n *Node) Status(ctx context.Context) (*StatusReply, error) {
 	if n == nil || n.ctl == nil {
 		return nil, obs.E(obs.Internal, "tailnet not running", nil)
 	}
 	return n.ctl.status(ctx)
-}
-
-// Devices returns the tailnet device list as this node sees it.
-func (n *Node) Devices(ctx context.Context) (*DevicesReply, error) {
-	if n == nil || n.ctl == nil {
-		return nil, obs.E(obs.Internal, "tailnet not running", nil)
-	}
-	return n.ctl.devices(ctx)
 }
 
 // LoginWithKey signs in using a Tailscale auth key without persisting it.
@@ -155,14 +144,6 @@ func (n *Node) StartLogin(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("tailscale state is %s (no sign-in link)", st.BackendState)
 	}
 	return st.AuthURL, nil
-}
-
-// Logout signs this built-in Tailscale device out.
-func (n *Node) Logout(ctx context.Context) error {
-	if n == nil || n.lc == nil {
-		return nil
-	}
-	return n.lc.Logout(ctx)
 }
 
 // Close shuts down the in-process tsnet server and releases the state lock.

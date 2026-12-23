@@ -11,7 +11,6 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/supabase"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
@@ -60,7 +59,7 @@ func TestVisibilityWhoMayChangeIt(t *testing.T) {
 					return
 				}
 				if i == 0 && s.who[who].HumanID == "" {
-					if s.sb.Calls != before || s.sb.S.Visibility != supabase.VisibilityPrivate || len(s.desk()) != 1 {
+					if s.sb.Calls != before || s.sb.S.Visibility != store.VisibilityPrivate || len(s.desk()) != 1 {
 						t.Errorf("a bot made the workspace public, or left no desk request")
 					}
 					return
@@ -90,7 +89,7 @@ func TestVisibilityConfirm(t *testing.T) {
 	if !strings.Contains(a.Render(), "confirm=finance") {
 		t.Errorf("the refusal offers no corrected call:\n%s", a.Render())
 	}
-	if s.sb.Calls != 0 || s.sb.S.Visibility != supabase.VisibilityPrivate {
+	if s.sb.Calls != 0 || s.sb.S.Visibility != store.VisibilityPrivate {
 		t.Fatal("a refused confirmation changed Supabase")
 	}
 	verbtest.Want(t, s.do("human", verb.Args{"visibility": "PUBLIC", "confirm": "finance"}), obs.OK)
@@ -156,7 +155,7 @@ func TestVisibilityWhileArchivedOrDeleting(t *testing.T) {
 	verbtest.Want(t, s.do("chief", goPrivate), obs.WorkspaceArchived)
 	verbtest.Want(t, s.do("chief", verb.Args{"archive": false}), obs.OK)
 	verbtest.Want(t, s.do("chief", verb.Args{"slug": "money", "name": "Money"}), obs.OK)
-	if s.sb.S.Visibility != supabase.VisibilityPublic || s.fileVisibility() != supabase.VisibilityPublic {
+	if s.sb.S.Visibility != store.VisibilityPublic || s.fileVisibility() != store.VisibilityPublic {
 		t.Fatalf("archiving or renaming changed the visibility: %q %q", s.sb.S.Visibility, s.fileVisibility())
 	}
 	verbtest.Want(t, s.do("human", verb.Args{"delete": true, "confirm": "money"}), obs.OK)
@@ -165,7 +164,7 @@ func TestVisibilityWhileArchivedOrDeleting(t *testing.T) {
 		t.Fatalf("a change while deleting was served:\n%s", a.Render())
 	}
 	verbtest.Want(t, s.do("chief", verb.Args{"delete": false}), obs.OK)
-	if s.sb.S.Visibility != supabase.VisibilityPublic {
+	if s.sb.S.Visibility != store.VisibilityPublic {
 		t.Fatal("keeping the workspace changed the visibility")
 	}
 }

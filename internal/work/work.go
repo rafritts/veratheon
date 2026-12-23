@@ -82,8 +82,3 @@ func Holding(it Item, who string) bool {
 func HeldByOther(it Item, who string, now time.Time) bool {
 	return it.State == Taken && it.TakenBy != who && !Lapsed(it, now)
 }
-
-// Takable says whether a take at now may hand the item out.
-func Takable(it Item, now time.Time, threshold int) bool {
-	return Effective(it, now, threshold) == Waiting
-}

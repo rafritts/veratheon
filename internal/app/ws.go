@@ -177,7 +177,7 @@ func (s *Server) noteViewerVisibility(client *wsClient, sid string, raw []byte) 
 		T       string `json:"t"`
 		Visible bool   `json:"visible"`
 	}
-	if json.Unmarshal(raw, &msg) == nil && msg.T == "visible" {
+	if json.Unmarshal(raw, &msg) == nil && msg.T == "view" {
 		s.attention.SetViewer(client, sid, msg.Visible)
 	}
 }

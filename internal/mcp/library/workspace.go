@@ -11,17 +11,15 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/supabase"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
-// Settings is where the workspace's settings are kept, outside its file:
-// supabase.Client. Every change here is idempotent, because the op that
-// makes it can run again on a fresh copy of the file before it is saved.
+// Settings stores workspace metadata outside its SQLite file. Every change
+// is idempotent because the op that makes it may retry on a fresh copy.
 type Settings interface {
-	WorkspaceSettings(ctx context.Context, workspaceID string) (supabase.Settings, error)
+	WorkspaceSettings(ctx context.Context, workspaceID string) (store.WorkspaceSettings, error)
 	WorkspaceSlugStatus(ctx context.Context, workspaceID, slug string) (string, error)
-	ChangeWorkspaceSettings(ctx context.Context, workspaceID string, c supabase.SettingsChange) (supabase.SettingsDiff, error)
+	ChangeWorkspaceSettings(ctx context.Context, workspaceID string, c store.SettingsChange) (store.SettingsDiff, error)
 	SetWorkspaceArchived(ctx context.Context, workspaceID string, archived bool) (*time.Time, error)
 	RequestWorkspaceDeletion(ctx context.Context, workspaceID, confirmSlug string) (time.Time, error)
 	CancelWorkspaceDeletion(ctx context.Context, workspaceID string) (string, error)
@@ -38,15 +36,14 @@ type Settings interface {
 func (l *lib) settingsOp() verb.Op {
 	return verb.Op{
 		Name:    "workspace",
-		Summary: "This workspace's settings: alone, read them (any bot); name= or description= changes them (librarian and up); items_kept=forever|<N>d (librarian and up); slug=, visibility=private, archive=true|false, delete=false, extend=true (a demo) are the Chief of Staff's. visibility=public and delete=true are the human's alone, on the website: a bot sending them leaves a desk request for the human.",
+		Summary: "This workspace's settings: alone, read them (any bot); name= or description= changes them (librarian and up); items_kept=forever|<N>d (librarian and up); slug=, visibility=private, archive=true|false, delete=false are the Chief of Staff's. visibility=public and delete=true are the human's alone: a bot sending them leaves a desk request for the human.",
 		Args: []verb.Arg{
 			{Name: "name", Type: verb.String, Summary: "A new name: one line of 1 to 100 characters.", Example: "Finance team"},
 			{Name: "description", Type: verb.String, Summary: "A new description: one line of at most 300 characters; empty clears it.", Example: "Invoices, budgets and the monthly close."},
 			{Name: "slug", Type: verb.String, Summary: "A new slug, the workspace's address: 3 to 40 lower case letters, digits and single hyphens. The old address stops working.", Example: "finance"},
 			{Name: "archive", Type: verb.Boolean, Summary: "true archives the workspace: everything can be read, nothing changed. false brings it back."},
 			{Name: "delete", Type: verb.Boolean, Summary: "true asks for the workspace to be deleted after 30 days: the human's alone, so a bot's call leaves a desk request for the human. false cancels that."},
-			{Name: "visibility", Type: verb.String, Summary: "public lets anyone on the internet read the workspace's notes, docs, tables and Conventions on the website: the human's alone, so a bot's call leaves a desk request for the human. private, the default, keeps it to its members.", Example: "private"},
-			{Name: "extend", Type: verb.Boolean, Summary: "true, in a demo workspace: extend the demo once, by 15 minutes (the Chief of Staff's)."},
+			{Name: "visibility", Type: verb.String, Summary: "public lets anyone read the workspace's notes, docs, tables and Conventions: the human's alone, so a bot's call leaves a desk request for the human. private, the default, keeps it to its members.", Example: "private"},
 			{Name: "items_kept", Type: verb.String, Summary: "How long finished work-queue items are kept: forever (the default) or a number of days such as 90d. Issues are never pruned.", Example: "forever"},
 			{Name: "confirm", Type: verb.String, Summary: "With delete=true or visibility=public, from the human: the workspace's slug, typed back. A bot need not send it.", Example: "finance"},
 		},
@@ -71,9 +68,6 @@ func (l *lib) settingsOp() verb.Op {
 			case a.visibility != "":
 				w.Mutates = true
 				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) { return l.setVisibility(ctx, tx, a) }
-			case a.extend:
-				w.Mutates = true
-				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) { return l.extendDemo(ctx, tx) }
 			case a.itemsKept != "":
 				w.Mutates = true
 				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
@@ -100,12 +94,11 @@ type settingsArgs struct {
 	del, deleteSent         bool
 	visibility              string // "" when not sent
 	itemsKept               string // "" when not sent
-	extend                  bool
 	confirm                 string
 }
 
 func (a settingsArgs) read() bool {
-	return a.name == nil && a.slug == nil && a.description == nil && !a.archiveSent && !a.deleteSent && a.visibility == "" && a.itemsKept == "" && !a.extend
+	return a.name == nil && a.slug == nil && a.description == nil && !a.archiveSent && !a.deleteSent && a.visibility == "" && a.itemsKept == ""
 }
 
 // target names what the call is about, for the audit trail: the settings
@@ -115,7 +108,7 @@ func (a settingsArgs) target() string {
 	for _, p := range []struct {
 		set  bool
 		name string
-	}{{a.name != nil, "name"}, {a.slug != nil, "slug"}, {a.description != nil, "description"}, {a.archiveSent, "archived"}, {a.deleteSent, "deletion"}, {a.visibility != "", "visibility"}, {a.itemsKept != "", "items_kept"}, {a.extend, "demo"}} {
+	}{{a.name != nil, "name"}, {a.slug != nil, "slug"}, {a.description != nil, "description"}, {a.archiveSent, "archived"}, {a.deleteSent, "deletion"}, {a.visibility != "", "visibility"}, {a.itemsKept != "", "items_kept"}} {
 		if p.set {
 			parts = append(parts, p.name)
 		}
@@ -174,20 +167,6 @@ func parseSettings(args verb.Args) (settingsArgs, error) {
 		if vis != nil || a.name != nil || a.slug != nil || a.description != nil || args.Has("archive") || args.Has("delete") || c != nil {
 			return a, obs.E(obs.BadRequest, "argument items_kept is sent alone", nil)
 		}
-	}
-	if args.Has("extend") {
-		if a.extend, err = args.Bool("extend"); err != nil {
-			return a, err
-		}
-		if !a.extend {
-			return a, obs.E(obs.BadRequest, "argument extend takes only true: a demo is extended, never shortened", nil)
-		}
-		for _, other := range []string{"name", "description", "slug", "archive", "delete", "visibility", "items_kept", "confirm"} {
-			if args.Has(other) {
-				return a, obs.E(obs.BadRequest, "argument extend is sent alone", nil)
-			}
-		}
-		return a, nil
 	}
 	a.archiveSent, a.deleteSent = args.Has("archive"), args.Has("delete")
 	if a.archive, err = args.Bool("archive"); err != nil {

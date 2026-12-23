@@ -1,12 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { DOCS, getDoc } from '@/lib/docs';
+import { getDoc } from '@/lib/docs';
 import { DocsShell } from '@/components/DocsShell';
-
-export function generateStaticParams() {
-  return DOCS.map((d) => ({ slug: d.slug }));
-}
 
 export async function generateMetadata({
   params,

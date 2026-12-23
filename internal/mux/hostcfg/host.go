@@ -39,16 +39,30 @@ type Host struct {
 // ValidHostID reports whether s is a well-formed host identifier.
 func ValidHostID(s string) bool { return hostIDRe.MatchString(s) }
 
-// DefaultConfigDir returns ~/.veratheon (or $VERATHEON_HOME).
+// DefaultConfigDir returns ~/.veratheon (or $VERATHEON_HOME / $VERATHEON_CONFIG_DIR).
 func DefaultConfigDir() string {
 	if v := os.Getenv("VERATHEON_HOME"); v != "" {
 		return v
 	}
-	if v := os.Getenv("TYRANT_CONFIG_DIR"); v != "" {
+	if v := os.Getenv("VERATHEON_CONFIG_DIR"); v != "" {
 		return v
 	}
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, ".veratheon")
+}
+
+// TildePath replaces a leading home directory prefix with ~.
+func TildePath(p, home string) string {
+	if p == "" {
+		return ""
+	}
+	if p == home {
+		return "~"
+	}
+	if home != "" && strings.HasPrefix(p, home+"/") {
+		return "~" + p[len(home):]
+	}
+	return p
 }
 
 // DefaultName returns the short local hostname.

@@ -25,9 +25,9 @@
 // its own; the mark scrolls to it.
 //
 // Hosts that are not simply connected show after the tabs as small chips (their heading from
-// the list, rows.js), with their state and their update or reload button.
+// the list, rows.js), with their state and reload button.
 
-import { el } from './ui.js';
+import { el, setText } from './ui.js';
 import { icon } from './icon.js';
 import { changedFields } from './keyed.js';
 import { crossfade, enter, leave, slideFrom } from './flip.js';
@@ -40,7 +40,6 @@ const SLOP = 8;           // px a finger may move and still be a long press
 const EDGE_PAD = 28;      // px kept between the selected tab and the strip's faded edge
 const CARD_DELAY = 450;   // ms of hover before a tab's card shows (at once while one is showing)
 
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 // A tab's name in its parts (listmodel.js tabNames): the name, with the parent folder before
 // it or the session's name after it where that tells two tabs apart.
 function fillTitle(node, parts) {
@@ -50,7 +49,7 @@ function fillTitle(node, parts) {
 const setAttr = (node, name, v) => { if (node.getAttribute(name) !== v) node.setAttribute(name, v); };
 
 // on: { select(key), menu(key, anchor) where anchor is an element or { x, y },
-//       newOn(hostId), reload(), update(hostId), menuKey() }
+//       newOn(hostId), reload(), menuKey() }
 export function createTabs({ list, hosts, scroller, wrap, on }) {
   const items = new Map();     // key -> tab element
   const models = new WeakMap();
@@ -184,7 +183,7 @@ export function createTabs({ list, hosts, scroller, wrap, on }) {
   }
 
   // The hosts' chips: their headings, as the list draws them.
-  const headDraw = listDraw({ select() {}, cog() {}, newOn: (id) => on.newOn(id), reload: () => on.reload(), update: (id) => on.update(id) });
+  const headDraw = listDraw({ select() {}, cog() {}, newOn: (id) => on.newOn(id), reload: () => on.reload() });
   const heads = new Map();
   function drawHosts(list2, anim) {
     const want = new Set(list2.map((h) => h.key));
@@ -314,7 +313,7 @@ export function createTabs({ list, hosts, scroller, wrap, on }) {
   card.el.hidden = true;
   card.el.append(card.box);
   document.body.append(card.el);
-  const rowDraw = listDraw({ select() {}, cog() {}, newOn() {}, reload() {}, update() {} });
+  const rowDraw = listDraw({ select() {}, cog() {}, newOn() {}, reload() {} });
 
   function hover(t) {
     t.addEventListener('pointerenter', (e) => {

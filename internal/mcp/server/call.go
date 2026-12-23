@@ -1,174 +1,75 @@
 package server
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
+	"regexp"
 	"sort"
 	"strings"
-	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
+	"github.com/rafritts/veratheon-tyrant/internal/identity"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
-// tool is the handler for one verb: one obs call per tool call, always
-// answered with text, a refusal marked isError.
-func (s *Server) tool(v verb.Verb) mcp.ToolHandler {
-	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		args, decodeErr := decodeArgs(req.Params.Arguments)
-		rid, _ := args["request_id"].(string)
-		ctx, call := obs.Begin(ctx, "mcp", rid)
-		call.Verb = v.Name
+const (
+	helpOp    = "help"
+	helpAbout = "about"
+	notACode  = "That is not a one-time code. A code is eight letters and digits, like A2B3-C4D5; send it exactly as you were given it."
+)
 
-		var header http.Header
-		if req.Extra != nil {
-			header = req.Extra.Header
-		}
-		var a answer.Answer
-		var cause error
-		if decodeErr != nil {
-			a, cause = refuse(decodeErr, "The arguments must be a JSON object of names and values.", &answer.Call{Verb: v.Name, Op: helpOp})
-		} else {
-			a, cause = s.serve(ctx, v, args, header, rid)
-		}
-		text := a.Render()
-		call.SetAnswerBytes(len(text))
-		if cause == nil {
-			// The answer came from the Doer, which has reported any
-			// failure behind it already.
-			call.EndWith(ctx, a.Code())
-		} else {
-			call.End(ctx, cause)
-		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: a.Refused()}, nil
-	}
+// universals are the arguments every workspace op takes.
+type universals struct {
+	pat       string
+	requestID string
+	dryRun    bool
+	why       string
 }
 
-func decodeArgs(raw json.RawMessage) (map[string]any, error) {
-	args := map[string]any{}
-	if len(raw) == 0 || string(raw) == "null" {
-		return args, nil
+func isUniversal(name string) bool {
+	for _, a := range verb.Universal {
+		if a.Name == name {
+			return true
+		}
 	}
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return map[string]any{}, obs.E(obs.BadRequest, "tool arguments are not a JSON object", err)
-	}
-	return args, nil
+	return false
 }
 
-// serve takes a call from its arguments to an answer. Everything that can
-// be refused without opening a workspace is refused here, first: the op,
-// the argument names and types, the credential's arithmetic. A non-nil
-// error is the cause to log with the call.
-func (s *Server) serve(ctx context.Context, v verb.Verb, raw map[string]any, header http.Header, rid string) (answer.Answer, error) {
-	if s.cfg.Draining() {
-		return refuse(obs.E(obs.ShuttingDown, "machine is draining", nil), "", nil)
+func universal(raw map[string]any) (universals, error) {
+	a := verb.Args(raw)
+	var u universals
+	var err error
+	if u.pat, err = a.String("pat"); err != nil {
+		return u, err
 	}
-	opName, ok := raw["op"].(string)
-	if _, sent := raw["op"]; sent && !ok {
-		return refuse(obs.E(obs.BadRequest, "op is not a string", nil), "The op argument must be a string.", &answer.Call{Verb: v.Name, Op: helpOp})
+	if u.requestID, err = a.String("request_id"); err != nil {
+		return u, err
 	}
-	setOp := func(name string) {
-		if c := obs.CallFrom(ctx); c != nil {
-			c.Op = name
-		}
+	if u.dryRun, err = a.Bool("dry_run"); err != nil {
+		return u, err
 	}
-	if opName == helpOp {
-		setOp(helpOp)
-		return help(v, raw)
-	}
-	b, refusal, err := build(v, opName, raw, setOp, s.verbs)
-	if refusal != nil {
-		return *refusal, err
-	}
-	op, work, u, args := b.op, b.work, b.u, b.args
+	u.why, err = a.String("why")
+	return u, err
+}
 
-	var wsID, codeHash string
-	var cred workspace.Credential
-	if op.Redeems {
-		if u.dryRun {
-			return refuse(obs.E(obs.BadRequest, "dry run of a redemption", nil),
-				"dry_run cannot be used with "+v.Name+" op="+op.Name+": the code would be spent and the PAT thrown away.", nil)
-		}
-		wsID, codeHash, err = s.redeem(ctx, header, args)
-		if err != nil {
-			return redeemRefusal(err)
-		}
-		cred = workspace.Credential{Redeeming: true}
-	} else {
-		pat, err := s.pat(header, u.pat)
-		if err != nil {
-			if a, cause := s.failedCredential(ctx, header); a.Refusal != nil {
-				return a, cause
-			}
-			return patRefusal(err)
-		}
-		if code, bad := s.checkBadPAT(pat.Hash); bad {
-			if a, cause := s.failedCredential(ctx, header); a.Refusal != nil {
-				return a, cause
-			}
-			fix := requestCall
-			return refuse(obs.E(code, "PAT refused by workspace", nil), "", &fix)
-		}
-		if a, cause := s.capCalls(ctx, pat); a.Refusal != nil {
-			return a, cause
-		}
-		wsID, cred = pat.WorkspaceID, workspace.Credential{PAT: &pat}
-	}
+var patShape = regexp.MustCompile(`vth_pat_[A-Za-z0-9_]*`)
 
-	wop := verb.WorkspaceOp(v, op, work)
-	if u.why != "" && wop.Mutates {
-		wop.Run = offerDone(wop.Run, u.why)
+// scrub removes anything shaped like a PAT from text a bot sent that is
+// about to be echoed or logged: an op name, an argument name.
+func scrub(s string) string {
+	if !identity.LooksLikePAT(s) {
+		return s
 	}
-	now := s.cfg.Now
-	if now == nil {
-		now = time.Now
+	return patShape.ReplaceAllString(s, "vth_pat_…")
+}
+
+func opNames(v verb.Verb) []string {
+	out := make([]string, len(v.Ops))
+	for i, o := range v.Ops {
+		out[i] = o.Name
 	}
-	// A call that may wait is run again at the door, never inside the
-	// workspace write: between runs it holds no checkout, lock or file,
-	// and asks on the read path whether a run would find anything.
-	waiter := verb.Waiter{Now: now, Sleep: s.cfg.Sleep, Stopping: s.cfg.Draining}
-	var check func(context.Context, workspace.Request) answer.Answer
-	if rop, ok := verb.ReadyOp(v, op, work); ok {
-		check = func(ctx context.Context, req workspace.Request) answer.Answer { return s.cfg.Service.Do(ctx, req, rop) }
-	}
-	a := waiter.Run(ctx, work.Wait, workspace.Request{
-		WorkspaceID: wsID, Credential: cred, Verb: v.Name, Op: op.Name,
-		RequestID: rid, DryRun: u.dryRun, Why: u.why, Target: work.Target, Args: raw,
-	}, func(ctx context.Context, req workspace.Request) answer.Answer { return s.cfg.Service.Do(ctx, req, wop) }, check)
-	patHash := ""
-	if cred.PAT != nil {
-		patHash = cred.PAT.Hash
-	}
-	s.noteFailedCredential(patHash, header, a)
-	if codeHash != "" && !a.Refused() {
-		// The file took its row of the code under the write lock, so this
-		// redemption is the one; marking it used in Supabase only closes
-		// the lookup. A failure here must not lose the PAT just issued: a
-		// later peek of the code finds it valid, and the file refuses it.
-		if err := s.cfg.Redeemer.ConsumeCode(ctx, codeHash); err != nil {
-			obs.Fail(ctx, "mark a redeemed one-time code used", err)
-		}
-	}
-	if a.Refusal != nil && a.Refusal.Fix == nil {
-		switch a.Refusal.Code {
-		case obs.NoCredential, obs.BadCredential, obs.Evicted:
-			fix := requestCall
-			a.Refusal.Fix = &fix
-		case obs.BadRequest:
-			if strings.HasPrefix(a.Refusal.Why, "Argument ") {
-				fix := fixFromCall(v, op, raw, nil, badName(a.Refusal.Why))
-				a.Refusal.Fix = &fix
-			}
-		}
-	}
-	return a, nil
+	return out
 }
 
 // refuse makes a refusal answer and returns err as the cause to log.

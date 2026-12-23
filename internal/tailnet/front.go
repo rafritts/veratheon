@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -96,7 +97,7 @@ func (f *front) run(ctx context.Context) {
 		case st.BackendState != "Running":
 			say("connecting (" + st.BackendState + ")")
 		case len(missingPrereqs(st)) > 0:
-			say("signed in, but the tailnet lacks: " + joinComma(missingPrereqs(st)))
+			say("signed in, but the tailnet lacks: " + strings.Join(missingPrereqs(st), ", "))
 		default:
 			ln, err := f.listen()
 			if err != nil {
@@ -136,15 +137,4 @@ func (f *front) run(ctx context.Context) {
 		case <-time.After(2 * time.Second):
 		}
 	}
-}
-
-func joinComma(xs []string) string {
-	out := ""
-	for i, x := range xs {
-		if i > 0 {
-			out += ", "
-		}
-		out += x
-	}
-	return out
 }

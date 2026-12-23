@@ -2,8 +2,9 @@ package storetest
 
 import (
 	"crypto/sha256"
-	"errors"
 	"io"
+
+	"github.com/rafritts/veratheon-tyrant/internal/obs"
 )
 
 // pattern is an io.ReadSeeker over size bytes computed from their offset, so
@@ -46,7 +47,7 @@ func (p *pattern) Seek(offset int64, whence int) (int64, error) {
 		abs = p.size + offset
 	}
 	if abs < 0 {
-		return 0, errors.New("pattern: negative position")
+		return 0, obs.E(obs.BadRequest, "pattern: negative position", nil)
 	}
 	p.off = abs
 	return abs, nil

@@ -1,68 +1,48 @@
-// The Motion setting, applied before the page is first drawn (SPEC-0013), so nothing on it
-// ever moves at the wrong amount on load. A plain script in <head>, not a module: modules run
-// after the first paint. It does what settings.js get('motion') and motion.js applyStop do,
-// with no imports; keep the three in step.
+// First-paint bootstrap: applies motion, theme, autocorrect switch visibility, sidebar width,
+// and session layout before modules load so the page never flashes defaults. Keep in step with
+// settings.js, motion.js, theme.js, sidebar.js, and places.js.
 (function () {
-  var stop = 'full';
-  try {
-    var stored = (JSON.parse(localStorage.getItem('tyrant.settings')) || {}).motion;
-    if (stored === 'full' || stored === 'reduced' || stored === 'off') stop = stored;
-    else if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) stop = 'off';
-  } catch (e) { /* no storage: the default */ }
-  document.documentElement.setAttribute('data-motion', stop);
-})();
+  var root = document.documentElement;
+  var mq = function (q) { return window.matchMedia && matchMedia(q).matches; };
+  var settings = {};
+  try { settings = JSON.parse(localStorage.getItem('veratheon.settings')) || {}; } catch (e) {}
 
-// The theme (SPEC-0012), before the first paint, so a light device never shows dark for a
-// moment: the Theme setting, or for System (the default) the device's own preference. The
-// same rule as theme.js resolve; the address bar's colour for each theme is on its meta tag.
-(function () {
-  var pick = 'system';
-  try {
-    var stored = (JSON.parse(localStorage.getItem('tyrant.settings')) || {}).theme;
-    if (stored === 'light' || stored === 'dark') pick = stored;
-  } catch (e) { /* no storage: System */ }
-  var theme = pick !== 'system' ? pick : window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', theme);
+  // Motion
+  var stop = settings.motion;
+  if (stop !== 'full' && stop !== 'reduced' && stop !== 'off') {
+    stop = mq('(prefers-reduced-motion: reduce)') ? 'off' : 'full';
+  }
+  root.setAttribute('data-motion', stop);
+
+  // Theme
+  var pick = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme : 'system';
+  var theme = pick !== 'system' ? pick : mq('(prefers-color-scheme: light)') ? 'light' : 'dark';
+  root.setAttribute('data-theme', theme);
   var bar = document.querySelector('meta[name="theme-color"]');
   if (bar && bar.getAttribute('data-' + theme)) bar.setAttribute('content', bar.getAttribute('data-' + theme));
   var scheme = document.querySelector('meta[name="color-scheme"]');
   if (scheme) scheme.setAttribute('content', theme);
-})();
 
-// The first drawing of the page (SPEC-0013, pass 10): the top bar's autocorrect switch is
-// drawn only where it will stay, so it never shows for a moment and then goes. app.js
-// applyMode takes over (and removes the mark). The same rule as app.js acSwitchShown, for the
-// session about to be resumed (its switch's own choice, session-choice.js).
-(function () {
+  // Autocorrect switch visibility
   try {
-    var ac = (JSON.parse(localStorage.getItem('tyrant.settings')) || {}).autocorrect;
-    var mq = function (q) { return window.matchMedia && matchMedia(q).matches; };
+    var ac = settings.autocorrect;
     var physical = !mq('(pointer: coarse)') && mq('(pointer: fine)') && mq('(hover: hover)');
-    var last = null;
-    try { last = JSON.parse(localStorage.getItem('tyrant.last')); } catch (e) { /* an old bare id */ }
-    var mine = ((JSON.parse(localStorage.getItem('tyrant.acSessions')) || {})[last] || {}).mode;
-    if (ac !== 'on' && ac !== 'off' && physical && mine !== 'inline') document.documentElement.setAttribute('data-ac-switch', 'off');
-  } catch (e) { /* no storage: app.js decides */ }
-})();
+    var last = JSON.parse(localStorage.getItem('veratheon.last'));
+    var mine = ((JSON.parse(localStorage.getItem('veratheon.acSessions')) || {})[last] || {}).mode;
+    if (ac !== 'on' && ac !== 'off' && physical && mine !== 'inline') root.setAttribute('data-ac-switch', 'off');
+  } catch (e) {}
 
-// The sidebar on a wide screen (sidebar.js), drawn at its remembered width and, if it was
-// collapsed, not drawn at all, so it never shows for a moment and then goes. The same reading
-// as sidebar.js readSide and apply (the window's own clamp follows when the page has loaded).
-(function () {
+  // Sidebar width & collapsed state
   try {
-    var w = Number(localStorage.getItem('tyrant.sideWidth'));
-    if (w > 0) document.documentElement.style.setProperty('--side-w', Math.round(Math.max(200, Math.min(480, w))) + 'px');
-    if (localStorage.getItem('tyrant.sideCollapsed') === 'true') document.documentElement.setAttribute('data-side', 'collapsed');
-  } catch (e) { /* no storage: the default */ }
-})();
+    var w = Number(localStorage.getItem('veratheon.sideWidth'));
+    if (w > 0) root.style.setProperty('--side-w', Math.round(Math.max(200, Math.min(480, w))) + 'px');
+    if (localStorage.getItem('veratheon.sideCollapsed') === 'true') root.setAttribute('data-side', 'collapsed');
+  } catch (e) {}
 
-// Where the sessions are (settings.js sessionsPosition, places.js): the side panel at the
-// left (the default) or right, or the tab strip along the top or bottom, so the first drawing
-// is already in its place. The tab strip's own collapsed state comes with it.
-(function () {
+  // Session layout & tab strip collapsed state
+  var at = settings.sessionsPosition;
+  if (at === 'right' || at === 'top' || at === 'bottom') root.setAttribute('data-sessions', at);
   try {
-    var at = (JSON.parse(localStorage.getItem('tyrant.settings')) || {}).sessionsPosition;
-    if (at === 'right' || at === 'top' || at === 'bottom') document.documentElement.setAttribute('data-sessions', at);
-    if (localStorage.getItem('tyrant.tabsCollapsed') === 'true') document.documentElement.setAttribute('data-tabs', 'collapsed');
-  } catch (e) { /* no storage: the default */ }
+    if (localStorage.getItem('veratheon.tabsCollapsed') === 'true') root.setAttribute('data-tabs', 'collapsed');
+  } catch (e) {}
 })();

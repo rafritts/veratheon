@@ -84,14 +84,9 @@ function tokenSites(tok) {
 
 // Every site some words name: each word that reads as an address, wherever it stands among
 // other words or punctuation ("see https://bank.example."). [] for ordinary words.
-export function wordsSites(words) {
+function wordsSites(words) {
   const w = String(words ?? '').replace(/[\p{Cf}]/gu, '');
   return [...new Set(w.split(/\s+/).flatMap(tokenSites))];
-}
-
-// The first site some words name, or null.
-export function wordsSite(words) {
-  return wordsSites(words)[0] || null;
 }
 
 // Whether a link should be called out before it opens: { shown, real } (hostnames for saying

@@ -66,19 +66,3 @@ func TestTheRefusalsViewCountsInvalidCalls(t *testing.T) {
 	l := s.w(s.keeper, "log", verb.Args{"outcome": "invalid"})
 	has(t, l, "runner", "note read")
 }
-
-// Health reads the size cap from the plan's last answer the file keeps, as
-// the limits page does, instead of saying it cannot know while the limits
-// page names it.
-func TestHealthReadsTheCapTheFileKeeps(t *testing.T) {
-	s := newWorld(t)
-	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
-		return store.MetaSet(ctx, conn, "plans.answer",
-			`{"plan":"small","status":"active","caps":{"MaxFileBytes":104857600},"checked_at":"2026-11-26T09:00:00Z"}`)
-	})
-	h := s.w(s.keeper, "health", nil)
-	has(t, h, "cap: 104,857,600 bytes, 0% used", `% used · plan "small", as of 2026-11-26 09:00 UTC`)
-	if strings.Contains(h, "not known") {
-		t.Fatalf("health says the cap is not known:\n%s", h)
-	}
-}

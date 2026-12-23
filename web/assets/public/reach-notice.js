@@ -1,10 +1,9 @@
-// The notice on the page opened on the machine itself (SPEC-0016, "Can other devices reach
-// it"): when the page is on loopback and other devices cannot reach this host, a small chip
-// over the top right of the terminal says so, with the command to run. Dismissed, it stays
-// dismissed on this browser. The server says only the state and the address
-// (GET /api/host/reach, reach.js); the words are here.
+// Notice shown on loopback when other devices cannot reach this host yet: a small chip
+// over the top right of the terminal with the command to run. Dismissed, it stays dismissed
+// on this browser. The server reports state via GET /api/host/reach.
 
 import { $, el, store, reveal } from './ui.js';
+import { remoteHostMode } from './hosts.js';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const KEY = 'reachNoticeDismissed';
@@ -29,7 +28,7 @@ export function reachNoticeText(r, port) {
 }
 
 async function check() {
-  if (!LOOPBACK.has(location.hostname) || store.get(KEY, false)) return;
+  if (remoteHostMode() || !LOOPBACK.has(location.hostname) || store.get(KEY, false)) return;
   let r;
   try {
     const res = await fetch('/api/host/reach', { cache: 'no-store' });

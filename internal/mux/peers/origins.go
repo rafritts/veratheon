@@ -209,9 +209,6 @@ func FindTailscale() string {
 	if v := os.Getenv("VERATHEON_TAILSCALE_BIN"); v != "" {
 		return v
 	}
-	if v := os.Getenv("TYRANT_TAILSCALE_BIN"); v != "" {
-		return v
-	}
 	dirs := append(strings.Split(os.Getenv("PATH"), ":"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/usr/sbin")
 	candidates := make([]string, 0, len(dirs)+1)
 	for _, d := range dirs {

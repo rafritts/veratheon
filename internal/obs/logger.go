@@ -92,7 +92,6 @@ func Log(ctx context.Context) *slog.Logger {
 // eviction, a scheduled job.
 func Event(ctx context.Context, name string, args ...any) {
 	Log(ctx).Info(name, args...)
-	publishEvent(ctx, name, args)
 }
 
 // Fail writes an error line with its code, cause chain and stack. Call.End

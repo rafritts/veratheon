@@ -87,7 +87,7 @@ func (t *Tracker) watch(sid string) {
 	}
 	sw := &sessWatch{sid: sid, proc: proc, panes: map[string]*paneActivity{}}
 	t.mu.Lock()
-	if t.stopped {
+	if t.stopped || t.sessions[sid] != nil {
 		t.mu.Unlock()
 		proc.Close()
 		return
@@ -118,7 +118,9 @@ func (t *Tracker) watch(sid string) {
 		for {
 			line, err := r.ReadBytes('\n')
 			if len(line) > 0 && line[0] == '%' {
-				line = line[:len(line)-1]
+				if line[len(line)-1] == '\n' {
+					line = line[:len(line)-1]
+				}
 				s := string(line)
 				if inBlock {
 					if strings.HasPrefix(s, "%end ") || strings.HasPrefix(s, "%error ") {

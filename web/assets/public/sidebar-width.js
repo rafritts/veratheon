@@ -22,9 +22,9 @@ export function clampSide(w, vw, filesOpen = false) {
 }
 // What is stored, read back: { width, collapsed }. get(key) returns the raw string or null.
 export function readSide(get) {
-  const w = Number(get('tyrant.sideWidth'));
+  const w = Number(get('veratheon.sideWidth'));
   return {
     width: Number.isFinite(w) && w > 0 ? Math.round(w) : SIDE_DEFAULT,
-    collapsed: get('tyrant.sideCollapsed') === 'true',
+    collapsed: get('veratheon.sideCollapsed') === 'true',
   };
 }

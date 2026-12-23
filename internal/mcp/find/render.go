@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/plans"
 	"github.com/rafritts/veratheon-tyrant/internal/search"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
 )
@@ -147,7 +146,7 @@ func (res *result) headline(h shown) string {
 		if h.e.TextLen < 0 {
 			parts = append(parts, "no text to search")
 		} else {
-			parts = append(parts, "little text ("+plans.Bytes(h.e.TextLen)+" of "+plans.Bytes(h.e.Size)+"): its words may not be searchable")
+			parts = append(parts, "little text ("+formatBytes(h.e.TextLen)+" of "+formatBytes(h.e.Size)+"): its words may not be searchable")
 		}
 	}
 	if total := len(res.matches); res.show == showFull && total > 1 && h.covered < total {
@@ -181,7 +180,7 @@ func (res *result) what(h shown) string {
 	case kindConvention:
 		return quoted("Convention", e.Title)
 	case kindDoc:
-		return quoted("doc", e.Title) + " · " + plans.Bytes(e.Size)
+		return quoted("doc", e.Title) + " · " + formatBytes(e.Size)
 	case kindPointer: // its title is the system it points into
 		return "pointer into " + search.Clip(e.Title, 40)
 	case kindBot:
@@ -297,4 +296,16 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+func formatBytes(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
 }

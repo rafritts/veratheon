@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/demo"
 	"github.com/rafritts/veratheon-tyrant/internal/grants"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/comment"
@@ -35,11 +34,6 @@ const maxAreas = 12
 func (e *enter) briefing(ctx context.Context, conn *sql.Conn, who workspace.Caller, at time.Time) (string, []answer.Call, error) {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
-	// A demo says so before anything else: when it all goes, and the
-	// verdict asked of the Chief of Staff (demo.NoticeBudget bytes at most).
-	if d, ok := demo.From(ctx); ok {
-		line("%s", demo.Notice(d, who.Rank == store.RankChiefOfStaff, at))
-	}
 	if err := standing(ctx, conn, line); err != nil {
 		return "", nil, err
 	}

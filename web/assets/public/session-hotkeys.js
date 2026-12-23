@@ -14,8 +14,6 @@
 // code. AltGr (reported as Ctrl+Alt on Windows) never counts, nor does a key the input
 // method is composing with.
 
-export const MODES = ['alt', 'ctrl', 'meta', 'off'];
-
 // The setting's choices on this platform. ⌘ only on a Mac (off one it is the Windows or
 // Super key, which the system keeps).
 export function hotkeyChoices(mac) {
@@ -26,14 +24,6 @@ export function hotkeyChoices(mac) {
 
 // The modifier's KeyboardEvent.key, for each mode.
 const MOD_KEY = { alt: 'Alt', ctrl: 'Control', meta: 'Meta' };
-
-// The key in words: "Option+1", "Alt+1", "⌘1".
-export function hotkeyName(mode, n, mac) {
-  if (mode === 'meta') return `⌘${n}`;
-  if (mode === 'alt') return `${mac ? 'Option' : 'Alt'}+${n}`;
-  if (mode === 'ctrl') return `Ctrl+${n}`;
-  return '';
-}
 
 // Exactly this mode's modifier is held: not Shift, not another, and not AltGr.
 function onlyModifier(e, mode) {

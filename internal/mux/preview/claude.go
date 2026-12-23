@@ -77,8 +77,10 @@ func claudeConversation(lines []string, toolOnly bool) []string {
 		nextRes := k+1 < len(lines) && resultRe.MatchString(lines[k+1])
 		isTool := toolCallRe.MatchString(t) && (strings.HasPrefix(t, "⏺") || len(items) == 0 || items[len(items)-1].kind != "reply" || nextRes)
 		switch {
-		case strings.HasPrefix(t, "❯ ") || strings.HasPrefix(t, "> "):
-			items = append(items, convItem{kind: "user", lines: []string{strings.TrimSpace(t[len("❯"):])}})
+		case strings.HasPrefix(t, "❯ "):
+			items = append(items, convItem{kind: "user", lines: []string{strings.TrimSpace(strings.TrimPrefix(t, "❯ "))}})
+		case strings.HasPrefix(t, "> "):
+			items = append(items, convItem{kind: "user", lines: []string{strings.TrimSpace(strings.TrimPrefix(t, "> "))}})
 		case isTool:
 			m := toolCallRe.FindStringSubmatch(t)
 			items = append(items, convItem{kind: "tool", lines: []string{m[1]}})

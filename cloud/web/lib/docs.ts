@@ -28,7 +28,7 @@ Veratheon is a self-hosted terminal multiplexer, local SQLite workspace engine, 
 ## 1. Prerequisites
 
 - **macOS** (Apple Silicon or Intel) or **Linux** (x86_64 / arm64)
-- **tmux** (\`brew install tmux\` on macOS, \`sudo apt install tmux\` on Debian/Ubuntu)
+- **tmux 3.4+** (\`brew install tmux\` on macOS, \`sudo apt install tmux\` on Debian/Ubuntu)
 - Optional: **Tailscale** for accessing your machine from your phone or other laptops
 
 ## 2. Install
@@ -227,8 +227,8 @@ Agents can read Veratheon's full reference manual directly via MCP resources or 
 ## Enabling agent terminal actions
 
 In the Veratheon web UI under **Settings → Agents**, you can toggle:
-- **Agents:** Allow agents to use \`show\`, \`notify\`, \`ask\`, and \`device\` UI actions.
-- **Terminal control:** Grant agents write access for \`terminal run\`, \`terminal send\`, and \`device draft\`.`,
+- **Let agents control this app:** Allow agents to use \`show\`, \`notify\`, \`ask\`, and \`device\` UI actions.
+- **Let agents type in my terminals:** Grant agents write access for \`terminal run\`, \`terminal send\`, and \`device draft\`.`,
   },
   {
     slug: 'cli',
@@ -279,10 +279,15 @@ Installing Veratheon provides three binaries:
 | Variable | Purpose |
 | --- | --- |
 | \`VERATHEON_PORT\` | Override the default \`8372\` server port. |
+| \`VERATHEON_PEER_PORT\` | Port that tailnet peers listen on (defaults to \`VERATHEON_PORT\`). |
+| \`VERATHEON_CONFIG_DIR\` | Override the \`~/.veratheon\` config and data directory. |
 | \`VERATHEON_CLOUD_URL\` | Override the control plane URL (default \`https://veratheon.com\`). |
 | \`VERATHEON_WORKSPACE\` | Attach a local SQLite workspace slug to MCP calls in the current shell/session. |
+| \`VERATHEON_WORKSPACE_TOKEN\` | Optional workspace PAT for authenticated workspace MCP calls. |
+| \`VERATHEON_SESSION\` | Target tmux session ID for MCP calls (auto-detected inside tmux). |
 | \`VERATHEON_TMUX_SOCKET\` | Default tmux \`-L\` socket name. |
-| \`VERATHEON_TAG\` | Session ownership tag. |
+| \`VERATHEON_TAG\` | Session ownership tag (default \`main\`). |
+| \`VERATHEON_NO_TAILNET\` | Set to \`1\` to disable built-in Tailscale (\`tsnet\`) even if enabled in \`tailnet.json\`. |
 | \`VERATHEON_HOSTS\` | Comma-separated extra allowed \`Host\` header values. |
 | \`VERATHEON_PEERS_FIXED\` | Comma-separated static peer origins (disables Tailscale peer discovery). |
 
@@ -295,7 +300,8 @@ Installing Veratheon provides three binaries:
 | \`cloud.json\` | \`0600\` | Control plane URL, heartbeat token, and per-host \`browserToken\` (created by \`veratheon login\`, removed by \`veratheon logout\`). |
 | \`tailnet.json\` | \`0600\` | Built-in \`tsnet\` configuration (only if \`veratheon connect\` is used). |
 | \`device-settings.json\` | \`0600\` | Per-device UI preferences (theme, font, key bar, sidebar width). |
-| \`workspaces/\` | \`0700\` | Embedded single-file SQLite databases and local blobs for your workspaces. |`,
+| \`store/\`, \`locks/\`, \`blobs/\`, \`cache/\` | \`0700\` | Embedded single-file SQLite workspaces, lock files, local blobs, and working cache. |
+| \`registry.json\` | \`0600\` | Local workspace slug registry and one-time join codes. |`,
   },
   {
     slug: 'workspaces',

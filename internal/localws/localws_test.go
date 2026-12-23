@@ -25,7 +25,7 @@ func TestInitWriteExport(t *testing.T) {
 	})
 
 	ctx := context.Background()
-	meta, err := eng.Init(ctx, "tyrant-v2", "Tyrant v2")
+	meta, err := eng.Init(ctx, "demo-ws", "Demo Workspace")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestInitWriteExport(t *testing.T) {
 	}
 
 	dst := filepath.Join(t.TempDir(), "exported.sqlite")
-	if err := eng.Export(ctx, "tyrant-v2", dst); err != nil {
+	if err := eng.Export(ctx, "demo-ws", dst); err != nil {
 		t.Fatal(err)
 	}
 	st, err := os.Stat(dst)

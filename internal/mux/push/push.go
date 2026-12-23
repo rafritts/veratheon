@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -123,7 +122,7 @@ func NewSender(cfg Config) (*Sender, error) {
 	}
 	logf := cfg.Logf
 	if logf == nil {
-		logf = log.Printf
+		logf = func(string, ...any) {}
 	}
 	client := cfg.Client
 	if client == nil {

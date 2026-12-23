@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cleanText, randomToken, randomUserCode, sha256Hex } from '@/lib/crypto';
+import { requestOrigin } from '@/lib/origin';
 
 const TTL_SECONDS = 600;
 
@@ -41,8 +42,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Could not start login flow' }, { status: 500 });
   }
 
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin;
-  const verificationUri = `${origin}/login/device`;
+  const verificationUri = `${requestOrigin(req)}/login/device`;
   return NextResponse.json({
     device_code: deviceCode,
     user_code: userCode,

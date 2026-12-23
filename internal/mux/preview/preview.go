@@ -149,8 +149,8 @@ func LineText(raw string, hints bool) string {
 	if !meaningful(t) {
 		return ""
 	}
-	if len(t) > 200 {
-		t = t[:200]
+	if r := []rune(t); len(r) > 200 {
+		t = string(r[:200])
 	}
 	return t
 }
@@ -190,8 +190,8 @@ func For(in Input) []string {
 	var clean []string
 	for _, l := range out {
 		if l != "" {
-			if len(l) > 200 {
-				l = l[:200]
+			if r := []rune(l); len(r) > 200 {
+				l = string(r[:200])
 			}
 			clean = append(clean, l)
 		}

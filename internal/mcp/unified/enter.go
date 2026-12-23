@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon-tyrant/internal/identity"
+	mcpserver "github.com/rafritts/veratheon-tyrant/internal/mcp/server"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
@@ -29,7 +30,7 @@ func (s *Server) handleEnter(ctx context.Context, c Caller, op string, args map[
 		txt, err := Guide(strArg(args, "topic"))
 		return txt, false, err
 	}
-	if op == "redeem" {
+	if op == "redeem" || op == "request" {
 		return s.handleRedeem(ctx, args)
 	}
 	if err := s.requireAgentControl(); err != nil {
@@ -123,11 +124,17 @@ func (s *Server) handleRedeem(ctx context.Context, args map[string]any) (string,
 	if !ok {
 		return "", false, obs.E(obs.Internal, "workspace enter verb not registered", nil)
 	}
-	op, ok := v.Find("redeem")
+	op, ok := v.Find("request")
 	if !ok {
-		return "", false, obs.E(obs.Internal, "workspace enter redeem op not registered", nil)
+		return "", false, obs.E(obs.Internal, "workspace enter request op not registered", nil)
 	}
-	work, err := op.Build(verb.Args{"code": rawCode})
+	vargs := verb.Args{"code": rawCode}
+	for _, k := range []string{"name", "model", "wants", "reason"} {
+		if val, exists := args[k]; exists {
+			vargs[k] = val
+		}
+	}
+	work, err := op.Build(vargs)
 	if err != nil {
 		return "", false, err
 	}
@@ -135,9 +142,9 @@ func (s *Server) handleRedeem(ctx context.Context, args map[string]any) (string,
 		WorkspaceID: wsID,
 		Credential:  workspace.Credential{Redeeming: true},
 		Verb:        "enter",
-		Op:          "redeem",
+		Op:          "request",
 		Args:        args,
-	}, workspace.Op{Mutates: true, Run: work.Run})
+	}, verb.WorkspaceOp(v, op, work))
 	if ans.Refused() {
 		return "", false, obs.E(ans.Code(), ans.Render(), nil)
 	}
@@ -158,7 +165,7 @@ func (s *Server) workspaceBriefing(ctx context.Context, c Caller) string {
 	if err != nil {
 		return ""
 	}
-	ans := s.runWorkspaceOp(ctx, c, "enter", op, work, nil)
+	ans := s.runWorkspaceOp(ctx, c, v, mcpserver.BuiltCall{Op: op, Work: work}, nil)
 	if ans.Refused() {
 		return ""
 	}

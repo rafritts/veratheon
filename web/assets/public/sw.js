@@ -1,6 +1,6 @@
-// The service worker: notifications only (push.js on the server, notify.js in the page).
+// The service worker: notifications only (internal/mux/push on the server, notify.js here).
 //
-// It shows what a host pushes when a session wants its owner, and a tap on it opens Tyrant
+// It shows what a host pushes when a session wants its owner, and a tap on it opens Veratheon
 // on that session. It has no fetch handler and caches nothing: every request the app makes
 // goes to the network exactly as without it.
 
@@ -20,7 +20,7 @@ self.addEventListener('push', (e) => {
   }));
 });
 
-// An open Tyrant is brought forward and told which session (app.js); otherwise one opens on it.
+// An open Veratheon tab is brought forward and told which session (app.js); otherwise one opens on it.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const { key = '', url = '/' } = e.notification.data || {};
@@ -28,7 +28,7 @@ self.addEventListener('notificationclick', (e) => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const win = wins.find((c) => c.focused) || wins.find((c) => c.visibilityState === 'visible') || wins[0];
     if (win) {
-      if (key) win.postMessage({ t: 'tyrant-open', key });
+      if (key) win.postMessage({ t: 'veratheon-open', key });
       try { await win.focus(); return; } catch {}
     }
     await self.clients.openWindow(url);

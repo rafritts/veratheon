@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { MUX_SHELL_HTML } from '@/lib/mux-template';
+import { requestOrigin } from '@/lib/origin';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,7 @@ function statusPage({
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escHtml(title)} — Veratheon</title>
-<link rel="icon" href="/mux/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -70,7 +71,7 @@ function statusPage({
 </head>
 <body>
   <main class="card">
-    <a class="brand" href="/app"><img src="/mux/favicon.svg" alt="" width="24" height="16">Veratheon</a>
+    <a class="brand" href="/app"><img src="/mark.svg" alt="" width="24" height="16">Veratheon</a>
     <h1>${escHtml(heading)}</h1>
     <p>${escHtml(body)}</p>
     ${command ? `<pre><code>${escHtml(command)}</code></pre>` : ''}
@@ -113,8 +114,7 @@ export async function GET(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    const nextUrl = new URL(`/auth?next=${encodeURIComponent(`/app/${slug}`)}`, req.url);
-    return NextResponse.redirect(nextUrl);
+    return NextResponse.redirect(`${requestOrigin(req)}/auth?next=${encodeURIComponent(`/app/${slug}`)}`);
   }
 
   const { data: host } = await supabase
@@ -202,7 +202,7 @@ export async function GET(
     `<meta name="veratheon-host-id" content="${escHtml(host.host_id)}">`,
     `<meta name="veratheon-host-name" content="${escHtml(host.name)}">`,
     `<meta name="veratheon-cloud-back" content="/app">`,
-    `<meta name="tyrant-peer-origins" content="">`,
+    `<meta name="veratheon-peer-origins" content="">`,
   ].join('\n');
 
   const html = MUX_SHELL_HTML

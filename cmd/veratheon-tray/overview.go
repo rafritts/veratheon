@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -34,13 +33,11 @@ type Reach struct {
 
 type Snapshot struct {
 	Answered bool
-	Old      bool
 	HostName string
 	Build    string
 	Port     int
 	Sessions []Session
 	Reach    *Reach
-	Updating bool
 }
 
 func str(m map[string]any, k string) string {
@@ -129,9 +126,6 @@ func parseOverview(body []byte) (Snapshot, bool) {
 		}
 		snap.Reach = rr
 	}
-	if u := obj(m, "update"); u != nil {
-		snap.Updating = str(u, "state") == "running"
-	}
 	return snap, true
 }
 
@@ -186,20 +180,12 @@ func (c *Client) get(path string) (int, []byte, error) {
 
 func (c *Client) Read() Snapshot {
 	code, body, err := c.get("/api/host/overview")
-	if err != nil {
+	if err != nil || code != 200 {
 		return Snapshot{}
 	}
-	if code == 200 {
-		if snap, ok := parseOverview(body); ok {
-			return snap
-		}
-	}
-	snap := Snapshot{Answered: true, Old: true}
-	if code, body, err := c.get("/api/build"); err == nil && code == 200 {
-		var b map[string]any
-		if json.Unmarshal(body, &b) == nil {
-			snap.Build = clean(fmt.Sprint(b["id"]), 40)
-		}
+	snap, ok := parseOverview(body)
+	if !ok {
+		return Snapshot{}
 	}
 	return snap
 }

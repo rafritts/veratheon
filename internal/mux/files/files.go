@@ -20,6 +20,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
 )
 
@@ -61,13 +62,7 @@ func New(home string, tm *tmux.Client) *Service {
 
 // Display turns paths under home into ~/... for UI display.
 func (s *Service) Display(p string) string {
-	if p == s.home {
-		return "~"
-	}
-	if strings.HasPrefix(p, s.home+"/") {
-		return "~" + p[len(s.home):]
-	}
-	return p
+	return hostcfg.TildePath(p, s.home)
 }
 
 // SessionCwd returns the active pane's current directory for session id.

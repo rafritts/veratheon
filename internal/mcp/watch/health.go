@@ -10,7 +10,6 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
 	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
 	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/plans"
 	"github.com/rafritts/veratheon-tyrant/internal/store"
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
@@ -44,18 +43,6 @@ func health(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "watch op=health: the file is %s (%s of %s) · %s free inside it · schema version %d of %d this service knows",
 		size(pages*pageSize), count(pages, "page"), size(pageSize), size(free*pageSize), version, store.Latest())
-	plan, err := plans.FromFile(ctx, tx.Conn)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	switch limit, _, known := plan.FileCap(); {
-	case !known:
-		b.WriteString("\n  cap: " + plan.InFile())
-	case limit <= 0:
-		b.WriteString("\n  cap: none on the file · " + plan.InFile())
-	default:
-		fmt.Fprintf(&b, "\n  cap: %s, %d%% used · %s", size(limit), pages*pageSize*100/limit, plan.InFile())
-	}
 	if err := largest(ctx, tx, &b); err != nil {
 		return answer.Answer{}, err
 	}
@@ -80,7 +67,7 @@ func health(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		}
 	}
 	b.WriteString(" a copy is made once the write that asked for it is stored, which the file cannot see")
-	b.WriteString("\n  not knowable from inside the file: the time of the last push, the copies actually kept, a change to the plan since the file last heard of it")
+	b.WriteString("\n  not knowable from inside the file: the time of the last push, the copies actually kept")
 	tx.Count(obs.Counts{RowsReturned: 1})
 	return answer.Answer{Body: b.String(), Next: []answer.Call{answer.C("watch", "stale"), answer.C("watch", "tree"), answer.C("watch", "stats")}}, nil
 }

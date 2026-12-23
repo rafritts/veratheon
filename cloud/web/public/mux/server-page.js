@@ -1,4 +1,4 @@
-// The server page (SPEC-0018): one host at a glance. Its sessions and which devices have them
+// The server page: one host at a glance. Its sessions and which devices have them
 // open, the devices on it, whether other devices can reach it and how, the server itself,
 // the other hosts, agents, and the server's recent log. One read, GET /api/host/overview,
 // every few seconds while the page is open and the tab is visible.
@@ -11,7 +11,7 @@
 // that go collapse, the rest glide), text that changes cross-fades in place, numbers tick.
 // When the host stops answering, the last answer stays, greyed, under a line that says so.
 
-import { $, el } from './ui.js';
+import { $, el, setText } from './ui.js';
 import { icon } from './icon.js';
 import { iconEl } from './labels.js';
 import { createSurfaceView } from './edges.js';
@@ -22,10 +22,10 @@ import { ask } from './ask.js';
 import * as settings from './settings.js';
 import { platformName } from './keys.js';
 import { deviceId } from './agent.js';
-import { localHost, getHost, hostList, onHostsChange, setPresence, askHostUpdate, updateWords, outdated, remoteHostMode } from './hosts.js';
+import { localHost, getHost, hostList, onHostsChange, setPresence, ago, remoteHostMode } from './hosts.js';
 import {
   uptime, when, stats, sessionWhat, sessionTitle, waitingWords, deviceWhere, deviceDoing, reachSummary, codeSpans,
-  serviceWords, machineTailscaleWords, builtInWords, agoWords, logLine, sessionPlace,
+  serviceWords, machineTailscaleWords, builtInWords, logLine, sessionPlace,
 } from './server-words.js';
 
 const POLL_MS = 3000;
@@ -45,7 +45,6 @@ let pushed = false;        // the page put /server in the history (Back closes i
 let built = false;
 let waitingFor = null;     // the id in the address, of a host not known yet
 const lists = {};          // section -> KeyedList
-const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
 export const serverPageOpen = () => !!view?.open;
 
@@ -112,8 +111,8 @@ export function openServerPage(h = localHost(), { record = true } = {}) {
       url = h.local ? '/server' : `/server?host=${encodeURIComponent(h.id)}`;
     }
     if (location.pathname + location.search !== url) {
-      if (view.open && pushed) history.replaceState({ tyrantServer: true }, '', url);
-      else { history.pushState({ tyrantServer: true }, '', url); pushed = true; }
+      if (view.open && pushed) history.replaceState({ veratheonServer: true }, '', url);
+      else { history.pushState({ veratheonServer: true }, '', url); pushed = true; }
     }
   }
   if (again) return;
@@ -390,7 +389,7 @@ function sessionModel(s) {
     label: s.label || '',
     created: `started ${when(s.created, now)}`,
     createdTitle: new Date(s.created).toLocaleString(),
-    active: `active ${agoWords(s.activity, now)}`,
+    active: `active ${ago(s.activity, now)}`,
     dot: s.attention ? 'attn' : now - s.activity < WORKING_MS ? 'working' : 'idle',
     dotTitle: s.attention ? waitingWords(s) : now - s.activity < WORKING_MS ? 'working' : 'idle',
     attnSeq: s.attention ? (s.attention.seq ?? s.attention.at ?? 1) : 0,
@@ -489,10 +488,7 @@ const DRAW = {
       const open = el('button', 'btn small', 'Server');
       open.type = 'button';
       open.addEventListener('click', () => { const h = getHost(li.__model.id); if (h) openServerPage(h); });
-      const upd = el('button', 'btn small srv-upd', 'Update');
-      upd.type = 'button';
-      upd.addEventListener('click', () => { const h = getHost(li.__model.id); if (h) askHostUpdate(h, () => {}, upd); });
-      row.append(upd, open);
+      row.append(open);
       const sub = el('div', 'srv-sub');
       sub.append(el('span', 'srv-state'), el('span', 'srv-build'), el('span', 'srv-count'));
       li.append(row, sub);
@@ -507,8 +503,7 @@ const DRAW = {
         if (!prev || prev[key] !== m[key]) { const n = pick(sel); crossfade(n, () => setText(n, m[key]), animate); }
       }
       if (m.color) li.dataset.color = m.color; else delete li.dataset.color;
-      pick('.srv-upd').hidden = !m.canUpdate;
-      li.querySelector('.btn:not(.srv-upd)').disabled = !m.canOpen;
+      li.querySelector('.btn').disabled = !m.canOpen;
     },
   },
   mini: {
@@ -571,7 +566,7 @@ function drawDevices() {
       name: d.name,
       doing: deviceDoing(d, data.sessions),
       where: [d.kind && d.kind !== d.name ? d.kind : '', deviceWhere(d)].filter(Boolean).join(' · '),
-      since: d.sessions.length ? `since ${when(d.since, now)}` : `seen ${agoWords(d.seen || d.since, now)}`,
+      since: d.sessions.length ? `since ${when(d.since, now)}` : `seen ${ago(d.seen || d.since, now)}`,
       me: d.id === deviceId(),
       state: d.inUse.length ? 'using' : d.visible ? 'open' : 'away',
     },
@@ -635,7 +630,7 @@ function drawServer() {
     { k: 'Port', v: String(s.port), mono: true },
     { k: 'As the service', v: serviceWords(s.service) },
     { k: 'System', v: s.os },
-    { k: 'Runtime', v: s.go || s.node || 'unknown', mono: true },
+    { k: 'Runtime', v: s.go || 'unknown', mono: true },
     { k: 'tmux', v: s.tmux || 'unknown', mono: true },
     { k: 'MCP', v: s.mcp?.mounted ? `${s.mcp.endpoint} · veratheon mcp` : 'Off', mono: true },
     { k: 'Workspaces', v: wsVal, mono: wsList.length > 0 },
@@ -643,24 +638,9 @@ function drawServer() {
   ];
   lists.server.update(rows.map((m) => ({ key: m.k, model: m })), DRAW.kv);
   const acts = $('#srv-server .srv-actions');
-  const u = updateWords(host.update) || (data.update?.state === 'running' ? { text: 'updating…' } : null);
-  const behind = outdated({ committedAt: s.committedAt }, hostList());
-  const words = u ? u.text : behind ? 'Another host runs newer code' : '';
-  const canUpdate = !!s.canUpdate;
-  const key = `${canUpdate}|${words}|${host.update?.state || ''}`;
-  if (acts.dataset.key === key) return;
-  acts.dataset.key = key;
-  acts.textContent = '';
-  if (canUpdate) {
-    const b = el('button', 'btn small', 'Update…');
-    b.type = 'button';
-    b.title = 'Pull the latest Veratheon here and restart it; its sessions keep running';
-    b.disabled = host.update?.state === 'running';
-    b.addEventListener('click', () => askHostUpdate(host, () => poll(), b));
-    acts.append(b);
+  if (!acts.childElementCount) {
+    acts.append(el('span', 'srv-act-note faint', 'Restart: veratheon restart, on the host.'));
   }
-  if (words) acts.append(el('span', `srv-act-note${behind && !u ? ' warn' : ''}`, words));
-  acts.append(el('span', 'srv-act-note faint', 'Restart: veratheon restart, on the host.'));
 }
 
 // ---------------------------------------------------------------- other hosts
@@ -674,23 +654,21 @@ function drawHosts() {
   const STATE = { connected: 'connected', connecting: 'connecting…', update: 'needs update', reload: 'reload to connect' };
   for (const h of all) {
     if (h === host) continue;
-    const u = updateWords(h.update);
     items.push({
       key: h.id,
       model: {
         id: h.id, name: h.name, color: h.color || '',
         dot: { connected: 'open', connecting: 'connecting', unreachable: 'closed' }[h.state] || 'idle',
-        state: u?.text || (h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE[h.state] || 'unreachable'),
+        state: h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE[h.state] || 'unreachable',
         build: h.build ? `build ${h.build}` : '',
         count: h.state === 'connected' || h.sessions.length ? `${h.sessions.length} session${h.sessions.length === 1 ? '' : 's'}` : '',
         canOpen: h.usable,
-        canUpdate: (h.usable || h.state === 'update') && h.state !== 'unreachable' && h.update?.state !== 'running' && (h.state === 'update' || outdated(h, all)),
       },
     });
   }
   for (const p of data.peers || []) {
     if (items.some((i) => i.key === p.id) || p.id === localHost()?.id || p.id === host.id) continue;
-    items.push({ key: p.id, model: { id: p.id, name: p.name, color: p.color || '', dot: p.reachable ? 'open' : 'closed', state: p.reachable ? `reached by ${host.name}` : `unreachable from ${host.name}`, build: p.build ? `build ${p.build}` : '', count: '', canOpen: false, canUpdate: false } });
+    items.push({ key: p.id, model: { id: p.id, name: p.name, color: p.color || '', dot: p.reachable ? 'open' : 'closed', state: p.reachable ? `reached by ${host.name}` : `unreachable from ${host.name}`, build: p.build ? `build ${p.build}` : '', count: '', canOpen: false } });
   }
   lists.hosts.update(items, DRAW.host);
   $('#srv-hosts').hidden = !items.length;
@@ -705,9 +683,9 @@ function drawAgents() {
     { key: 'control', model: { k: 'Agent control', v: a.enabled ? 'On' : 'Off', tone: a.enabled ? 'ok' : '' } },
     { key: 'typing', model: { k: 'Agents typing in terminals', v: a.terminals ? 'On' : 'Off', tone: a.terminals ? 'ok' : '' } },
   ], DRAW.kv);
-  const callers = (a.callers || []).map((c) => ({ key: c.agent, model: { what: c.session ? `${c.agent} · in ${c.session}` : c.agent, when: agoWords(c.at, now) } }));
+  const callers = (a.callers || []).map((c) => ({ key: c.agent, model: { what: c.session ? `${c.agent} · in ${c.session}` : c.agent, when: ago(c.at, now) } }));
   lists.callers.update(callers.length ? callers : [{ key: '-', model: { what: 'None today', when: '' } }], DRAW.mini);
-  const acts = (a.log || []).slice(0, ACTIONS_SHOWN).map((e) => ({ key: `${e.at}:${e.agent}:${e.action}`, model: { what: `${e.agent}${e.session ? ` · ${e.session}` : ''}: ${e.action}`, when: agoWords(e.at, now) } }));
+  const acts = (a.log || []).slice(0, ACTIONS_SHOWN).map((e) => ({ key: `${e.at}:${e.agent}:${e.action}`, model: { what: `${e.agent}${e.session ? ` · ${e.session}` : ''}: ${e.action}`, when: ago(e.at, now) } }));
   lists.actions.update(acts.length ? acts : [{ key: '-', model: { what: 'Nothing since the server started', when: '' } }], DRAW.mini);
 }
 
@@ -730,5 +708,5 @@ function drawLog() {
   if (atBottom) pre.scrollTop = pre.scrollHeight;
 }
 
-// For the tests and the console.
-window.tyrantServerPage = { open: openServerPage, close: closeServerPage, get data() { return data; } };
+// For the console and verification scripts.
+window.veratheonServerPage = { open: openServerPage, close: closeServerPage, get data() { return data; } };

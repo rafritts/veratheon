@@ -1,5 +1,5 @@
 {
-  "about": "Machine-readable copy of icons/ICONS.md (SPEC-0014). Every interface icon by meaning, and the symbol used for it on each platform. test/icons.test.mjs keeps this file, ICONS.md, the icon files and the web client's code in agreement.",
+  "about": "Machine-readable copy of icons/ICONS.md. Every interface icon by meaning, and the symbol used for it on each platform.",
   "web": {
     "set": "Lucide",
     "package": "lucide-static",
@@ -259,7 +259,7 @@
         "file": "pi.svg",
         "kind": "vector",
         "source": "pi.dev/logo-auto.svg (the site of the badlogic/pi-mono repository)",
-        "note": "The three-colour logo, which reads on any background. The site's favicon.svg switches between near-black and near-white by the system's colour scheme, not the page's, so in some browsers it vanishes on Tyrant's dark page.",
+        "note": "The three-colour logo, which reads on any background. The site's favicon.svg switches between near-black and near-white by the system's colour scheme, not the page's, so in some browsers it vanishes on Veratheon's dark page.",
         "scale": 1.35
       },
       "grok": {

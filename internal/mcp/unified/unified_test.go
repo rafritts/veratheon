@@ -172,10 +172,10 @@ func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
 		t.Fatalf("expected core + workspace verbs, got %d: %v", len(got), got)
 	}
 
-	// Write and read a note through the unified MCP door!
+	// Write and read a note through the unified MCP door.
 	writeResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
 		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "write", "path": "general/plan.md", "title": "Plan", "body": "Ship veratheon-tyrant."}},
+		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "write", "path": "general/plan.md", "title": "Plan", "body": "Ship veratheon."}},
 	})
 	if txt, isErr := callText(t, writeResp); isErr {
 		t.Fatalf("note write failed: %s", txt)
@@ -186,8 +186,26 @@ func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
 		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "read", "path": "general/plan.md"}},
 	})
 	txt, isErr := callText(t, readResp)
-	if isErr || !strings.Contains(txt, "Ship veratheon-tyrant.") {
+	if isErr || !strings.Contains(txt, "Ship veratheon.") {
 		t.Fatalf("note read unexpected: isErr=%v txt=%s", isErr, txt)
+	}
+
+	// Unknown workspace argument is refused with a fix hint (via server.BuildCall).
+	badResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
+		"jsonrpc": "2.0", "id": 31, "method": "tools/call",
+		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "read", "pth": "general/plan.md"}},
+	})
+	if txt, isErr := callText(t, badResp); !isErr || !strings.Contains(txt, "does not take") {
+		t.Fatalf("expected unknown arg refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+
+	// op=help about=<op> returns full help for that op.
+	helpResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
+		"jsonrpc": "2.0", "id": 32, "method": "tools/call",
+		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "help", "about": "write"}},
+	})
+	if txt, isErr := callText(t, helpResp); isErr || !strings.Contains(txt, "op=write") {
+		t.Fatalf("expected note help about=write, got isErr=%v txt=%s", isErr, txt)
 	}
 
 	// enter op=briefing includes workspace: demo-ws (attached).

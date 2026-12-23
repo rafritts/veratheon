@@ -15,6 +15,10 @@ if ! command -v go >/dev/null 2>&1; then
   echo "veratheon: Go 1.24+ is required to build from source (https://go.dev/dl)." >&2
   exit 1
 fi
+if ! command -v git >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
+  echo "veratheon: git and make are required to build from source." >&2
+  exit 1
+fi
 
 mkdir -p "$(dirname "$DIR")"
 if [ -d "$DIR/.git" ]; then

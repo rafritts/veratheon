@@ -14,12 +14,17 @@ export function el(tag, cls, text) {
   return e;
 }
 
+export const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem('tyrant.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('tyrant.' + k, JSON.stringify(v)); } catch {} },
+  get(k, d) { try { const v = localStorage.getItem('veratheon.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('veratheon.' + k, JSON.stringify(v)); } catch {} },
+  rawGet(k) { try { return localStorage.getItem('veratheon.' + k); } catch { return null; } },
+  rawSet(k, v) { try { if (v == null) localStorage.removeItem('veratheon.' + k); else localStorage.setItem('veratheon.' + k, String(v)); } catch {} },
 };
 
-export const isNarrow = () => window.matchMedia('(max-width: 899px)').matches;
+export const narrowMq = window.matchMedia('(max-width: 899px)');
+export const isNarrow = () => narrowMq.matches;
 export const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 
 // Show or hide something the app toggles with `hidden`, moving as it should (motion.js show

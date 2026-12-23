@@ -1,15 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { cleanText, sha256Hex } from '@/lib/crypto';
+import { bearerToken, cleanText, sha256Hex } from '@/lib/crypto';
 import { resolveHostSlug } from '@/lib/hosts';
 
 const VALID_COLORS = new Set(['', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
-
-function bearerToken(req: NextRequest): string {
-  const auth = req.headers.get('authorization') || '';
-  if (!auth.toLowerCase().startsWith('bearer ')) return '';
-  return auth.slice(7).trim();
-}
 
 export async function POST(req: NextRequest) {
   const token = bearerToken(req);

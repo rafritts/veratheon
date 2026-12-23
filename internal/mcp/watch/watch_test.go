@@ -51,7 +51,7 @@ func TestEveryOpAgainstTheMorning(t *testing.T) {
 // checked by its parts.
 func TestHealthSaysWhatItCannotKnow(t *testing.T) {
 	s := newScene(t)
-	has(t, s.w(s.keeper, "health", nil), "watch op=health: the file is ", "schema version ", "cap: the plan's caps are not known to this file yet",
+	has(t, s.w(s.keeper, "health", nil), "watch op=health: the file is ", "schema version ",
 		"largest notes: ops/runbook 22 bytes", "growth in the last 7 days, note versions by area: ops/ +30 bytes",
 		"trail: 30 rows in detail", "last folded on 2026-11-26", "not knowable from inside the file")
 }

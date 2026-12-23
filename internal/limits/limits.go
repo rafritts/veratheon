@@ -1,11 +1,7 @@
 // Package limits is every limit a bot can meet, in one place: the
-// constants the enforcing code uses, and All, the list the limits page and
-// GET /v1/limits are rendered from. A limit is changed here and nowhere
-// else, so what a bot is told cannot drift from what the code does. See
-// VERATHEON_APP.md section 6, "The limits".
-//
-// The per-workspace caps are not here: they are set by the plan
-// (internal/plans), and this package states no plan numbers.
+// constants the enforcing code uses, and All, the list the limits page is
+// rendered from. A limit is changed here and nowhere else, so what a bot
+// is told cannot drift from what the code does.
 package limits
 
 // Time one call may run.
@@ -153,20 +149,7 @@ const (
 
 // Entry and access.
 const (
-	CodeLastsMinutes     = 5
-	RedemptionsPerMinute = 6
-)
-
-// Calls per minute, counted on each machine. A bot working through a model
-// cannot come near them; only a script can: five bots doing a whole job
-// make about 90 calls in all. A waiting take is one call however long it
-// waits. The workspace's cap is above any one bot's so that many PATs in
-// one workspace cannot add up to a flood. A human's is higher than a bot's
-// because one page of the website makes several calls.
-const (
-	BotCallsPerMinute          = 120
-	WorkspaceCallsPerMinute    = 600
-	FailedCredentialsPerMinute = 30
+	CodeLastsMinutes = 5
 )
 
 // Scope says what a limit is counted over.
@@ -275,9 +258,5 @@ func All() []Limit {
 		{"extract_text_bytes", Doc, "Text kept from one doc", ExtractTextBytes, Bytes, "The rest is cut; doc op=read says it was."},
 		{"extract_seconds", Doc, "Time spent reading one doc for its text", ExtractSeconds, Seconds, "Past it the doc is filed with no text; doc op=read says so."},
 		{"code_lasts_minutes", Call, "How long a one-time code works", CodeLastsMinutes, Minutes, "It works once; a new one can be made at any time."},
-		{"redemptions_per_minute", Call, "One-time code attempts per minute from one address", RedemptionsPerMinute, Count, ""},
-		{"bot_calls_per_minute", Call, "Calls per minute from one bot (one PAT)", BotCallsPerMinute, Count, "Past it a call is refused, nothing done, with the seconds until the minute ends."},
-		{"workspace_calls_per_minute", Call, "Calls per minute from all of one workspace's bots together", WorkspaceCallsPerMinute, Count, ""},
-		{"failed_credentials_per_minute", Call, "Calls per minute from one address with a missing or invalid PAT or session", FailedCredentialsPerMinute, Count, "Past it such calls are refused before they are checked; calls with a valid one are not."},
 	}
 }

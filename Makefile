@@ -15,6 +15,7 @@ fmt:
 
 vet:
 	go vet ./...
+	cd cmd/veratheon-tray && go vet ./...
 
 size:
 	./scripts/check-file-size.sh 500

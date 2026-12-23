@@ -3,7 +3,6 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -112,8 +111,8 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 			fontsTag := hostcfg.FontsMetaTag(s.allFonts())
 			buildID := buildSafeRe.ReplaceAllString(s.cfg.Build.ID, "")
 			inject := "<head>\n" +
-				`<meta name="tyrant-peer-origins" content="` + strings.Join(origins, " ") + `">` + "\n" +
-				`<meta name="tyrant-build" content="` + buildID + `">` + "\n" +
+				`<meta name="veratheon-peer-origins" content="` + strings.Join(origins, " ") + `">` + "\n" +
+				`<meta name="veratheon-build" content="` + buildID + `">` + "\n" +
 				fontsTag
 			html = strings.Replace(html, "<head>", inject, 1)
 		}
@@ -173,7 +172,7 @@ func (s *Server) allFonts() []hostcfg.FontPack {
 			merged = append(merged, p)
 		}
 	}
-	sort.Slice(merged, func(i, j int) bool { return merged[i].Label < merged[j].Label })
+	sort.Slice(merged, func(i, j int) bool { return merged[i].Name < merged[j].Name })
 	return merged
 }
 
@@ -193,54 +192,21 @@ func scanOwnerFonts(dir string) ([]hostcfg.FontPack, map[string]string) {
 		if err != nil {
 			continue
 		}
-		var rp struct {
-			ID      string `json:"id"`
-			Label   string `json:"label"`
-			Family  string `json:"family"`
-			Preview string `json:"preview"`
-			Faces   []struct {
-				File   string `json:"file"`
-				Weight any    `json:"weight"`
-				Style  string `json:"style"`
-				Format string `json:"format"`
-			} `json:"faces"`
-		}
-		if json.Unmarshal(raw, &rp) != nil || rp.ID == "" || rp.Family == "" {
-			continue
-		}
-		if rp.Label == "" {
-			rp.Label = rp.ID
-		}
-		fp := hostcfg.FontPack{ID: rp.ID, Label: rp.Label, Family: rp.Family, Owner: true}
-		for _, f := range rp.Faces {
-			if f.File == "" || strings.ContainsAny(f.File, `/\`) {
-				continue
+		fp, ok := hostcfg.ParseFontPack(raw, true, func(file string) (string, bool) {
+			if strings.ContainsAny(file, `/\`) {
+				return "", false
 			}
-			full := filepath.Join(packDir, f.File)
+			full := filepath.Join(packDir, file)
 			fi, err := os.Stat(full)
 			if err != nil || !fi.Mode().IsRegular() {
-				continue
+				return "", false
 			}
-			key := "/fonts-own/" + e.Name() + "/" + f.File
+			key := "/fonts-own/" + e.Name() + "/" + file
 			filesMap[key] = full
 			v := fmt.Sprintf("%x-%x", fi.Size(), fi.ModTime().UnixMilli())
-			fp.Faces = append(fp.Faces, hostcfg.FontFace{
-				URL:    key + "?v=" + v,
-				Weight: f.Weight,
-				Style:  f.Style,
-				Format: f.Format,
-			})
-		}
-		if rp.Preview != "" && !strings.ContainsAny(rp.Preview, `/\`) {
-			full := filepath.Join(packDir, rp.Preview)
-			if fi, err := os.Stat(full); err == nil && fi.Mode().IsRegular() {
-				key := "/fonts-own/" + e.Name() + "/" + rp.Preview
-				filesMap[key] = full
-				v := fmt.Sprintf("%x-%x", fi.Size(), fi.ModTime().UnixMilli())
-				fp.Preview = key + "?v=" + v
-			}
-		}
-		if len(fp.Faces) > 0 {
+			return key + "?v=" + v, true
+		})
+		if ok {
 			packs = append(packs, fp)
 		}
 	}

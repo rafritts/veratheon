@@ -330,12 +330,8 @@ func (a *Attachment) End(reason string) {
 	if a.reseedTimer != nil {
 		a.reseedTimer.Stop()
 	}
-	if a.statusTimer != nil {
-		a.statusTimer.Stop()
-	}
 	groups := a.groups
 	a.groups = nil
-	prevReason := a.exitReason
 	a.mu.Unlock()
 
 	a.dropOutput()
@@ -345,9 +341,6 @@ func (a *Attachment) End(reason string) {
 		g.done <- nil
 	}
 	a.proc.Close()
-	if prevReason != "" {
-		return
-	}
 	if reason == "" {
 		if a.cfg.HasSession != nil && a.cfg.HasSession(context.Background(), a.cfg.SID) {
 			reason = "detached"

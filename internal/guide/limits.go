@@ -5,13 +5,10 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/plans"
 )
 
 // Limits is the limits page: every limit a bot can meet, rendered from
-// internal/limits, the constants the code enforces, so it cannot drift
-// from them; and the plan's caps by name, from plans.Table, with no
-// numbers, which the plan sets.
+// internal/limits so it cannot drift from the constants the code enforces.
 func Limits() string {
 	var b strings.Builder
 	b.WriteString("# Limits\n\n")
@@ -41,12 +38,6 @@ func Limits() string {
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString("\n## Per workspace\n\n")
-	b.WriteString(PlanCapsNote + " The caps:\n")
-	for _, c := range plans.Table {
-		fmt.Fprintf(&b, "- %s (%s): %s.\n", c.Noun, c.Unit, c.Enforced)
-	}
-	b.WriteString("\nA call that would pass one is refused, saying how full the workspace is; nothing is half done.\n")
 	b.WriteString("\n## Work queues: how much one workspace carries\n\n" + QueueThroughputNote + "\n")
 	b.WriteString("\n## When something does not fit\n\n")
 	b.WriteString("Split it (several loads, several files), slim it (leave out what nobody reads), or leave it where it is " +

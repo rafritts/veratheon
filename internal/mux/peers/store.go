@@ -2,6 +2,7 @@ package peers
 
 import (
 	"encoding/json"
+	"sort"
 	"time"
 
 	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
@@ -52,15 +53,18 @@ func (m *Manager) diskSnapshotLocked() peersDisk {
 	known := make([]peerRecord, 0, len(m.peers))
 	for _, p := range m.peers {
 		known = append(known, peerRecord{
-			ID:        p.ID,
-			Name:      p.Name,
-			Origin:    p.Origin,
-			Source:    p.Source,
-			LastSeen:  p.savedSeen,
-			Interface: p.Interface,
-			Build:     p.Build,
+			ID:          p.ID,
+			Name:        p.Name,
+			Color:       p.Color,
+			Origin:      p.Origin,
+			Source:      p.Source,
+			LastSeen:    p.savedSeen,
+			Interface:   p.Interface,
+			Build:       p.Build,
+			CommittedAt: p.CommittedAt,
 		})
 	}
+	sort.Slice(known, func(i, j int) bool { return known[i].ID < known[j].ID })
 	return peersDisk{
 		Manual: append([]string{}, m.manual...),
 		Hidden: append([]string{}, m.hidden...),

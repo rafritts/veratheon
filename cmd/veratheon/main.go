@@ -105,24 +105,24 @@ func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	defaultPort := envInt("VERATHEON_PORT", 8372)
 	port := fs.Int("port", defaultPort, "Loopback TCP port to listen on (0 for ephemeral)")
-	peerPort := fs.Int("peer-port", envIntAny("PEER_PORT", 8372), "Port peers publish on")
+	peerPort := fs.Int("peer-port", envInt("VERATHEON_PEER_PORT", 8372), "Port peers publish on")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config and data directory")
-	tmuxSocket := fs.String("tmux-socket", envStrAny("TMUX_SOCKET"), "Private tmux server socket (-L)")
-	tag := fs.String("tag", envStrAny("TAG"), "Session ownership tag (default: main)")
+	tmuxSocket := fs.String("tmux-socket", os.Getenv("VERATHEON_TMUX_SOCKET"), "Private tmux server socket (-L)")
+	tag := fs.String("tag", os.Getenv("VERATHEON_TAG"), "Session ownership tag (default: main)")
 	noTailnet := fs.Bool("no-tailnet", false, "Disable built-in Tailscale even if enabled in tailnet.json")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	var extraHosts []string
-	if raw := envStrAny("HOSTS"); raw != "" {
+	if raw := os.Getenv("VERATHEON_HOSTS"); raw != "" {
 		for _, h := range strings.Split(raw, ",") {
 			if s := strings.TrimSpace(h); s != "" {
 				extraHosts = append(extraHosts, s)
 			}
 		}
 	}
-	fixedRaw, hasFixed := lookupEnvAny("PEERS_FIXED")
+	fixedRaw, hasFixed := os.LookupEnv("VERATHEON_PEERS_FIXED")
 	var fixedPeers []string
 	if hasFixed && fixedRaw != "" {
 		for _, p := range strings.Split(fixedRaw, ",") {
@@ -141,9 +141,9 @@ func cmdServe(args []string) error {
 		ExtraHosts:     extraHosts,
 		FixedPeers:     fixedPeers,
 		HasFixed:       hasFixed,
-		SelfOrigin:     envStrAny("SELF_ORIGIN"),
-		PushAllowHTTP:  envStrAny("PUSH_ALLOW_HTTP") != "",
-		PushContact:    envStrAny("PUSH_CONTACT"),
+		SelfOrigin:     os.Getenv("VERATHEON_SELF_ORIGIN"),
+		PushAllowHTTP:  os.Getenv("VERATHEON_PUSH_ALLOW_HTTP") != "",
+		PushContact:    os.Getenv("VERATHEON_PUSH_CONTACT"),
 		DisableTailnet: *noTailnet,
 		Build: app.BuildInfo{
 			ID:          buildVersion,
@@ -199,29 +199,8 @@ func cmdMCP(args []string) error {
 	return unified.RunStdio(ctx, unified.StdioOptions{ConfigDir: *configDir})
 }
 
-func envStrAny(suffix string) string {
-	if v := os.Getenv("VERATHEON_" + suffix); v != "" {
-		return v
-	}
-	return os.Getenv("TYRANT_" + suffix)
-}
-
-func lookupEnvAny(suffix string) (string, bool) {
-	if v, ok := os.LookupEnv("VERATHEON_" + suffix); ok {
-		return v, true
-	}
-	return os.LookupEnv("TYRANT_" + suffix)
-}
-
 func envInt(key string, def int) int {
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key))); err == nil && n >= 0 {
-		return n
-	}
-	return def
-}
-
-func envIntAny(suffix string, def int) int {
-	if n, err := strconv.Atoi(strings.TrimSpace(envStrAny(suffix))); err == nil && n >= 0 {
 		return n
 	}
 	return def

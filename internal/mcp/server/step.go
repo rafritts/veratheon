@@ -1,3 +1,6 @@
+// Package server provides transport-free MCP verb argument validation,
+// typo-aware refusal hints, op=help rendering, and batch step construction
+// shared by internal/mcp/unified and internal/mcp/batch.
 package server
 
 import (
@@ -10,8 +13,40 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/workspace"
 )
 
-// built is a call whose op and arguments are checked and whose work is
-// built, as the door does before any workspace is opened.
+// BuiltCall is a workspace verb call whose op, aliases, argument names,
+// universal options, and Work have been validated.
+type BuiltCall struct {
+	Op        verb.Op
+	Work      verb.Work
+	PAT       string
+	RequestID string
+	DryRun    bool
+	Why       string
+}
+
+// Help renders `<verb> op=help` (including `about=<op>` and budgeted indexes).
+func Help(v verb.Verb, raw map[string]any) (answer.Answer, error) {
+	return help(v, raw)
+}
+
+// BuildCall validates opName and raw arguments against v and builds its Work.
+// A non-nil answer is the formatted refusal to return to the caller.
+func BuildCall(v verb.Verb, opName string, raw map[string]any, others map[string]verb.Verb) (BuiltCall, *answer.Answer, error) {
+	b, refusal, err := build(v, opName, raw, func(string) {}, others)
+	if refusal != nil {
+		return BuiltCall{}, refusal, err
+	}
+	return BuiltCall{
+		Op:        b.op,
+		Work:      b.work,
+		PAT:       b.u.pat,
+		RequestID: b.u.requestID,
+		DryRun:    b.u.dryRun,
+		Why:       b.u.why,
+	}, nil, nil
+}
+
+// built is an internal validated call before exposing BuiltCall or Step.
 type built struct {
 	op   verb.Op
 	work verb.Work
@@ -19,19 +54,16 @@ type built struct {
 	args verb.Args
 }
 
-// run is the work's Run behind the op's rank gate.
 func (b built) run(v verb.Verb) func(context.Context, *workspace.Tx) (answer.Answer, error) {
 	return verb.Gated(v, b.op, b.work.Run)
 }
 
-// build finds the op, refuses unknown and mistyped arguments, and calls
-// Build. A non-nil answer is the refusal to give instead, with err the
-// cause to log.
+// build finds the op, resolves aliases, refuses unknown and mistyped
+// arguments, and calls op.Build.
 func build(v verb.Verb, opName string, raw map[string]any, setOp func(string), others map[string]verb.Verb) (built, *answer.Answer, error) {
 	fail := func(a answer.Answer, err error) (built, *answer.Answer, error) { return built{}, &a, err }
 	op, found := v.Find(opName)
 	if !found {
-		// The name a bot typed is its text, not ours: it stays out of the log.
 		setOp("unknown")
 		return fail(unknownOp(v, opName))
 	}
@@ -61,10 +93,8 @@ func build(v verb.Verb, opName string, raw map[string]any, setOp func(string), o
 	return built{op: op, work: work, u: u, args: args}, nil, nil
 }
 
-// Step is one call of a batch, checked and built exactly as the door checks
-// and builds a call on its own: the same op lookup, argument names and
-// types, Build, and rank gate. Run then makes the same Grant and Rule
-// checks inside the batch's transaction.
+// Step is one call of a batch, checked and built with the same op lookup,
+// argument validation, Build, and rank gate as a standalone call.
 type Step struct {
 	Verb, Op string
 	Mutates  bool
@@ -74,9 +104,7 @@ type Step struct {
 	After    func(context.Context)
 }
 
-// BuildStep builds one step from {verb, op, …args}. A non-nil answer is the
-// step's refusal. A step may not carry the arguments that belong to the
-// whole call (pat, request_id, dry_run), nor be an op that redeems a code.
+// BuildStep builds one step from {verb, op, ...args}.
 func BuildStep(verbs []verb.Verb, raw map[string]any) (Step, *answer.Answer) {
 	name, _ := raw["verb"].(string)
 	var v verb.Verb
