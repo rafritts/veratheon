@@ -2134,17 +2134,6 @@ document.addEventListener('visibilitychange', () => {
     pick = sessionToResume();
   }
   const backUrl = cloudBackUrl();
-  if (backUrl) {
-    for (const el of document.querySelectorAll('.brand')) {
-      el.style.cursor = 'pointer';
-      el.setAttribute('role', 'link');
-      el.setAttribute('tabindex', '0');
-      el.title = 'All machines — Veratheon';
-      const goBack = () => { location.href = backUrl; };
-      el.addEventListener('click', goBack);
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goBack(); } });
-    }
-  }
   if (pick) {
     selectSession(pick, { explicit: false });
   } else if (remoteHostMode() && localHost()?.state !== 'connected') {

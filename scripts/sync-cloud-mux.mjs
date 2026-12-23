@@ -108,8 +108,9 @@ function buildTemplate() {
   // Remove manifest link (so /app/[slug] doesn't hijack the main site manifest).
   html = html.replace(/<link rel="manifest"[^>]*>\n?/g, '');
 
-  // Rewrite root-relative static asset links to /mux/...
+  // Rewrite root-relative static asset links to /mux/... and brand link to /
   html = html
+    .replace(/href="https:\/\/veratheon\.com"/g, 'href="/"')
     .replace(/(href|src)="\/(favicon\.svg|favicon-32\.png|apple-touch-icon\.png|motion-boot\.js|term-font\.js|style\.css|app\.js|reach-notice\.js)"/g, '$1="/mux/$2"')
     .replace(/(href|src)="\/vendor\//g, '$1="/mux/vendor/');
 
