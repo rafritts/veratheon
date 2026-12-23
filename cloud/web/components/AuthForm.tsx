@@ -4,18 +4,46 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
-export function AuthForm({ nextPath }: { nextPath: string }) {
+function GitHubIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">
+      <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+    </svg>
+  );
+}
+
+export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; initialError?: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<'github' | 'email' | null>(null);
+  const [error, setError] = useState(initialError);
+
+  async function onGitHub() {
+    setError('');
+    setBusy('github');
+    try {
+      const supabase = createClient();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider: 'github',
+        options: { redirectTo },
+      });
+      if (oauthErr) {
+        setError(oauthErr.message);
+        setBusy(null);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'GitHub sign-in failed');
+      setBusy(null);
+    }
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    setBusy(true);
+    setBusy('email');
     try {
       const supabase = createClient();
       const res =
@@ -32,7 +60,7 @@ export function AuthForm({ nextPath }: { nextPath: string }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -41,12 +69,26 @@ export function AuthForm({ nextPath }: { nextPath: string }) {
       <div className="mb-5 flex items-center gap-2.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/mark.svg" alt="" width={24} height={16} className="brand-mark" />
-        <h1 className="text-base font-semibold text-[var(--text-strong)]">
-          {mode === 'signin' ? 'Sign in to Veratheon' : 'Create your Veratheon account'}
-        </h1>
+        <h1 className="text-base font-semibold text-[var(--text-strong)]">Sign in to Veratheon</h1>
       </div>
 
-      <form onSubmit={onSubmit} className="space-y-4">
+      <button
+        type="button"
+        onClick={onGitHub}
+        disabled={busy !== null}
+        className="flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+      >
+        <GitHubIcon />
+        <span>{busy === 'github' ? 'Redirecting to GitHub…' : 'Continue with GitHub'}</span>
+      </button>
+
+      <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-[var(--faint)]">
+        <span className="h-px flex-1 bg-[var(--line)]" />
+        <span>or email</span>
+        <span className="h-px flex-1 bg-[var(--line)]" />
+      </div>
+
+      <form onSubmit={onSubmit} className="space-y-3.5">
         <label className="block text-xs text-[var(--dim)]">
           Email
           <input
@@ -80,21 +122,21 @@ export function AuthForm({ nextPath }: { nextPath: string }) {
 
         <button
           type="submit"
-          disabled={busy}
-          className="w-full rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+          disabled={busy !== null}
+          className="w-full rounded-md border border-[var(--line)] bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
         >
-          {busy ? 'Working…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+          {busy === 'email' ? 'Working…' : mode === 'signin' ? 'Sign in with email' : 'Create account with email'}
         </button>
       </form>
 
-      <div className="mt-5 border-t border-[var(--line)] pt-4 text-center text-xs text-[var(--dim)]">
+      <div className="mt-4 text-center text-xs text-[var(--dim)]">
         {mode === 'signin' ? (
-          <button type="button" onClick={() => { setMode('signup'); setError(''); }} className="hover:text-[var(--text)] underline">
-            Need an account? Create one
+          <button type="button" onClick={() => { setMode('signup'); setError(''); }} className="underline hover:text-[var(--text)]">
+            Need an email account? Create one
           </button>
         ) : (
-          <button type="button" onClick={() => { setMode('signin'); setError(''); }} className="hover:text-[var(--text)] underline">
-            Already have an account? Sign in
+          <button type="button" onClick={() => { setMode('signin'); setError(''); }} className="underline hover:text-[var(--text)]">
+            Already have an email account? Sign in
           </button>
         )}
       </div>

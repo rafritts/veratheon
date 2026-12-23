@@ -6,9 +6,9 @@ import { AuthForm } from '@/components/AuthForm';
 export default async function AuthPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
 
   const supabase = await createClient();
@@ -23,7 +23,7 @@ export default async function AuthPage({
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <BrandHeader active="auth" />
       <main className="px-4">
-        <AuthForm nextPath={safeNext} />
+        <AuthForm nextPath={safeNext} initialError={error || ''} />
       </main>
     </div>
   );
