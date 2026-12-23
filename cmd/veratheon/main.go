@@ -92,7 +92,7 @@ Usage:
   veratheon logs [-f] [-n 100]      Show recent server logs
   veratheon connect [--hostname H]  Connect built-in Tailscale for remote access
   veratheon disconnect              Disconnect built-in Tailscale
-  veratheon login                   Link this host to Veratheon Cloud (app.veratheon.com)
+  veratheon login                   Link this host to Veratheon Cloud (veratheon.com)
   veratheon logout                  Unlink this host from Veratheon Cloud
   veratheon mcp                     Run the unified MCP server over stdio
   veratheon workspace <cmd>         Manage local SQLite workspaces (init, list, attach, export)

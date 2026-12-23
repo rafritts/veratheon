@@ -32,7 +32,7 @@ echo ""
 echo "Installed to $PREFIX. Quick start:"
 echo "  veratheon start      # start on http://127.0.0.1:8372"
 echo "  veratheon connect    # enable remote access via Tailscale"
-echo "  veratheon login      # link this machine to app.veratheon.com"
+echo "  veratheon login      # link this machine to veratheon.com"
 echo "  veratheon tray on    # macOS menu bar / Linux tray icon"
 `;
 

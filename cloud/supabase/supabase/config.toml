@@ -16,7 +16,6 @@ enabled = true
 site_url = "https://veratheon.com"
 additional_redirect_urls = [
   "https://www.veratheon.com/**",
-  "https://app.veratheon.com/**",
   "https://veratheon.com/**",
   "http://127.0.0.1:3000/**",
   "http://localhost:3000/**"
