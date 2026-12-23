@@ -9,7 +9,7 @@ export function BrandHeader({
   active,
 }: {
   email?: string | null;
-  active?: 'home' | 'app' | 'auth';
+  active?: 'home' | 'app' | 'auth' | 'docs';
 }) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
@@ -37,6 +37,17 @@ export function BrandHeader({
         </Link>
 
         <nav className="flex items-center gap-2 sm:gap-3">
+          <Link
+            href="/docs"
+            className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+              active === 'docs'
+                ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
+                : 'text-[var(--dim)] hover:text-[var(--text)]'
+            }`}
+          >
+            Docs
+          </Link>
+
           <button
             type="button"
             onClick={toggleTheme}

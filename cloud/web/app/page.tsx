@@ -42,13 +42,19 @@ export default async function HomePage() {
               <span>{email ? 'Open Machines Dashboard' : 'Sign in to Control Plane'}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
+            <Link
+              href="/docs"
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              Read Docs
+            </Link>
             <a
               href="https://github.com/rafritts/veratheon-tyrant"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--panel)] px-4 py-2.5 text-sm font-medium text-[var(--text)] hover:border-[var(--accent)]"
             >
-              Source on GitHub
+              GitHub
             </a>
           </div>
         </div>
@@ -101,7 +107,18 @@ export default async function HomePage() {
       </main>
 
       <footer className="border-t border-[var(--line)] py-6 text-center text-xs text-[var(--faint)]">
-        Veratheon · Elastic License 2.0 (ELv2)
+        Veratheon · Elastic License 2.0 (ELv2) ·{' '}
+        <Link href="/docs" className="hover:text-[var(--dim)]">
+          Docs
+        </Link>{' '}
+        ·{' '}
+        <Link href="/docs/faq" className="hover:text-[var(--dim)]">
+          FAQ
+        </Link>{' '}
+        ·{' '}
+        <a href="/llms.txt" className="font-mono hover:text-[var(--dim)]">
+          llms.txt
+        </a>
       </footer>
     </div>
   );

@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async rewrites() {
+    return [
+      {
+        source: '/docs/:slug.md',
+        destination: '/api/docs/:slug',
+      },
+    ];
+  },
   async headers() {
     return [
       {
