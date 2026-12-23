@@ -1643,12 +1643,14 @@ initDrafts({
 //
 // Scrolling the scrollback is the browser's own (#scroller); nothing here runs while it
 // scrolls. Two exceptions need JS:
-//  - Full-screen programs (alternate screen) and programs that read the mouse have no
-//    scrollback here: a drag becomes wheel input for the program, with momentum. In that
-//    state the area is touch-action: none and the drag listeners are attached.
+//  - Full-screen programs (alternate screen) have no scrollback here: a drag becomes wheel
+//    input for the program, with momentum. In that state the area is touch-action: none and
+//    the drag listeners are attached. Normal-buffer programs that enable mouse tracking (e.g.,
+//    CLI agents with clickable UI elements) still own normal scrollback, so native scrolling
+//    stays active while desktop clicks pass through via updateMouseApp().
 //  - Taps focus the input (inline field or terminal) and open links in the scrollback.
 
-const appTouch = () => term.buffer.active.type === 'alternate' || term.modes.mouseTrackingMode !== 'none';
+const appTouch = () => term.buffer.active.type === 'alternate';
 
 let scrollAcc = 0; // fractional lines; + = towards older content
 let lastTouchPoint = [0, 0];
