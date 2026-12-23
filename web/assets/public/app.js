@@ -353,8 +353,14 @@ function fitBrand(brand) {
   const word = brand.querySelector('.name-word');
   if (!word || !word.isConnected) return;
   word.style.fontSize = '';
-  const room = brand.clientWidth;
+  let room = brand.clientWidth;
   if (!room) return;
+  const mark = brand.querySelector('.brand-mark');
+  if (mark && mark.offsetWidth) {
+    const gap = parseFloat(getComputedStyle(brand).columnGap) || 7;
+    room -= mark.offsetWidth + gap + 4;
+  }
+  if (room <= 0) return;
   const natural = word.getBoundingClientRect().width;
   if (natural <= room + 0.5) return;
   const size = parseFloat(getComputedStyle(word).fontSize) || 14;

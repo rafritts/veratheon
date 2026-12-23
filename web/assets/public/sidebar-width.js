@@ -1,7 +1,7 @@
 // The sidebar's width on a wide screen (sidebar.js): how wide it may be, and what is stored.
 // No imports, so the unit tests can load it.
 
-export const SIDE_DEFAULT = 290;  // px: as the stylesheet's --side-w
+export const SIDE_DEFAULT = 330;  // px: as the stylesheet's --side-w
 export const SIDE_MIN = 200;
 export const SIDE_MAX = 480;
 export const TERM_MIN = 420;      // px the terminal keeps beside the sidebar (the files panel keeps the same)

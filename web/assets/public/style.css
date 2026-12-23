@@ -374,7 +374,7 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --top-h: 44px;
   --key-h: 44px;
-  --side-w: 290px;
+  --side-w: 330px;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
@@ -545,7 +545,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 .side-head {
   height: calc(var(--top-h) + var(--sat));
-  padding: var(--sat) 6px 0 14px;
+  padding: var(--sat) 6px 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -575,15 +575,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* Before those, the larger targets (SPEC-0014) give back what they added: the 44 px touch
    buttons go to 40, then the options half of the split button to its old 26 px. */
 @media (pointer: coarse) {
-  @container (max-width: 319px) { .side-head .icon-btn { width: 40px; } }
+  @container (max-width: 350px) { .side-head .icon-btn { width: 40px; } }
 }
-@container (max-width: 303px) { .new-opts { width: 26px; } }
-@container (max-width: 285px) {
+@container (max-width: 340px) { .new-opts { width: 26px; } }
+@container (max-width: 325px) {
   .side-head .icon-btn { width: 32px; }
   .side-actions { gap: 0; }
   .new-btn { padding: 0 9px; }
 }
-@container (max-width: 255px) {
+@container (max-width: 280px) {
   .side-head .icon-btn { width: 28px; }
   .side-head .brand { margin-left: 2px; letter-spacing: 0; }
   .new-group { margin-left: 0; }
@@ -591,7 +591,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .new-opts { width: 22px; }
 }
 /* At the very narrowest the server button gives way (Settings' hosts list has it too). */
-@container (max-width: 225px) { .side-head #server-btn { display: none; } }
+@container (max-width: 245px) { .side-head #server-btn { display: none; } }
 #title-icon { margin-right: -2px; }
 #session-list, .sess-list-sample {
   list-style: none;
