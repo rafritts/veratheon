@@ -122,8 +122,8 @@ export function watchHotkeyHints({ target, mode, show, delay = 500, doc = target
 export function hotkeyHint({ mac = false, chromeOS = false, linux = false, safari = false } = {}) {
   let s = 'With 1 to 8, opens that session in the list, and with 9 the last, instead of sending it to the program. Hold it to see the numbers.';
   if (chromeOS) s += ' A Chromebook keeps Alt+number for its shelf: choose Ctrl.';
-  else if (linux) s += ' Tyrant takes these from the browser’s tab keys while it has the focus.';
+  else if (linux) s += ' Veratheon takes these from the browser’s tab keys while it has the focus.';
   else if (mac && safari) s += ' Safari may keep ⌘+number for its tabs (Safari Settings, Tabs).';
-  else if (!mac) s += ' Tyrant takes Ctrl+number from the browser’s tab keys while it has the focus.';
+  else if (!mac) s += ' Veratheon takes Ctrl+number from the browser’s tab keys while it has the focus.';
   return s;
 }

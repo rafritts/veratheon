@@ -247,7 +247,7 @@ function build() {
   settingsLink.addEventListener('click', () => { const h = host; closeServerPage(); hooks.openSettings?.('agents', h); });
   $('#srv-agents .srv-sec-head').append(settingsLink);
   const agentsBody = $('#srv-agents .srv-sec-body');
-  agentsBody.append(el('div', 'srv-sub-head', 'Called lately through tyrant mcp'));
+  agentsBody.append(el('div', 'srv-sub-head', 'Called lately through veratheon mcp'));
   list('callers', 'srv-mini', agentsBody);
   agentsBody.append(el('div', 'srv-sub-head', 'What agents did'));
   list('actions', 'srv-mini', agentsBody);
@@ -263,7 +263,7 @@ function build() {
   pre.id = 'srv-log-text';
   pre.tabIndex = 0;
   pre.setAttribute('aria-label', 'The server’s recent log');
-  $('#srv-log .srv-sec-body').append(pre, el('p', 'srv-note', 'This run only. Earlier lines: tyrant logs.'));
+  $('#srv-log .srv-sec-body').append(pre, el('p', 'srv-note', 'This run only. Earlier lines: veratheon logs.'));
 }
 
 function flash(button, text) {
@@ -333,7 +333,7 @@ function drawHero(animate) {
 function drawBanner(animate) {
   const b = $('#srv-banner');
   let text = '';
-  if (otherVersion) text = `${host.name} runs another version of Tyrant. Update it to see it here.`;
+  if (otherVersion) text = `${host.name} runs another version of Veratheon. Update it to see it here.`;
   else if (fails >= FAILS_GONE) text = data ? `Can’t reach ${host.name}. Showing what it said at ${when(data.now + (host.skew || 0))}.` : `Can’t reach ${host.name}.`;
   if (!text) { if (!b.hidden) { if (animate) hide(b); else b.hidden = true; } return; }
   if (b.textContent !== text) setText(b, text);
@@ -597,6 +597,10 @@ function drawTailscale(animate) {
 function drawServer() {
   const s = data.server;
   const now = hostNow();
+  const wsList = data.workspaces || [];
+  const wsVal = wsList.length
+    ? wsList.map((w) => w.slug).join(', ')
+    : codeSpans('None (veratheon workspace init <slug>)');
   const rows = [
     { k: 'Build', v: s.builtAt ? `${s.build} · built ${when(Date.parse(s.builtAt), now)}` : s.build, mono: true },
     { k: 'Running since', v: `${when(s.startedAt, now)} · up ${uptime(now - s.startedAt)}` },
@@ -605,26 +609,30 @@ function drawServer() {
     { k: 'System', v: s.os },
     { k: 'Runtime', v: s.go || s.node || 'unknown', mono: true },
     { k: 'tmux', v: s.tmux || 'unknown', mono: true },
+    { k: 'MCP', v: s.mcp?.mounted ? `${s.mcp.endpoint} · veratheon mcp` : 'Off', mono: true },
+    { k: 'Workspaces', v: wsVal, mono: wsList.length > 0 },
     { k: 'Settings folder', v: s.configDir, mono: true },
   ];
   lists.server.update(rows.map((m) => ({ key: m.k, model: m })), DRAW.kv);
-  // Update: as the hosts list offers it (hosts.js askHostUpdate), with its state.
   const acts = $('#srv-server .srv-actions');
   const u = updateWords(host.update) || (data.update?.state === 'running' ? { text: 'updating…' } : null);
   const behind = outdated({ committedAt: s.committedAt }, hostList());
   const words = u ? u.text : behind ? 'Another host runs newer code' : '';
-  const key = `${words}|${host.update?.state || ''}`;
+  const canUpdate = !!s.canUpdate;
+  const key = `${canUpdate}|${words}|${host.update?.state || ''}`;
   if (acts.dataset.key === key) return;
   acts.dataset.key = key;
   acts.textContent = '';
-  const b = el('button', 'btn small', 'Update…');
-  b.type = 'button';
-  b.title = 'Pull the latest Veratheon here and restart it; its sessions keep running';
-  b.disabled = host.update?.state === 'running';
-  b.addEventListener('click', () => askHostUpdate(host, () => poll(), b));
-  acts.append(b);
+  if (canUpdate) {
+    const b = el('button', 'btn small', 'Update…');
+    b.type = 'button';
+    b.title = 'Pull the latest Veratheon here and restart it; its sessions keep running';
+    b.disabled = host.update?.state === 'running';
+    b.addEventListener('click', () => askHostUpdate(host, () => poll(), b));
+    acts.append(b);
+  }
   if (words) acts.append(el('span', `srv-act-note${behind && !u ? ' warn' : ''}`, words));
-  acts.append(el('span', 'srv-act-note faint', 'Restart: tyrant restart, on the host.'));
+  acts.append(el('span', 'srv-act-note faint', 'Restart: veratheon restart, on the host.'));
 }
 
 // ---------------------------------------------------------------- other hosts

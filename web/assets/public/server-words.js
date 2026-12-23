@@ -108,8 +108,8 @@ export function reachSummary(reach) {
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // A line that names commands, cut into text and code: [{ text, code }]. Commands are the
-// tyrant and tailscale commands and the build, as reach.js writes them.
-const CMD_RE = /(tailscale serve --bg --https=\d+ http:\/\/127\.0\.0\.1:\d+|tailscale serve status|npm run build:tailnet|tyrant (?:connect|status|start|restart|logs|update)|https:\/\/\S+[^.;,\s)])/g;
+// veratheon and tailscale commands, as reach.go writes them.
+const CMD_RE = /(tailscale serve --bg --https=\d+ http:\/\/127\.0\.0\.1:\d+|tailscale serve status|veratheon (?:connect|disconnect|status|start|stop|restart|logs|tray|mcp|workspace init <slug>)|https:\/\/\S+[^.;,\s)])/g;
 export function codeSpans(text) {
   const out = [];
   let i = 0;
@@ -156,6 +156,8 @@ export function agoWords(ms, now = Date.now()) {
 
 // One log line as shown: "14:02:11  text".
 export function logLine(l) {
+  if (typeof l === 'string') return l;
+  if (!l || typeof l.at !== 'number') return String(l?.text ?? '');
   const d = new Date(l.at);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}  ${l.text}`;
 }

@@ -167,7 +167,7 @@ export function outdated(h, hosts) {
 // The words for a host's update in progress (startHostUpdate), or null.
 export function updateWords(u) {
   if (!u) return null;
-  if (u.state === 'running') return { text: 'updating…', title: 'Pulling the latest Tyrant and restarting. Sessions keep running.' };
+  if (u.state === 'running') return { text: 'updating…', title: 'Updating Veratheon and restarting. Sessions keep running.' };
   if (u.state === 'done') return { text: u.build ? `updated · ${u.build}` : 'updated', title: u.build ? `Now on build ${u.build}` : '' };
   return { text: 'update failed', title: u.message || 'The update did not finish.' };
 }
@@ -455,7 +455,7 @@ export async function askHostUpdate(h, after, from = null) {
   const { ask } = await import('/ask.js');
   const yes = await ask({
     title: `Update ${h.name}?`,
-    text: 'It pulls the latest Tyrant and restarts. Its sessions keep running.',
+    text: 'It updates Veratheon and restarts. Its sessions keep running.',
     ok: 'Update',
     from,
   });
@@ -481,7 +481,7 @@ export async function startHostUpdate(h, { onDone } = {}) {
     r = await h.api('/api/host/update', { method: 'POST', timeout: 15000 });
     data = await r.json().catch(() => ({}));
   } catch { return failed(`${h.name} did not answer.`); }
-  if (r.status === 404 || r.status === 405) return failed(`${h.name} runs a Tyrant too old to be updated from here. Run \`tyrant update\` on it.`);
+  if (r.status === 404 || r.status === 405 || r.status === 501) return failed(data.error || `${h.name} does not support in-app updates; rebuild or reinstall veratheon on it.`);
   if (!r.ok && r.status !== 409) return failed(data.error || `${h.name} refused the update.`);
   const startedAt = data.startedAt;
   show({ state: 'running' });

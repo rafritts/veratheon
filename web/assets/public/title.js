@@ -10,7 +10,7 @@ import { attentionText } from '/labels.js';
 import { getHost, connectedCount } from '/hosts.js';
 
 const FLASH_MS = 1500;
-let baseTitle = 'Tyrant';
+let baseTitle = 'Veratheon';
 let noticeTitle = '';
 let flashShown = false;
 

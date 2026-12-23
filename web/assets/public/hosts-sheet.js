@@ -148,8 +148,6 @@ export function hostRows(hosts, reply, stateWordsOf = stateWords) {
     const actions = [];
     if (h.usable) actions.push(['Server', 'server', h.id, 'Its sessions, devices, Tailscale and log']);
     if (h.usable && h.state !== 'unreachable') actions.push(['Rename', 'rename', h.id], ['Colour', 'color', h.id, h.color || '']);
-    // Any host this page can reach may be asked to update, the one that served it too.
-    if ((h.usable || h.state === 'update') && h.state !== 'unreachable' && h.update?.state !== 'running') actions.push(['Update', 'update', h.id, 'Pull the latest Tyrant there and restart it; its sessions keep running']);
     if (!h.local && manual.has(h.origin)) actions.push(['Remove', 'remove', h.origin, 'Take this address off the list']);
     else if (!h.local) actions.push(['Hide', 'hide', h.id, 'Stop showing this host here']);
     rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag: h.local ? 'this host' : '', state: h.local ? (h.state === 'connected' ? 'serving this page' : stateWordsOf(h)) : `${stateWordsOf(h)} · ${h.origin}`, actions } });

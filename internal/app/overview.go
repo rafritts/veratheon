@@ -3,15 +3,12 @@ package app
 import (
 	"context"
 	"fmt"
-	"net"
-	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
@@ -20,142 +17,7 @@ import (
 	"github.com/rafritts/veratheon-tyrant/internal/tailnet"
 )
 
-const (
-	overviewVersion = 1
-	presenceTTL     = 40 * time.Second
-	presenceVisTTL  = 8 * time.Second
-	presenceMax     = 100
-)
-
-var presenceIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
-
-// LogRing keeps the most recent server log lines for the server overview page.
-type LogRing struct {
-	mu    sync.Mutex
-	max   int
-	lines []string
-}
-
-func NewLogRing(max int) *LogRing { return &LogRing{max: max} }
-
-func (l *LogRing) Add(line string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.lines = append(l.lines, line)
-	if len(l.lines) > l.max {
-		l.lines = l.lines[len(l.lines)-l.max:]
-	}
-}
-
-func (l *LogRing) Lines() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]string{}, l.lines...)
-}
-
-// RequestMeta describes where an HTTP or WebSocket request arrived from.
-type RequestMeta struct {
-	Addr   string
-	Local  bool
-	Origin string
-}
-
-// RequestMetaFrom extracts client tailnet IP (via X-Forwarded-For on loopback) and Origin host.
-func RequestMetaFrom(r *http.Request) RequestMeta {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	ip := net.ParseIP(host)
-	isLoop := ip != nil && ip.IsLoopback()
-	addr := ""
-	if isLoop {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			last := strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))
-			if net.ParseIP(last) != nil {
-				addr = last
-			}
-		}
-	}
-	origin := ""
-	if raw := r.Header.Get("Origin"); raw != "" {
-		if u, err := url.Parse(raw); err == nil {
-			origin = strings.ToLower(u.Host)
-		}
-	}
-	return RequestMeta{Addr: addr, Local: addr == "" && isLoop, Origin: origin}
-}
-
-type presenceEntry struct {
-	ID      string
-	Name    string
-	Kind    string
-	Visible bool
-	At      time.Time
-	Meta    RequestMeta
-}
-
-// Presence tracks browser pages polling /api/sessions without an active session open.
-type Presence struct {
-	mu   sync.Mutex
-	seen map[string]*presenceEntry
-}
-
-func NewPresence() *Presence { return &Presence{seen: map[string]*presenceEntry{}} }
-
-func (p *Presence) pruneLocked(now time.Time) {
-	for id, e := range p.seen {
-		ttl := presenceTTL
-		if e.Visible {
-			ttl = presenceVisTTL
-		}
-		if now.Sub(e.At) > ttl {
-			delete(p.seen, id)
-		}
-	}
-}
-
-func (p *Presence) Note(q url.Values, meta RequestMeta) {
-	id := q.Get("device")
-	if !presenceIDRe.MatchString(id) {
-		return
-	}
-	now := time.Now()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if _, ok := p.seen[id]; !ok && len(p.seen) >= presenceMax {
-		p.pruneLocked(now)
-		if len(p.seen) >= presenceMax {
-			return
-		}
-	}
-	name, _ := agenthub.CleanText(q.Get("name"), 32, false)
-	if name == "" {
-		name = "Device"
-	}
-	kind, _ := agenthub.CleanText(q.Get("kind"), 32, false)
-	p.seen[id] = &presenceEntry{
-		ID:      id,
-		Name:    name,
-		Kind:    kind,
-		Visible: q.Get("visible") != "0",
-		At:      now,
-		Meta:    meta,
-	}
-}
-
-func (p *Presence) List() []presenceEntry {
-	now := time.Now()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.pruneLocked(now)
-	out := make([]presenceEntry, 0, len(p.seen))
-	for _, e := range p.seen {
-		out = append(out, *e)
-	}
-	return out
-}
+const overviewVersion = 1
 
 type tailnetNodeMeta struct {
 	Name string
@@ -200,6 +62,69 @@ func (s *Server) maybeStartTailnet(ctx context.Context, port int) {
 	s.logf("veratheon: built-in Tailscale started as %s", cfg.Hostname)
 }
 
+func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
+	s.tsMu.Lock()
+	defer s.tsMu.Unlock()
+	if st == nil {
+		s.tsMachine = nil
+		return
+	}
+	selfName := ""
+	if st.Self != nil {
+		selfName = peers.DNSName(st.Self.DNSName)
+		if selfName == "" {
+			selfName = strings.TrimSpace(st.Self.HostName)
+		}
+	}
+	s.tsMachine = map[string]any{
+		"running": st.BackendState == "Running",
+		"state":   st.BackendState,
+		"name":    selfName,
+	}
+	idx := map[string]tailnetNodeMeta{}
+	addNode := func(n *peers.TailscaleNode) {
+		if n == nil {
+			return
+		}
+		dns := peers.DNSName(n.DNSName)
+		name := strings.TrimSpace(n.HostName)
+		if name == "" {
+			name = dns
+		}
+		meta := tailnetNodeMeta{Name: name, DNS: dns, OS: strings.TrimSpace(n.OS)}
+		for _, ip := range n.TailscaleIPs {
+			ip = strings.ToLower(strings.TrimSpace(ip))
+			if ip != "" {
+				idx[ip] = meta
+			}
+		}
+	}
+	addNode(st.Self)
+	for _, p := range st.Peer {
+		pc := p
+		addNode(&pc)
+	}
+	s.tsIndex = idx
+	s.tsSeenAt = time.Now()
+}
+
+func (s *Server) tsSnapshot() (map[string]any, map[string]tailnetNodeMeta) {
+	s.tsMu.Lock()
+	defer s.tsMu.Unlock()
+	var mach map[string]any
+	if s.tsMachine != nil {
+		mach = make(map[string]any, len(s.tsMachine))
+		for k, v := range s.tsMachine {
+			mach[k] = v
+		}
+	}
+	idx := make(map[string]tailnetNodeMeta, len(s.tsIndex))
+	for k, v := range s.tsIndex {
+		idx[k] = v
+	}
+	return mach, idx
+}
+
 func (s *Server) builtInStatus() (bool, *peers.BuiltInStatus) {
 	cfg := s.tailnetConfig()
 	if !cfg.Enabled {
@@ -235,6 +160,35 @@ func (s *Server) builtInHostNames() []string {
 	return nil
 }
 
+func detectServiceKind() string {
+	if os.Getenv("INVOCATION_ID") != "" {
+		return "systemd"
+	}
+	if xpc := os.Getenv("XPC_SERVICE_NAME"); xpc != "" && xpc != "0" {
+		return "launchd"
+	}
+	return ""
+}
+
+func (s *Server) workspaceSummaries() []map[string]any {
+	if s.engine == nil {
+		return []map[string]any{}
+	}
+	list, err := s.engine.List()
+	if err != nil || len(list) == 0 {
+		return []map[string]any{}
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, m := range list {
+		out = append(out, map[string]any{
+			"id":   m.ID,
+			"slug": m.Slug,
+			"name": m.Name,
+		})
+	}
+	return out
+}
+
 func (s *Server) buildOverview(ctx context.Context) map[string]any {
 	list, _ := s.sessions.List(ctx, false)
 	reachState := s.reach.Get(false)
@@ -260,8 +214,9 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 		visiblePeers = []map[string]any{}
 	}
 
+	tsMachine, tsIndex := s.tsSnapshot()
 	views := s.hub.Devices("")
-	devices := s.buildDevicesOverview(views, peerByHost)
+	devices := s.buildDevicesOverview(views, peerByHost, tsIndex)
 	sessOut := make([]map[string]any, 0, len(list.Sessions))
 	for _, sess := range list.Sessions {
 		var viewers []string
@@ -297,13 +252,28 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 	reachObj["words"] = peers.Words(reachState, s.Port())
 	builtInOn, builtInSt := s.builtInStatus()
 	builtInHeading := "Off"
+	builtInRows := [][]string{}
 	if builtInOn {
+		cfg := s.tailnetConfig()
+		builtInRows = append(builtInRows, []string{"Hostname", cfg.Hostname})
 		if peers.BuiltInConnected(builtInSt) {
 			builtInHeading = "Connected"
+			if addr := peers.HelperAddress(builtInSt); addr != "" {
+				builtInRows = append(builtInRows, []string{"Address", addr})
+			}
+		} else if builtInSt != nil {
+			builtInHeading = "Pending (" + builtInSt.BackendState + ")"
+			if len(builtInSt.Missing) > 0 {
+				builtInRows = append(builtInRows, []string{"Needs", strings.Join(builtInSt.Missing, ", ")})
+			}
 		} else {
 			builtInHeading = "Starting"
 		}
 	}
+
+	s.mu.Lock()
+	mcpMounted := s.mcpHandler != nil
+	s.mu.Unlock()
 
 	return map[string]any{
 		"v":    overviewVersion,
@@ -316,17 +286,24 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 			"committedAt": s.cfg.Build.CommittedAt,
 			"startedAt":   s.startedAt,
 			"port":        s.Port(),
+			"service":     detectServiceKind(),
 			"go":          runtime.Version(),
 			"tmux":        s.tmux.VersionText,
 			"os":          fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
 			"configDir":   homeRel(s.cfg.ConfigDir, s.home),
+			"canUpdate":   false,
+			"mcp": map[string]any{
+				"mounted":  mcpMounted,
+				"endpoint": fmt.Sprintf("http://127.0.0.1:%d/mcp", s.Port()),
+			},
 		},
-		"sessions": sessOut,
-		"devices":  devices,
-		"reach":    reachObj,
+		"workspaces": s.workspaceSummaries(),
+		"sessions":   sessOut,
+		"devices":    devices,
+		"reach":      reachObj,
 		"tailscale": map[string]any{
-			"machine": nil,
-			"builtIn": map[string]any{"on": builtInOn, "heading": builtInHeading, "rows": []any{}, "built": true},
+			"machine": tsMachine,
+			"builtIn": map[string]any{"on": builtInOn, "heading": builtInHeading, "rows": builtInRows, "built": true},
 		},
 		"peers": visiblePeers,
 		"agents": map[string]any{
@@ -340,7 +317,7 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 	}
 }
 
-func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[string]string) []map[string]any {
+func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[string]string, tsIndex map[string]tailnetNodeMeta) []map[string]any {
 	byID := map[string]map[string]any{}
 	s.wsMu.Lock()
 	metaCopy := make(map[any]RequestMeta, len(s.viewMeta))
@@ -349,6 +326,24 @@ func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[str
 	}
 	s.wsMu.Unlock()
 
+	describeMeta := func(meta RequestMeta) (where, via, addr string, ts any) {
+		where = "unknown"
+		addr = meta.Addr
+		if meta.Local {
+			where = "this-machine"
+		} else if name, ok := peerByHost[meta.Origin]; ok && meta.Origin != "" {
+			where = "relay"
+			via = name
+		} else if meta.Addr != "" {
+			where = "tailnet"
+			if node, ok := tsIndex[meta.Addr]; ok && node.Name != "" {
+				ts = map[string]any{"name": node.Name, "os": node.OS}
+			}
+		}
+		return where, via, addr, ts
+	}
+
+	now := time.Now()
 	for _, v := range views {
 		if v.Device == nil {
 			continue
@@ -356,16 +351,7 @@ func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[str
 		id := v.Device.ID
 		d, ok := byID[id]
 		if !ok {
-			meta := metaCopy[v.Key]
-			where := "unknown"
-			if meta.Local {
-				where = "this-machine"
-			} else if via, ok := peerByHost[meta.Origin]; ok && meta.Origin != "" {
-				where = "relay"
-				_ = via
-			} else if meta.Addr != "" {
-				where = "tailnet"
-			}
+			where, via, addr, ts := describeMeta(metaCopy[v.Key])
 			d = map[string]any{
 				"id":       id,
 				"name":     v.Name,
@@ -377,6 +363,15 @@ func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[str
 				"lastUse":  int64(0),
 				"where":    where,
 			}
+			if via != "" {
+				d["via"] = via
+			}
+			if addr != "" {
+				d["address"] = addr
+			}
+			if ts != nil {
+				d["tailscale"] = ts
+			}
 			byID[id] = d
 		}
 		sessList := d["sessions"].([]string)
@@ -385,6 +380,12 @@ func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[str
 		}
 		if v.State.Visible {
 			d["visible"] = true
+			if !v.LastUse.IsZero() && now.Sub(v.LastUse) < 30*time.Second {
+				inUse := d["inUse"].([]string)
+				if !containsStr(inUse, v.SID) {
+					d["inUse"] = append(inUse, v.SID)
+				}
+			}
 		}
 		if lu := v.LastUse.UnixMilli(); lu > d["lastUse"].(int64) {
 			d["lastUse"] = lu
@@ -395,11 +396,8 @@ func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[str
 			d["seen"] = p.At.UnixMilli()
 			continue
 		}
-		where := "unknown"
-		if p.Meta.Local {
-			where = "this-machine"
-		}
-		byID[p.ID] = map[string]any{
+		where, via, addr, ts := describeMeta(p.Meta)
+		d := map[string]any{
 			"id":       p.ID,
 			"name":     p.Name,
 			"kind":     p.Kind,
@@ -411,6 +409,16 @@ func (s *Server) buildDevicesOverview(views []*agenthub.View, peerByHost map[str
 			"lastUse":  int64(0),
 			"where":    where,
 		}
+		if via != "" {
+			d["via"] = via
+		}
+		if addr != "" {
+			d["address"] = addr
+		}
+		if ts != nil {
+			d["tailscale"] = ts
+		}
+		byID[p.ID] = d
 	}
 	out := make([]map[string]any, 0, len(byID))
 	for _, d := range byID {

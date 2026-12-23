@@ -28,7 +28,7 @@ export function headModel(h, ago, all = [h]) {
   let slot;
   if (upd) slot = { kind: 'words', text: upd.text, title: upd.title };
   else if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'This host appeared after the page was loaded. Reload to connect to it.' };
-  else if (h.state === 'update') slot = { kind: 'update', text: 'update', title: `${h.name} speaks another version of Tyrant${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.` };
+  else if (h.state === 'update') slot = { kind: 'update', text: 'update', title: `${h.name} speaks another version of Veratheon${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.` };
   else if (h.state === 'connected' && outdated(h, all)) slot = { kind: 'update', text: 'update', title: `${h.name} runs older code than another of your hosts${h.build ? ` (build ${h.build})` : ''}. Update it.` };
   else slot = { kind: 'words', text: words, title: '' };
   return {

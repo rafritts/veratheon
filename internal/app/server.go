@@ -231,7 +231,9 @@ func New(cfg Config) (*Server, error) {
 		if !askMach || tsBin == "" {
 			return nil
 		}
-		return peers.TailscaleStatus(tsBin, 5*time.Second)
+		st := peers.TailscaleStatus(tsBin, 5*time.Second)
+		s.observeTailscale(st)
+		return st
 	}
 	s.hostNames = peers.NewHostNames(peers.HostNamesConfig{
 		Extra:  cfg.ExtraHosts,

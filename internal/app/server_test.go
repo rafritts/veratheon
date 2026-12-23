@@ -130,4 +130,34 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 			t.Errorf("GET %s status=%d body=%s", ep, r.Code, r.Body.String())
 		}
 	}
+
+	// Overview payload shape: structured log entries, MCP info, workspaces, canUpdate=false.
+	s.logf("test server started on 8372")
+	ovRec := doReq(s, http.MethodGet, "/api/host/overview", "127.0.0.1:8372", "", nil)
+	var ov map[string]any
+	if err := json.Unmarshal(ovRec.Body.Bytes(), &ov); err != nil {
+		t.Fatalf("decode overview: %v", err)
+	}
+	logs, _ := ov["log"].([]any)
+	if len(logs) == 0 {
+		t.Fatalf("expected structured log entry, got %v", ov["log"])
+	}
+	firstLog, _ := logs[0].(map[string]any)
+	if firstLog["text"] != "test server started on 8372" || firstLog["level"] != "info" || firstLog["at"] == nil {
+		t.Fatalf("unexpected log entry: %#v", firstLog)
+	}
+	srvMap, _ := ov["server"].(map[string]any)
+	if srvMap["canUpdate"] != false {
+		t.Fatalf("expected canUpdate=false, got %v", srvMap["canUpdate"])
+	}
+	mcpMap, _ := srvMap["mcp"].(map[string]any)
+	if mcpMap == nil || mcpMap["endpoint"] == "" {
+		t.Fatalf("expected server.mcp.endpoint, got %#v", srvMap["mcp"])
+	}
+
+	// POST /api/host/update returns 501 Not Implemented (not 409).
+	updRec := doReq(s, http.MethodPost, "/api/host/update", "127.0.0.1:8372", "http://127.0.0.1:8372", nil)
+	if updRec.Code != http.StatusNotImplemented {
+		t.Fatalf("POST /api/host/update status=%d, want 501", updRec.Code)
+	}
 }

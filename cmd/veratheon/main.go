@@ -20,9 +20,10 @@ import (
 )
 
 var (
-	buildVersion = "dev"
-	buildGit     = ""
-	buildDate    = ""
+	buildVersion     = "dev"
+	buildGit         = ""
+	buildDate        = ""
+	buildCommittedAt = ""
 )
 
 func main() {
@@ -139,9 +140,10 @@ func cmdServe(args []string) error {
 		PushContact:    envStrAny("PUSH_CONTACT"),
 		DisableTailnet: *noTailnet,
 		Build: app.BuildInfo{
-			ID:      buildVersion,
-			Git:     buildGit,
-			BuiltAt: buildDate,
+			ID:          buildVersion,
+			Git:         buildGit,
+			BuiltAt:     buildDate,
+			CommittedAt: parseUnixMS(buildCommittedAt),
 		},
 		Logf: log.Printf,
 	})
@@ -217,4 +219,15 @@ func envIntAny(suffix string, def int) int {
 		return n
 	}
 	return def
+}
+
+func parseUnixMS(raw string) int64 {
+	sec, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || sec <= 0 {
+		return 0
+	}
+	if sec < 1e12 {
+		return sec * 1000
+	}
+	return sec
 }

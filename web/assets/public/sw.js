@@ -10,7 +10,7 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch { m = {}; }
-  const title = typeof m.title === 'string' && m.title ? m.title : 'Tyrant';
+  const title = typeof m.title === 'string' && m.title ? m.title : 'Veratheon';
   e.waitUntil(self.registration.showNotification(title, {
     body: typeof m.body === 'string' ? m.body : '',
     tag: typeof m.tag === 'string' ? m.tag : undefined,

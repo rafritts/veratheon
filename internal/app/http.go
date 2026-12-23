@@ -334,11 +334,11 @@ func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts
 				return
 			case "update":
 				if m == http.MethodGet {
-					writeJSON(w, http.StatusOK, map[string]any{"state": "idle", "build": s.cfg.Build.ID})
+					writeJSON(w, http.StatusOK, map[string]any{"state": "idle", "supported": false, "build": s.cfg.Build.ID})
 					return
 				}
 				if m == http.MethodPost {
-					writeJSON(w, http.StatusConflict, map[string]any{"error": "Run veratheon update on the host to upgrade", "state": "idle", "build": s.cfg.Build.ID})
+					writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "Self-update is not enabled; rebuild or reinstall veratheon on this host.", "state": "idle", "build": s.cfg.Build.ID})
 					return
 				}
 				writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})

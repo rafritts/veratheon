@@ -57,6 +57,10 @@ func cmdStart(args []string) error {
 		fmt.Printf("Veratheon is already running (pid %d).\n", pid)
 		return nil
 	}
+	if probeRunning(*port) {
+		fmt.Printf("Veratheon is already listening on http://127.0.0.1:%d.\n", *port)
+		return nil
+	}
 
 	// Prefer launchd/systemd if installed as a user service.
 	if runtime.GOOS == "darwin" {
@@ -100,6 +104,19 @@ func cmdStart(args []string) error {
 	}
 	fmt.Printf("Started Veratheon (pid %d) on http://127.0.0.1:%d\n", cmd.Process.Pid, *port)
 	return nil
+}
+
+func probeRunning(port int) bool {
+	if port <= 0 {
+		return false
+	}
+	client := &http.Client{Timeout: 400 * time.Millisecond}
+	resp, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/api/build", port))
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
 }
 
 func waitReady(port, pid int) error {
@@ -178,6 +195,7 @@ func cmdStatus(args []string) error {
 		fmt.Printf("Server:     stopped (port %d)\n", port)
 		fmt.Printf("Config dir: %s\n", *configDir)
 		printWorkspacesSummary(*configDir)
+		printTraySummary()
 		return nil
 	}
 	defer resp.Body.Close()
@@ -187,6 +205,7 @@ func cmdStatus(args []string) error {
 	sessList, _ := ov["sessions"].([]any)
 	reach, _ := ov["reach"].(map[string]any)
 	fmt.Printf("Server:     running on http://127.0.0.1:%d\n", port)
+	fmt.Printf("MCP:        http://127.0.0.1:%d/mcp (stdio: veratheon mcp)\n", port)
 	if host != nil {
 		fmt.Printf("Host:       %v (%v)\n", host["name"], host["id"])
 	}
@@ -202,7 +221,23 @@ func cmdStatus(args []string) error {
 	}
 	fmt.Printf("Config dir: %s\n", *configDir)
 	printWorkspacesSummary(*configDir)
+	printTraySummary()
 	return nil
+}
+
+func printTraySummary() {
+	bin := findTrayBinary()
+	if bin == "" {
+		return
+	}
+	out, err := exec.Command(bin, "status").Output()
+	if err != nil {
+		return
+	}
+	line := strings.TrimSpace(string(out))
+	if line != "" {
+		fmt.Printf("Tray:       %s\n", line)
+	}
 }
 
 func printWorkspacesSummary(configDir string) {
