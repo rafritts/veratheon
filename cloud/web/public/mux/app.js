@@ -779,12 +779,12 @@ new ResizeObserver(() => {
 
 function isVirtualKeyboardDrop(vvW, vvH) {
   const layoutDiff = window.innerHeight - vvH;
-  if (layoutDiff > 120) return layoutDiff;
+  if (layoutDiff > 140) return layoutDiff;
   // Defense in depth: on browsers/WebViews that still shrink window.innerHeight when a
   // virtual keyboard appears (ignoring interactive-widget=resizes-visual), detect a pure
-  // vertical drop (>120px) on a touch device while width is unchanged.
+  // vertical drop (>140px) on a touch device while width is unchanged.
   const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
-  if (coarse && fullViewportW && Math.abs(fullViewportW - vvW) <= 2 && fullViewportH - vvH > 120) {
+  if (coarse && fullViewportW && Math.abs(fullViewportW - vvW) <= 2 && fullViewportH - vvH > 140) {
     return fullViewportH - vvH;
   }
   return 0;
@@ -830,7 +830,7 @@ function applyViewport() {
   }
 
   const kb = isVirtualKeyboardDrop(vvW, vvH);
-  const kbOpen = kb > 120;
+  const kbOpen = kb > 140;
   const nextKbHeight = kbOpen ? Math.round(kb) : 0;
   const heightChanged = lastVvH !== -1 && vvH !== lastVvH;
 
@@ -863,8 +863,11 @@ function applyViewport() {
   rootStyle.setProperty('--vv-top', `${vvTop}px`);
   document.documentElement.classList.toggle('kb-open', kbOpen);
 
+  if (kbHeight !== prevKb) {
+    clipToCursor();
+    if (!kbAnimating) requestAnimationFrame(keyboardChanged);
+  }
   if (wasPinned) scrollback.toBottom();
-  if (kbHeight !== prevKb && !kbAnimating) requestAnimationFrame(keyboardChanged);
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   unshift();
 }
@@ -1030,7 +1033,23 @@ function clipToCursor() {
   if (kbHeight && ch) {
     const y0 = term.element.offsetTop + screen.offsetTop;
     const viewRows = Math.floor(roomSize().h / ch);
-    const show = Math.min(term.rows, Math.max(term.buffer.active.cursorY + 1, viewRows));
+    const buf = term.buffer.active;
+    const cursorY = buf.cursorY;
+    // Keep compact footer rows below the cursor visible (e.g., an agent TUI's prompt
+    // border and bottom status line), while capping how many rows below the cursor we
+    // include so a tall panel or editor buffer below the cursor never pushes the cursor
+    // off the top of the reduced keyboard-open viewport.
+    let lastContent = cursorY;
+    for (let y = term.rows - 1; y > cursorY; y--) {
+      const line = buf.getLine(buf.baseY + y);
+      if (line && line.translateToString(true).length > 0) {
+        lastContent = y;
+        break;
+      }
+    }
+    const maxBelow = Math.max(0, Math.min(6, viewRows - 4));
+    const tail = Math.min(lastContent - cursorY, maxBelow);
+    const show = Math.min(term.rows, Math.max(cursorY + 1 + tail, viewRows));
     if (show < term.rows) height = `${Math.ceil(y0 + show * ch)}px`;
   }
   if (termBox.style.height === height) return;
