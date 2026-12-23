@@ -1,0 +1,30 @@
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { BrandHeader } from '@/components/BrandHeader';
+import { AuthForm } from '@/components/AuthForm';
+
+export default async function AuthPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const { next } = await searchParams;
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) {
+    redirect(safeNext);
+  }
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <BrandHeader active="auth" />
+      <main className="px-4">
+        <AuthForm nextPath={safeNext} />
+      </main>
+    </div>
+  );
+}

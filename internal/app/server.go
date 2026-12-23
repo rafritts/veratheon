@@ -362,6 +362,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	if !s.cfg.DisableTailnet {
 		s.maybeStartTailnet(ctx, port)
 	}
+	go s.startCloudHeartbeat(ctx)
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()

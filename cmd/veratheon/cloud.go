@@ -1,0 +1,203 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/rafritts/veratheon-tyrant/internal/app"
+	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+)
+
+func cmdLogin(args []string) error {
+	fs := flag.NewFlagSet("login", flag.ContinueOnError)
+	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
+	cloudURL := fs.String("url", envOr("VERATHEON_CLOUD_URL", app.DefaultCloudURL), "Veratheon control-plane URL")
+	noBrowser := fs.Bool("no-browser", false, "Do not automatically open the browser")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	base := strings.TrimRight(strings.TrimSpace(*cloudURL), "/")
+	h := hostcfg.LoadHost(*configDir)
+	client := &http.Client{Timeout: 15 * time.Second}
+
+	startPayload, _ := json.Marshal(map[string]any{
+		"host_id":   h.ID(),
+		"host_name": h.Name(),
+		"os":        fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
+	})
+	resp, err := client.Post(base+"/api/device/start", "application/json", bytes.NewReader(startPayload))
+	if err != nil {
+		return fmt.Errorf("contact %s: %w", base, err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("device start failed (%d): %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var start struct {
+		DeviceCode              string `json:"device_code"`
+		UserCode                string `json:"user_code"`
+		VerificationURI         string `json:"verification_uri"`
+		VerificationURIComplete string `json:"verification_uri_complete"`
+		Interval                int    `json:"interval"`
+		ExpiresIn               int    `json:"expires_in"`
+	}
+	if err := json.Unmarshal(raw, &start); err != nil || start.DeviceCode == "" {
+		return fmt.Errorf("unexpected response from %s", base)
+	}
+
+	openTarget := start.VerificationURIComplete
+	if openTarget == "" {
+		openTarget = start.VerificationURI
+	}
+	fmt.Printf("Linking host %q (%s) to %s\n\n", h.Name(), h.ID(), base)
+	fmt.Printf("  Code: %s\n", start.UserCode)
+	fmt.Printf("  URL:  %s\n\n", openTarget)
+	if !*noBrowser {
+		openBrowserURL(openTarget)
+	}
+	fmt.Println("Waiting for approval in your browser...")
+
+	interval := time.Duration(start.Interval) * time.Second
+	if interval < 2*time.Second {
+		interval = 2 * time.Second
+	}
+	deadline := time.Now().Add(time.Duration(start.ExpiresIn) * time.Second)
+	if start.ExpiresIn <= 0 {
+		deadline = time.Now().Add(10 * time.Minute)
+	}
+
+	pollBody, _ := json.Marshal(map[string]string{"device_code": start.DeviceCode})
+	for time.Now().Before(deadline) {
+		time.Sleep(interval)
+		pr, err := client.Post(base+"/api/device/poll", "application/json", bytes.NewReader(pollBody))
+		if err != nil {
+			continue
+		}
+		pb, _ := io.ReadAll(io.LimitReader(pr.Body, 64*1024))
+		_ = pr.Body.Close()
+
+		var poll struct {
+			Status string `json:"status"`
+			Token  string `json:"token"`
+			Email  string `json:"email"`
+		}
+		_ = json.Unmarshal(pb, &poll)
+		switch poll.Status {
+		case "pending":
+			continue
+		case "approved":
+			cfg := app.CloudConfig{
+				URL:    base,
+				Token:  poll.Token,
+				Email:  poll.Email,
+				HostID: h.ID(),
+			}
+			if err := hostcfg.WriteJSON(*configDir, "cloud.json", cfg); err != nil {
+				return fmt.Errorf("save cloud.json: %w", err)
+			}
+			_ = os.Chmod(filepath.Join(*configDir, "cloud.json"), 0o600)
+			pushImmediateHeartbeat(cfg, *configDir, h)
+			fmt.Printf("Linked %q to %s (%s)\n", h.Name(), base, poll.Email)
+			fmt.Printf("Dashboard: %s/app\n", base)
+			return nil
+		default:
+			return fmt.Errorf("login code %s; run `veratheon login` again", poll.Status)
+		}
+	}
+	return fmt.Errorf("timed out waiting for browser approval")
+}
+
+func cmdLogout(args []string) error {
+	fs := flag.NewFlagSet("logout", flag.ContinueOnError)
+	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, ok := app.LoadCloudConfig(*configDir)
+	if !ok {
+		fmt.Println("Not logged in to Veratheon Cloud.")
+		return nil
+	}
+	req, err := http.NewRequest(http.MethodPost, cfg.URL+"/api/hosts/revoke", nil)
+	if err == nil {
+		req.Header.Set("Authorization", "Bearer "+cfg.Token)
+		c := &http.Client{Timeout: 5 * time.Second}
+		if resp, err := c.Do(req); err == nil {
+			_ = resp.Body.Close()
+		}
+	}
+	_ = os.Remove(filepath.Join(*configDir, "cloud.json"))
+	fmt.Printf("Unlinked this host from %s.\n", cfg.URL)
+	return nil
+}
+
+func pushImmediateHeartbeat(cfg app.CloudConfig, configDir string, h *hostcfg.Host) {
+	port := envInt("VERATHEON_PORT", 8372)
+	payload := map[string]any{
+		"name":        h.Name(),
+		"color":       h.Color(),
+		"build":       buildVersion,
+		"os":          fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
+		"port":        port,
+		"reach_state": "unknown",
+	}
+	// If local server is running, read its live reachability & session counts.
+	c := &http.Client{Timeout: 3 * time.Second}
+	if resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/api/host/overview", port)); err == nil {
+		var ov map[string]any
+		if json.NewDecoder(resp.Body).Decode(&ov) == nil {
+			if r, ok := ov["reach"].(map[string]any); ok {
+				if addr, _ := r["address"].(string); addr != "" {
+					payload["origin"] = addr
+				}
+				if st, _ := r["state"].(string); st != "" {
+					payload["reach_state"] = st
+				}
+			}
+			if list, ok := ov["sessions"].([]any); ok {
+				payload["sessions"] = len(list)
+			}
+		}
+		_ = resp.Body.Close()
+	}
+	b, _ := json.Marshal(payload)
+	req, err := http.NewRequest(http.MethodPost, cfg.URL+"/api/hosts/heartbeat", bytes.NewReader(b))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+cfg.Token)
+	if resp, err := c.Do(req); err == nil {
+		_ = resp.Body.Close()
+	}
+	_ = configDir
+}
+
+func openBrowserURL(u string) {
+	var cmd *exec.Cmd
+	if runtime.GOOS == "darwin" {
+		cmd = exec.Command("open", u)
+	} else {
+		cmd = exec.Command("xdg-open", u)
+	}
+	_ = cmd.Start()
+}
+
+func envOr(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}

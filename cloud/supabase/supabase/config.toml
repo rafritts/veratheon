@@ -1,0 +1,31 @@
+project_id = "veratheon"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "https://veratheon.com"
+additional_redirect_urls = [
+  "https://www.veratheon.com/**",
+  "https://app.veratheon.com/**",
+  "https://veratheon.com/**",
+  "http://127.0.0.1:3000/**",
+  "http://localhost:3000/**"
+]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = false

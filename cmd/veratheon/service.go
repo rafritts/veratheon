@@ -220,9 +220,23 @@ func cmdStatus(args []string) error {
 		}
 	}
 	fmt.Printf("Config dir: %s\n", *configDir)
+	printCloudSummary(*configDir)
 	printWorkspacesSummary(*configDir)
 	printTraySummary()
 	return nil
+}
+
+func printCloudSummary(configDir string) {
+	cfg, ok := app.LoadCloudConfig(configDir)
+	if !ok {
+		fmt.Println("Cloud:      not linked (optional: veratheon login)")
+		return
+	}
+	if cfg.Email != "" {
+		fmt.Printf("Cloud:      linked (%s -> %s)\n", cfg.Email, cfg.URL)
+	} else {
+		fmt.Printf("Cloud:      linked (%s)\n", cfg.URL)
+	}
 }
 
 func printTraySummary() {

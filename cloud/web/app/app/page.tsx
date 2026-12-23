@@ -1,0 +1,31 @@
+import { redirect } from 'next/navigation';
+import { createClient } from '@/lib/supabase/server';
+import { BrandHeader } from '@/components/BrandHeader';
+import { HostsDashboard, type HostRow } from '@/components/HostsDashboard';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AppDashboardPage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect('/auth?next=/app');
+  }
+
+  const { data: hosts } = await supabase
+    .from('hosts')
+    .select(
+      'id, host_id, name, color, kind, origin, reach_state, build, os, port, sessions_count, waiting_count, last_seen_at',
+    )
+    .order('last_seen_at', { ascending: false });
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <BrandHeader email={user.email} active="app" />
+      <HostsDashboard initialHosts={(hosts as HostRow[]) || []} email={user.email || ''} />
+    </div>
+  );
+}

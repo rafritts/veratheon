@@ -51,6 +51,10 @@ func main() {
 		err = cmdConnect(args)
 	case "disconnect":
 		err = cmdDisconnect(args)
+	case "login":
+		err = cmdLogin(args)
+	case "logout":
+		err = cmdLogout(args)
 	case "mcp":
 		err = cmdMCP(args)
 	case "workspace", "ws":
@@ -88,6 +92,8 @@ Usage:
   veratheon logs [-f] [-n 100]      Show recent server logs
   veratheon connect [--hostname H]  Connect built-in Tailscale for remote access
   veratheon disconnect              Disconnect built-in Tailscale
+  veratheon login                   Link this host to Veratheon Cloud (app.veratheon.com)
+  veratheon logout                  Unlink this host from Veratheon Cloud
   veratheon mcp                     Run the unified MCP server over stdio
   veratheon workspace <cmd>         Manage local SQLite workspaces (init, list, attach, export)
   veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
