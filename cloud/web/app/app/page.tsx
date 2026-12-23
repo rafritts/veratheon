@@ -18,7 +18,7 @@ export default async function AppDashboardPage() {
   const { data: hosts } = await supabase
     .from('hosts')
     .select(
-      'id, host_id, name, color, kind, origin, reach_state, build, os, port, sessions_count, waiting_count, last_seen_at',
+      'id, host_id, slug, name, color, kind, origin, reach_state, build, os, port, sessions_count, waiting_count, last_seen_at',
     )
     .order('last_seen_at', { ascending: false });
 

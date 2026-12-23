@@ -47,7 +47,7 @@ func (c *wsClient) Close(code int, reason string) error {
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	access := s.originAccess(r)
-	if access != "same" && access != "peer" {
+	if access != "same" && access != "peer" && access != "cloud" {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}

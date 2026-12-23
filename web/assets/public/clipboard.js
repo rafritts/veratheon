@@ -10,11 +10,11 @@
 // paste with no text but an image (a screenshot) goes to attach.js instead, which sends it
 // to the host and pastes its path.
 
-import { joinRows } from '/live.js';
-import { $, isTouch, toast } from '/ui.js';
-import { createSheet } from '/sheets.js';
-import { isMac, isLinux } from '/keys.js';
-import { attachImages, pasteImages, pickImages, onlyAddress } from '/attach.js';
+import { joinRows } from './live.js';
+import { $, isTouch, toast } from './ui.js';
+import { createSheet } from './sheets.js';
+import { isMac, isLinux } from './keys.js';
+import { attachImages, pasteImages, pickImages, onlyAddress } from './attach.js';
 
 let term = null;
 let scroller = null;

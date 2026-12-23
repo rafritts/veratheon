@@ -11,11 +11,11 @@
 // well as on the host: a show never discards unsaved edits, a draft never types over text not
 // sent, and settings are changed only to values their own row in settings.js allows.
 
-import * as settings from '/settings.js';
-import { agentNote, linkCard, askCard, askDone, dropAll, initAgentUi } from '/agent-ui.js';
-import { duration, easing } from '/motion.js';
-import { platformName } from '/keys.js';
-import { current as currentTheme, forgetPress } from '/theme.js';
+import * as settings from './settings.js';
+import { agentNote, linkCard, askCard, askDone, dropAll, initAgentUi } from './agent-ui.js';
+import { duration, easing } from './motion.js';
+import { platformName } from './keys.js';
+import { current as currentTheme, forgetPress } from './theme.js';
 
 // One page, one device: an id kept for the tab's life (a reload keeps it).
 export function deviceId() {

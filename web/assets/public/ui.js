@@ -2,8 +2,8 @@
 // storage, layout queries, showing and hiding with motion, the toast and the notice over
 // the terminal.
 
-import { show, hide, shown, duration, easing, stop } from '/motion.js';
-import { crossfade } from '/flip.js';
+import { show, hide, shown, duration, easing, stop } from './motion.js';
+import { crossfade } from './flip.js';
 
 export const $ = (sel) => document.querySelector(sel);
 

@@ -61,9 +61,9 @@ let hljsP = null;
 const langP = new Map();
 async function highlighter(lang) {
   if (!lang) return null;
-  hljsP ||= import('/vendor/hljs/core.js').then((m) => m.default);
+  hljsP ||= import('./vendor/hljs/core.js').then((m) => m.default);
   const hljs = await hljsP;
-  if (!langP.has(lang)) langP.set(lang, import(`/vendor/hljs/lang/${lang}.js`).then((m) => { hljs.registerLanguage(lang, m.default); }));
+  if (!langP.has(lang)) langP.set(lang, import(`./vendor/hljs/lang/${lang}.js`).then((m) => { hljs.registerLanguage(lang, m.default); }));
   await langP.get(lang);
   return hljs;
 }
@@ -99,7 +99,7 @@ const iconBtn = (meaning, size, label, onclick, cls = '') => h('button', { type:
 //                 has settled; closing, as it starts; after dragging the panel's edge)
 //   side()        'right', or 'left' with the sessions at the right (places.js): the side of
 //                 the terminal it sits on, slides from and is dragged by the inner edge of
-export function createFilesPanel({ host, sessionUrl, sessionPath = () => '', toast: appToast = () => {}, onOpenChange = () => {}, followers = () => [], onRoomChange = () => {}, side = () => 'right' }) {
+export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({}), sessionRawUrl = null, sessionPath = () => '', toast: appToast = () => {}, onOpenChange = () => {}, followers = () => [], onRoomChange = () => {}, side = () => 'right' }) {
   const root = h('section', { id: 'files', class: 'files', 'aria-label': 'Files', tabindex: '-1', hidden: true });
   const resize = h('div', { class: 'files-resize', 'aria-hidden': 'true' });
   const bar = h('header', { class: 'files-bar' });
@@ -164,14 +164,18 @@ export function createFilesPanel({ host, sessionUrl, sessionPath = () => '', toa
 
   const filesUrl = (sid, op, q = '') => `${sessionUrl(sid)}/files/${op}${q}`;
   const api = (op, q = '') => filesUrl(st.sid, op, q);
-  async function getJSON(url) {
-    const r = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+  async function getJSON(url, sid = st.sid) {
+    const headers = sessionHeaders(sid);
+    const init = { cache: 'no-store', credentials: 'omit' };
+    if (headers && Object.keys(headers).length) init.headers = headers;
+    const r = await fetch(url, init);
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || `HTTP ${r.status}`), { status: r.status, data: d });
     return d;
   }
-  async function postJSON(url, payload) {
-    const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  async function postJSON(url, payload, sid = st.sid) {
+    const headers = { 'Content-Type': 'application/json', ...sessionHeaders(sid) };
+    const r = await fetch(url, { method: 'POST', credentials: 'omit', headers, body: JSON.stringify(payload) });
     const d = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, data: d };
   }
@@ -833,7 +837,10 @@ export function createFilesPanel({ host, sessionUrl, sessionPath = () => '', toa
     else if (d.kind === 'image') {
       // Fetched in CORS mode, so a peer host is told which page asks and lets its own
       // verified peers in (a plain image request from another site is refused, BUG-0026).
-      const img = h('img', { src: api('raw', `?path=${enc(d.path)}&v=${enc(d.version)}`), alt: d.name, crossorigin: 'anonymous' });
+      const imgSrc = sessionRawUrl
+        ? sessionRawUrl(st.sid, `/files/raw?path=${enc(d.path)}&v=${enc(d.version)}`)
+        : api('raw', `?path=${enc(d.path)}&v=${enc(d.version)}`);
+      const img = h('img', { src: imgSrc, alt: d.name, crossorigin: 'anonymous' });
       nodes.push(h('div', { class: 'fimage' }, img), h('p', { class: 'fnote' }, fmtSize(d.size)));
       after = () => imageIn(img);
     } else if (d.kind === 'large') nodes.push(h('p', { class: 'fnote' }, `This file is ${fmtSize(d.size)}, over the ${fmtSize(d.cap)} that can be shown here.`));
@@ -1227,7 +1234,7 @@ export function createFilesPanel({ host, sessionUrl, sessionPath = () => '', toa
   async function check(sid, paths) {
     const want = [...new Set(paths)].filter((p) => lookup(sid, p) === undefined).slice(0, 100);
     if (!want.length) return;
-    const r = await postJSON(filesUrl(sid, 'check'), { paths: want });
+    const r = await postJSON(filesUrl(sid, 'check'), { paths: want }, sid);
     if (!r.ok) return;
     const now = Date.now();
     want.forEach((p, i) => known.set(keyFor(sid, p), { type: r.data.results[i]?.type || null, path: r.data.results[i]?.path, at: now }));

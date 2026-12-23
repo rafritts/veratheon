@@ -3,12 +3,12 @@
 // it from one model to the next, touching only what changed, and cross-fading text that
 // changes in place (SPEC-0013, Pass 7 and 8). Used by sessions.js.
 
-import { el } from '/ui.js';
-import { iconEl } from '/labels.js';
-import { icon } from '/icon.js';
-import { stop, duration } from '/motion.js';
-import { changedFields } from '/keyed.js';
-import { crossfade, swap, enter, leave, slideFrom } from '/flip.js';
+import { el } from './ui.js';
+import { iconEl } from './labels.js';
+import { icon } from './icon.js';
+import { stop, duration } from './motion.js';
+import { changedFields } from './keyed.js';
+import { crossfade, swap, enter, leave, slideFrom } from './flip.js';
 
 
 const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };

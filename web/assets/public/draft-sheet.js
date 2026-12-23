@@ -9,12 +9,12 @@
 // (draft.js), through closing, switching session, a reload or the page being killed, and
 // dropped once sent. It is never logged and goes nowhere before Send.
 
-import { createSheet } from '/sheets.js';
-import { DraftStore, sendBlocker, sendDraft, draftToSend } from '/draft.js';
-import { imagePaths, pasteImages } from '/attach.js';
-import { revealInRow, FILES_POSE } from '/edges.js';
-import { isMac } from '/keys.js';
-import { $, toast } from '/ui.js';
+import { createSheet } from './sheets.js';
+import { DraftStore, sendBlocker, sendDraft, draftToSend } from './draft.js';
+import { imagePaths, pasteImages } from './attach.js';
+import { revealInRow, FILES_POSE } from './edges.js';
+import { isMac } from './keys.js';
+import { $, toast } from './ui.js';
 
 let ctx = null;
 let store = null;

@@ -12,8 +12,8 @@
 // Keyboard: one Tab stop (the marked section); the arrow keys, Home and End move between the
 // sections; Enter or Space jumps.
 
-import * as motion from '/motion.js';
-import { $, el } from '/ui.js';
+import * as motion from './motion.js';
+import { $, el } from './ui.js';
 
 let nav, scroller, top, main, bar;
 let active = null;       // the marked section's id

@@ -27,13 +27,13 @@
 // Hosts that are not simply connected show after the tabs as small chips (their heading from
 // the list, rows.js), with their state and their update or reload button.
 
-import { el } from '/ui.js';
-import { icon } from '/icon.js';
-import { changedFields } from '/keyed.js';
-import { crossfade, enter, leave, slideFrom } from '/flip.js';
-import { duration, glide, show as showEl, hide as hideEl } from '/motion.js';
-import { stateDot, patchState, patchIcon, listDraw } from '/rows.js';
-import { haptic } from '/press.js';
+import { el } from './ui.js';
+import { icon } from './icon.js';
+import { changedFields } from './keyed.js';
+import { crossfade, enter, leave, slideFrom } from './flip.js';
+import { duration, glide, show as showEl, hide as hideEl } from './motion.js';
+import { stateDot, patchState, patchIcon, listDraw } from './rows.js';
+import { haptic } from './press.js';
 
 const LONG_PRESS = 450;   // ms a finger is held for the menu
 const SLOP = 8;           // px a finger may move and still be a long press

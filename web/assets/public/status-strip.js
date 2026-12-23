@@ -11,7 +11,7 @@
 // until it has gone (holdingRoom). Turned round part-way it carries on from where it is, at
 // the speed it has. At Off it changes at once.
 
-import { springTrack, springConfig } from '/motion.js';
+import { springTrack, springConfig } from './motion.js';
 
 export function createStatusStrip({ strip, main, wrap, scroller, pinned, onSettled }) {
   let target = !strip.hidden;  // shown, or heading there

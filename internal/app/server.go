@@ -107,6 +107,11 @@ type Server struct {
 	ownFontMu    sync.Mutex
 	ownFontsAt   time.Time
 	ownFontFiles map[string]string
+
+	cloudMu     sync.Mutex
+	cloudAt     time.Time
+	cloudCfg    CloudConfig
+	cloudLinked bool
 }
 
 // New constructs a Server with all subsystems initialized and wired.

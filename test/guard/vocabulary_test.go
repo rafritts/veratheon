@@ -38,6 +38,8 @@ var vocabularyAllowed = map[[2]string]string{
 	{"internal/mcp/enter/handoff.go", "roles"}:        "the same question, word for word, which the librarian's briefing puts on the desk for the human when there is nobody else to ask",
 	{"internal/app/http.go", "Policy"}:                "standard HTTP header names (Content-Security-Policy, Referrer-Policy)",
 	{"internal/app/http.go", "Access-Control"}:        "standard HTTP CORS header names (Access-Control-*)",
+	{"internal/app/cloud.go", "Access-Control"}:       "standard HTTP CORS header names (Access-Control-*)",
+	{"internal/app/routes.go", "Access-Control"}:      "standard HTTP CORS header names (Access-Control-*)",
 	{"internal/app/static.go", "Policy"}:              "standard HTTP header name (Content-Security-Policy)",
 	{"internal/mux/files/http.go", "Policy"}:          "standard HTTP header name (Content-Security-Policy)",
 	{"internal/mux/peers/relay.go", "Policy"}:         "standard HTTP header names (Content-Security-Policy, Referrer-Policy)",

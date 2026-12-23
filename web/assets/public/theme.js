@@ -12,8 +12,8 @@
 // at once. Nothing waits on the reveal: the new screen inside the circle is live (output keeps
 // arriving), keys go where they went, and a press finishes the reveal and goes through (below).
 
-import * as settings from '/settings.js';
-import * as motion from '/motion.js';
+import * as settings from './settings.js';
+import * as motion from './motion.js';
 
 const root = document.documentElement;
 const deviceLight = window.matchMedia?.('(prefers-color-scheme: light)');

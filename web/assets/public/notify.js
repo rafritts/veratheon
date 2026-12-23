@@ -12,7 +12,7 @@
 //
 // Where it cannot work, the setting says why in one line rather than being absent.
 
-import * as settings from '/settings.js';
+import * as settings from './settings.js';
 
 const KEY = 'notify';
 const ua = navigator.userAgent;
@@ -21,6 +21,9 @@ const standalone = () => navigator.standalone === true || !!window.matchMedia?.(
 
 // Why notifications cannot be turned on here, or '' when they can.
 export function unavailable() {
+  if (typeof document !== 'undefined' && document.querySelector('meta[name="veratheon-host-origin"]')?.getAttribute('content')) {
+    return 'Open this host directly at its Tailscale address to enable browser notifications.';
+  }
   if (!window.isSecureContext) return 'Needs a secure address: open Veratheon at its https:// address.';
   if (ios && !standalone()) return 'On iPhone and iPad: Share, Add to Home Screen, then turn this on in Veratheon from the Home Screen.';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'This browser cannot show notifications from a web page.';

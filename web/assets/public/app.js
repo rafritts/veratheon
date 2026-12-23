@@ -17,53 +17,53 @@
 //   agent.js           agents' commands to this device and its state for them (SPEC-0015)
 //   labels.js, ui.js   session labels and icons; small page helpers
 
-import { Terminal } from '/vendor/xterm/lib/xterm.mjs';
-import { FitAddon } from '/vendor/addon-fit/lib/addon-fit.mjs';
-import { WebglAddon } from '/vendor/addon-webgl/lib/addon-webgl.mjs';
-import { WebLinksAddon } from '/vendor/addon-web-links/lib/addon-web-links.mjs';
-import { Unicode11Addon } from '/vendor/addon-unicode11/lib/addon-unicode11.mjs';
-import * as settings from '/settings.js';
-import { applyStop, duration } from '/motion.js';
-import { initPress, haptic, hapticsSupported } from '/press.js';
-import { renderStatus } from '/status.js';
-import { initTheme, onTheme, terminalTheme, terminalVars, token, bindToggle } from '/theme.js';
-import { planLineEdit, editorUnits, editorKey, editorKnown, TtyWatch } from '/inline.js';
-import { typingMode, pastesInline, isAuto, agentInCharge, AgentFollower } from '/typing.js';
-import { SessionChoices } from '/session-choice.js';
-import { History } from '/history.js';
-import { LiveText } from '/live.js';
-import { createFilesPanel } from '/files.js';
-import { $, store, isTouch, toast, showNotice, hideNotice, reveal, pulseDot, NOTICE_DELAY } from '/ui.js';
-import { isMac, ctrlify, ctrlChord, keySeq } from '/keys.js';
-import { initClipboard, termSelection, doPaste, copyText } from '/clipboard.js';
-import { classifyLink, linkLabel, siteMismatch } from '/links.js';
-import { initAttach, pickImages } from '/attach.js';
-import { initDrafts, openDraft, draftSessionChanged, pruneDrafts, draftOpen } from '/draft-sheet.js';
-import { nextLine, rawLine } from '/line-rule.js';
-import { InputHold } from '/draft.js';
-import { updateTitle } from '/title.js';
-import { createScreenSwitch } from '/screen-switch.js';
-import { redrawHold } from '/redraw-hold.js';
-import { createStatusStrip } from '/status-strip.js';
-import { createSidebar } from '/sidebar.js';
-import { createPlaces, isStrip, panelSide, filesSide, placeNow } from '/places.js';
-import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, createSurfaceView } from '/edges.js';
-import { crossfade } from '/flip.js';
-import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from '/settings-sheet.js';
-import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, multiHost, onHostsChange, getHost, sessionKey } from '/hosts.js';
-import { createAgentChannel } from '/agent.js';
-import { initHostsSheet } from '/hosts-sheet.js';
-import { initAgentsSheet } from '/agents-sheet.js';
-import { initServerPage, serverPageOpen } from '/server-page.js';
-import { startDeviceSync } from '/device-sync.js';
-import { initNotify, closeSeen, requestedSession, note as notifyNote, unavailable as notifyUnavailable } from '/notify.js';
+import { Terminal } from './vendor/xterm/lib/xterm.mjs';
+import { FitAddon } from './vendor/addon-fit/lib/addon-fit.mjs';
+import { WebglAddon } from './vendor/addon-webgl/lib/addon-webgl.mjs';
+import { WebLinksAddon } from './vendor/addon-web-links/lib/addon-web-links.mjs';
+import { Unicode11Addon } from './vendor/addon-unicode11/lib/addon-unicode11.mjs';
+import * as settings from './settings.js';
+import { applyStop, duration } from './motion.js';
+import { initPress, haptic, hapticsSupported } from './press.js';
+import { renderStatus } from './status.js';
+import { initTheme, onTheme, terminalTheme, terminalVars, token, bindToggle } from './theme.js';
+import { planLineEdit, editorUnits, editorKey, editorKnown, TtyWatch } from './inline.js';
+import { typingMode, pastesInline, isAuto, agentInCharge, AgentFollower } from './typing.js';
+import { SessionChoices } from './session-choice.js';
+import { History } from './history.js';
+import { LiveText } from './live.js';
+import { createFilesPanel } from './files.js';
+import { $, store, isTouch, toast, showNotice, hideNotice, reveal, pulseDot, NOTICE_DELAY } from './ui.js';
+import { isMac, ctrlify, ctrlChord, keySeq } from './keys.js';
+import { initClipboard, termSelection, doPaste, copyText } from './clipboard.js';
+import { classifyLink, linkLabel, siteMismatch } from './links.js';
+import { initAttach, pickImages } from './attach.js';
+import { initDrafts, openDraft, draftSessionChanged, pruneDrafts, draftOpen } from './draft-sheet.js';
+import { nextLine, rawLine } from './line-rule.js';
+import { InputHold } from './draft.js';
+import { updateTitle } from './title.js';
+import { createScreenSwitch } from './screen-switch.js';
+import { redrawHold } from './redraw-hold.js';
+import { createStatusStrip } from './status-strip.js';
+import { createSidebar } from './sidebar.js';
+import { createPlaces, isStrip, panelSide, filesSide, placeNow } from './places.js';
+import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, createSurfaceView } from './edges.js';
+import { crossfade } from './flip.js';
+import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from './settings-sheet.js';
+import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
+import { createAgentChannel } from './agent.js';
+import { initHostsSheet } from './hosts-sheet.js';
+import { initAgentsSheet } from './agents-sheet.js';
+import { initServerPage, serverPageOpen } from './server-page.js';
+import { startDeviceSync } from './device-sync.js';
+import { initNotify, closeSeen, requestedSession, note as notifyNote, unavailable as notifyUnavailable } from './notify.js';
 import {
   initSessions, getSessions, findSession, refreshSessions, schedulePoll, renderSessions, sessionToResume,
   closeDrawer, openDrawer, relayoutList, openDrawerOrFocusList, closeMenu, menuOpen, hotkeySession, quickNew, openNewSheet, newSheetOpen, closeNewSheet,
   syncDrawer,
-} from '/sessions.js';
-import { matchHotkey } from '/session-hotkeys.js';
-import { freshReload, settle as settleReload } from '/reload.js';
+} from './sessions.js';
+import { matchHotkey } from './session-hotkeys.js';
+import { freshReload, settle as settleReload } from './reload.js';
 
 // The build these assets came from: asked for before anything else, so it's the build that
 // served this page. Polls compare it with the server's current build. The same answer names
@@ -290,6 +290,8 @@ let places = null;
 const filesPanel = createFilesPanel({
   host: app,
   sessionUrl: (key) => { const r = sessionRef(key); return r ? r.host.url(r.host.sessionPath(r.sid)) : '/api/sessions/-'; },
+  sessionHeaders: (key) => { const r = sessionRef(key); return r ? r.host.authHeaders() : {}; },
+  sessionRawUrl: (key, rest) => { const r = sessionRef(key); return r ? r.host.rawUrl(r.host.sessionPath(r.sid, rest)) : `/api/sessions/-${rest}`; },
   sessionPath: (key) => findSession(key)?.path || '',
   toast: (text, ms) => toast(text, ms),
   onOpenChange: (open) => {
@@ -2043,6 +2045,7 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () =
 // A different build on the server means a deploy happened since this page loaded.
 let serverBuild = '';
 async function checkBuild(serverId) {
+  if (remoteHostMode()) return;
   const mine = await loadedBuild;
   if (!mine || !serverId) return;
   serverBuild = serverId;
@@ -2130,8 +2133,46 @@ document.addEventListener('visibilitychange', () => {
     if (currentKey) return; // the owner picked or started one meanwhile
     pick = sessionToResume();
   }
+  const backUrl = cloudBackUrl();
+  if (backUrl) {
+    for (const el of document.querySelectorAll('.brand')) {
+      el.style.cursor = 'pointer';
+      el.setAttribute('role', 'link');
+      el.setAttribute('tabindex', '0');
+      el.title = 'All machines — Veratheon';
+      const goBack = () => { location.href = backUrl; };
+      el.addEventListener('click', goBack);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goBack(); } });
+    }
+  }
   if (pick) {
     selectSession(pick, { explicit: false });
+  } else if (remoteHostMode() && localHost()?.state !== 'connected') {
+    setConn('closed', 'unreachable');
+    const h = localHost();
+    const retryConnect = async () => {
+      setConn('connecting', 'reconnecting…');
+      hideNotice();
+      await Promise.all([refreshSessions(h.id), refreshPeers()]).catch(() => {});
+      const p = sessionToResume();
+      if (p) { selectSession(p, { explicit: false }); return; }
+      if (h.state === 'connected') {
+        setConn('idle', '');
+        if (!getSessions().length) showNotice('No sessions yet.', ['New session', quickNew], ['Options…', openNewSheet]);
+      } else {
+        setConn('closed', 'unreachable');
+        showNotice(
+          `Could not reach ${h.name} (${h.origin}). Make sure Tailscale is connected on this device and Veratheon is running.`,
+          ['Retry', retryConnect],
+          backUrl ? ['All machines', () => { location.href = backUrl; }] : null,
+        );
+      }
+    };
+    showNotice(
+      `Could not reach ${h.name} (${h.origin}). Make sure Tailscale is connected on this device and Veratheon is running.`,
+      ['Retry', retryConnect],
+      backUrl ? ['All machines', () => { location.href = backUrl; }] : null,
+    );
   } else {
     setConn('idle', '');
     // Only when no host has any session (one listed on an unreachable host still counts).

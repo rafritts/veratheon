@@ -4,7 +4,7 @@
 // dismissed on this browser. The server says only the state and the address
 // (GET /api/host/reach, reach.js); the words are here.
 
-import { $, el, store, reveal } from '/ui.js';
+import { $, el, store, reveal } from './ui.js';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const KEY = 'reachNoticeDismissed';

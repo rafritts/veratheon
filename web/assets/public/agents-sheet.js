@@ -3,9 +3,9 @@
 // switches live on the host and only the owner's pages can change them: agents have no way
 // to. The log never holds what an agent typed.
 
-import { $, el } from '/ui.js';
-import { show } from '/motion.js';
-import { hostList, multiHost, ago } from '/hosts.js';
+import { $, el } from './ui.js';
+import { show } from './motion.js';
+import { hostList, multiHost, ago } from './hosts.js';
 
 const SHOWN = 8; // actions listed per host
 

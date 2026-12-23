@@ -99,17 +99,21 @@ func cmdLogin(args []string) error {
 			continue
 		case "approved":
 			cfg := app.CloudConfig{
-				URL:    base,
-				Token:  poll.Token,
-				Email:  poll.Email,
-				HostID: h.ID(),
+				URL:          base,
+				Token:        poll.Token,
+				BrowserToken: app.GenerateBrowserToken(),
+				Email:        poll.Email,
+				HostID:       h.ID(),
 			}
 			if err := hostcfg.WriteJSON(*configDir, "cloud.json", cfg); err != nil {
 				return fmt.Errorf("save cloud.json: %w", err)
 			}
 			_ = os.Chmod(filepath.Join(*configDir, "cloud.json"), 0o600)
-			pushImmediateHeartbeat(cfg, *configDir, h)
+			slug := pushImmediateHeartbeat(cfg, *configDir, h)
 			fmt.Printf("Linked %q to %s (%s)\n", h.Name(), base, poll.Email)
+			if slug != "" {
+				fmt.Printf("Open:      %s/app/%s\n", base, slug)
+			}
 			fmt.Printf("Dashboard: %s/app\n", base)
 			return nil
 		default:
@@ -143,15 +147,16 @@ func cmdLogout(args []string) error {
 	return nil
 }
 
-func pushImmediateHeartbeat(cfg app.CloudConfig, configDir string, h *hostcfg.Host) {
+func pushImmediateHeartbeat(cfg app.CloudConfig, configDir string, h *hostcfg.Host) string {
 	port := envInt("VERATHEON_PORT", 8372)
 	payload := map[string]any{
-		"name":        h.Name(),
-		"color":       h.Color(),
-		"build":       buildVersion,
-		"os":          fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
-		"port":        port,
-		"reach_state": "unknown",
+		"name":          h.Name(),
+		"color":         h.Color(),
+		"build":         buildVersion,
+		"os":            fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
+		"port":          port,
+		"reach_state":   "unknown",
+		"browser_token": cfg.BrowserToken,
 	}
 	// If local server is running, read its live reachability & session counts.
 	c := &http.Client{Timeout: 3 * time.Second}
@@ -175,14 +180,23 @@ func pushImmediateHeartbeat(cfg app.CloudConfig, configDir string, h *hostcfg.Ho
 	b, _ := json.Marshal(payload)
 	req, err := http.NewRequest(http.MethodPost, cfg.URL+"/api/hosts/heartbeat", bytes.NewReader(b))
 	if err != nil {
-		return
+		return ""
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cfg.Token)
-	if resp, err := c.Do(req); err == nil {
-		_ = resp.Body.Close()
+	resp, err := c.Do(req)
+	if err != nil {
+		return ""
 	}
+	defer resp.Body.Close()
+	var out struct {
+		Host struct {
+			Slug string `json:"slug"`
+		} `json:"host"`
+	}
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 32*1024)).Decode(&out)
 	_ = configDir
+	return out.Host.Slug
 }
 
 func openBrowserURL(u string) {

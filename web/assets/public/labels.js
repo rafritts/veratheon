@@ -43,7 +43,7 @@ export function iconEl(s) {
     img.alt = '';
     img.decoding = 'async';
     if (cls) img.className = cls;
-    img.src = `/icons/agents/${file}`;
+    img.src = new URL(`./icons/agents/${file}`, import.meta.url).href;
     img.onerror = () => {
       span.textContent = s.agent.label[0];
       span.classList.add('mono', `mono-${s.agent.id}`);

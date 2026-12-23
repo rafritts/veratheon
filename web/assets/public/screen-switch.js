@@ -15,7 +15,7 @@
 // layers (the newest under the one still fading) and never queues anything; a switch away
 // from a session that has ended, or at Off, has no fade.
 
-import { duration, easing } from '/motion.js';
+import { duration, easing } from './motion.js';
 
 // The switch takes its own duration token, --motion-switch (90 ms designed, so under the
 // spec's 120 ms at Full; halved at Reduced: TASTE-0075). Its curve is the arriving one: the

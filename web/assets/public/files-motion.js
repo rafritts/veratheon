@@ -11,7 +11,7 @@
 // the speed it has. Durations come from the tokens (motion.js duration()); at Off everything
 // lands at once.
 
-import { duration, easing, springTrack, springFor, timeStretch } from '/motion.js';
+import { duration, easing, springTrack, springFor, timeStretch } from './motion.js';
 const canAnimate = (el) => typeof el?.animate === 'function';
 
 // ---------------------------------------------------------------- a progress track

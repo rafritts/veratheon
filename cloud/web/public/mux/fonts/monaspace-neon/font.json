@@ -1,0 +1,33 @@
+{
+  "id": "monaspace-neon",
+  "name": "Monaspace Neon",
+  "version": "1.400",
+  "licence": "OFL-1.1",
+  "licenceFile": "OFL.txt",
+  "source": "https://github.com/githubnext/monaspace/releases/tag/v1.400",
+  "modified": false,
+  "faces": [
+    {
+      "weight": 400,
+      "style": "normal",
+      "file": "MonaspaceNeon-Regular-1.400.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "normal",
+      "file": "MonaspaceNeon-Bold-1.400.woff2"
+    },
+    {
+      "weight": 400,
+      "style": "italic",
+      "file": "MonaspaceNeon-Italic-1.400.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "italic",
+      "file": "MonaspaceNeon-BoldItalic-1.400.woff2"
+    }
+  ],
+  "preview": "name-1.400.svg",
+  "lineHeight": 1.14
+}

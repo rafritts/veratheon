@@ -1,8 +1,8 @@
 // Per-device settings, stored in localStorage. Adding a setting is one entry in SETTINGS;
 // the settings sheet is generated from this list and changes apply live via onChange.
 
-import { platformName, isMac, isLinux } from '/keys.js';
-import { hotkeyChoices, hotkeyHint } from '/session-hotkeys.js';
+import { platformName, isMac, isLinux } from './keys.js';
+import { hotkeyChoices, hotkeyHint } from './session-hotkeys.js';
 
 const ua = navigator.userAgent;
 const chromeOS = /CrOS/.test(ua);

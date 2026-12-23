@@ -17,8 +17,8 @@
 // with the visible area; it is carried from where it was to its new place on the spring
 // instead of jumping.
 
-import * as motion from '/motion.js';
-import { letGo, dropClickAt } from '/press.js';
+import * as motion from './motion.js';
+import { letGo, dropClickAt } from './press.js';
 
 const SLOP = 8;              // px before a drag is told from a tap and given a direction
 const NO_DRAG = 'input, textarea, select, .stop-slider, [data-no-sheet-drag]';

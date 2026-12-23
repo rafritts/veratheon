@@ -11,22 +11,22 @@
 // that go collapse, the rest glide), text that changes cross-fades in place, numbers tick.
 // When the host stops answering, the last answer stays, greyed, under a line that says so.
 
-import { $, el } from '/ui.js';
-import { icon } from '/icon.js';
-import { iconEl } from '/labels.js';
-import { createSurfaceView } from '/edges.js';
-import { KeyedList, crossfade, tick } from '/flip.js';
-import { stateDot, patchState } from '/rows.js';
-import { show, hide } from '/motion.js';
-import { ask } from '/ask.js';
-import * as settings from '/settings.js';
-import { platformName } from '/keys.js';
-import { deviceId } from '/agent.js';
-import { localHost, getHost, hostList, onHostsChange, setPresence, askHostUpdate, updateWords, outdated } from '/hosts.js';
+import { $, el } from './ui.js';
+import { icon } from './icon.js';
+import { iconEl } from './labels.js';
+import { createSurfaceView } from './edges.js';
+import { KeyedList, crossfade, tick } from './flip.js';
+import { stateDot, patchState } from './rows.js';
+import { show, hide } from './motion.js';
+import { ask } from './ask.js';
+import * as settings from './settings.js';
+import { platformName } from './keys.js';
+import { deviceId } from './agent.js';
+import { localHost, getHost, hostList, onHostsChange, setPresence, askHostUpdate, updateWords, outdated, remoteHostMode } from './hosts.js';
 import {
   uptime, when, stats, sessionWhat, sessionTitle, waitingWords, deviceWhere, deviceDoing, reachSummary, codeSpans,
   serviceWords, machineTailscaleWords, builtInWords, agoWords, logLine, sessionPlace,
-} from '/server-words.js';
+} from './server-words.js';
 
 const POLL_MS = 3000;
 const FAILS_GONE = 2;      // reads in a row that fail before the host is called gone
@@ -79,8 +79,14 @@ export function initServerPage(h) {
 
 // The page the address names, or none.
 function addressHost() {
+  const q = new URLSearchParams(location.search);
+  if (remoteHostMode()) {
+    if (q.get('panel') !== 'server') return null;
+    const id = q.get('host');
+    return id ? getHost(id) || { missingId: id } : localHost();
+  }
   if (location.pathname !== '/server') return null;
-  const id = new URLSearchParams(location.search).get('host');
+  const id = q.get('host');
   return id ? getHost(id) || { missingId: id } : localHost();
 }
 function syncToAddress({ fromHistory = false } = {}) {
@@ -95,7 +101,16 @@ export function openServerPage(h = localHost(), { record = true } = {}) {
   if (!h) return;
   const again = view.open && h === host;
   if (record) {
-    const url = h.local ? '/server' : `/server?host=${encodeURIComponent(h.id)}`;
+    let url;
+    if (remoteHostMode()) {
+      const q = new URLSearchParams(location.search);
+      q.set('panel', 'server');
+      if (h.local) q.delete('host');
+      else q.set('host', h.id);
+      url = `${location.pathname}?${q.toString()}`;
+    } else {
+      url = h.local ? '/server' : `/server?host=${encodeURIComponent(h.id)}`;
+    }
     if (location.pathname + location.search !== url) {
       if (view.open && pushed) history.replaceState({ tyrantServer: true }, '', url);
       else { history.pushState({ tyrantServer: true }, '', url); pushed = true; }
@@ -129,9 +144,22 @@ export function closeServerPage({ fromHistory = false } = {}) {
   clearTimeout(timer);
   gen++;
   view.hide();
-  if (!fromHistory && location.pathname === '/server') {
-    if (pushed) history.back();
-    else history.replaceState(null, '', '/');
+  if (!fromHistory) {
+    if (remoteHostMode()) {
+      const q = new URLSearchParams(location.search);
+      if (q.get('panel') === 'server') {
+        if (pushed) history.back();
+        else {
+          q.delete('panel');
+          q.delete('host');
+          const rest = q.toString();
+          history.replaceState(null, '', location.pathname + (rest ? `?${rest}` : ''));
+        }
+      }
+    } else if (location.pathname === '/server') {
+      if (pushed) history.back();
+      else history.replaceState(null, '', '/');
+    }
   }
   pushed = false;
   hooks.afterClose?.();

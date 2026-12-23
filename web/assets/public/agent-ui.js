@@ -10,11 +10,11 @@
 // bottom edge, stack up to three, and leave by fading down; their motion is the app's own
 // (motion.js), so the Motion setting governs it.
 
-import { el } from '/ui.js';
-import { show, hide, shown } from '/motion.js';
-import { crossfade } from '/flip.js';
-import { haptic } from '/press.js';
-import { icon } from '/icon.js';
+import { el } from './ui.js';
+import { show, hide, shown } from './motion.js';
+import { crossfade } from './flip.js';
+import { haptic } from './press.js';
+import { icon } from './icon.js';
 
 const NOTE_MS = 4500;      // how long an attribution stays
 const MESSAGE_MS = 7000;   // a message (notify op=toast) is there to be read

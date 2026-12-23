@@ -154,17 +154,24 @@ func (s *Server) originAccess(r *http.Request) string {
 	if s.peers.IsTrusted(o) {
 		return "peer"
 	}
+	if s.isCloudOrigin(r) && s.hasCloudBrowserToken(r) {
+		return "cloud"
+	}
 	return "foreign"
 }
 
 func crossSite(r *http.Request, access string) bool {
-	return r.Header.Get("Sec-Fetch-Site") == "cross-site" && access != "peer"
+	return r.Header.Get("Sec-Fetch-Site") == "cross-site" && access != "peer" && access != "cloud"
 }
 
 func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Vary", "Origin")
+	if s.isCloudPreflight(r) {
+		s.writeCloudPreflight(w, r)
+		return
+	}
 	access := s.originAccess(r)
-	if access == "peer" {
+	if access == "peer" || access == "cloud" {
 		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 	}
 	if r.Method == http.MethodOptions && access == "peer" {

@@ -19,8 +19,8 @@
 // fade out first and in after. The terminal keeps its grid all the while (holdingRoom) and is
 // fitted once, at the end. At Reduced it is quicker; at Off it all happens at once.
 
-import { duration, easing } from '/motion.js';
-import { $ } from '/ui.js';
+import { duration, easing } from './motion.js';
+import { $ } from './ui.js';
 
 const root = document.documentElement;
 export const PLACES = ['left', 'right', 'top', 'bottom'];

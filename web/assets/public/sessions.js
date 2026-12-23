@@ -12,30 +12,30 @@
 // Which session is on screen, and switching to another, belong to app.js: it passes them
 // in through initSessions.
 
-import { $, el, store, isNarrow, toast, showNotice, hideNotice } from '/ui.js';
-import * as motion from '/motion.js';
-import { createDrawer } from '/drawer.js';
-import { createSheet } from '/sheets.js';
-import { haptic } from '/press.js';
-import { labelsFor, userName, iconEl } from '/labels.js';
-import { setBaseTitle, updateTitle } from '/title.js';
-import { show, hide } from '/motion.js';
-import { KeyedList, offsetNow, tick, crossfade, swap, enter, slideFrom } from '/flip.js';
-import { revealInRow, FILES_POSE, HOST_POSE, BADGE_POSE } from '/edges.js';
-import { listItems, flatOrder, holdOrder, tabItems } from '/listmodel.js';
-import { createTabs } from '/tabs.js';
-import * as settings from '/settings.js';
-import { refreshSettings } from '/settings-sheet.js';
-import { listDraw, listKeys, rovingStop } from '/rows.js';
-import { ask } from '/ask.js';
-import { freshReload } from '/reload.js';
-import { hotkeyNumber, hotkeyTarget, watchHotkeyHints } from '/session-hotkeys.js';
-import { sidebarOnScreen, showSidebar } from '/sidebar.js';
-import { panelSide } from '/places.js';
+import { $, el, store, isNarrow, toast, showNotice, hideNotice } from './ui.js';
+import * as motion from './motion.js';
+import { createDrawer } from './drawer.js';
+import { createSheet } from './sheets.js';
+import { haptic } from './press.js';
+import { labelsFor, userName, iconEl } from './labels.js';
+import { setBaseTitle, updateTitle } from './title.js';
+import { show, hide } from './motion.js';
+import { KeyedList, offsetNow, tick, crossfade, swap, enter, slideFrom } from './flip.js';
+import { revealInRow, FILES_POSE, HOST_POSE, BADGE_POSE } from './edges.js';
+import { listItems, flatOrder, holdOrder, tabItems } from './listmodel.js';
+import { createTabs } from './tabs.js';
+import * as settings from './settings.js';
+import { refreshSettings } from './settings-sheet.js';
+import { listDraw, listKeys, rovingStop } from './rows.js';
+import { ask } from './ask.js';
+import { freshReload } from './reload.js';
+import { hotkeyNumber, hotkeyTarget, watchHotkeyHints } from './session-hotkeys.js';
+import { sidebarOnScreen, showSidebar } from './sidebar.js';
+import { panelSide } from './places.js';
 import {
   hostList, getHost, localHost, sessionKey, sessionRef, multiHost, onHostsChange, afterPoll, ago, fetchList,
   askHostUpdate,
-} from '/hosts.js';
+} from './hosts.js';
 
 let sessions = [];
 export const getSessions = () => sessions;

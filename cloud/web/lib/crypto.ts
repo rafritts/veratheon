@@ -24,3 +24,18 @@ export function cleanText(v: unknown, max: number): string {
   if (typeof v !== 'string') return '';
   return v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 }
+
+export function slugifyHostName(name: string, fallback = 'host'): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  if (base) return base;
+  const fb = fallback
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return fb || 'host';
+}

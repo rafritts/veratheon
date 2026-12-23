@@ -6,7 +6,7 @@ GIT_COMMIT_AT := $(shell git show -s --format=%ct HEAD 2>/dev/null || echo 0)
 BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.buildVersion=$(GIT_REV) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT) -X main.buildCommittedAt=$(GIT_COMMIT_AT)
 
-.PHONY: check fmt vet size unit build build-tray install logs
+.PHONY: check fmt vet size unit build build-tray sync-cloud install logs
 
 check: fmt vet size unit
 
@@ -31,6 +31,9 @@ build: build-tray
 build-tray:
 	mkdir -p bin
 	cd cmd/veratheon-tray && go build -ldflags "-s -w" -o ../../bin/veratheon-tray .
+
+sync-cloud:
+	node scripts/sync-cloud-mux.mjs
 
 install: build
 	./scripts/install.sh

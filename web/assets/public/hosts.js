@@ -186,10 +186,11 @@ export function ago(ms, now = Date.now()) {
 // ---------------------------------------------------------------- Host
 
 export class Host {
-  constructor({ id, name, origin = '', local = false }) {
+  constructor({ id, name, origin = '', token = '', local = false }) {
     this.id = id;
     this.name = name || id;
     this.origin = origin;     // '' for the serving host
+    this.token = token;       // per-host browser token when served from veratheon.com/app/<slug>
     this.local = local;
     this.build = '';
     this.committedAt = 0;     // when the commit it runs was made (0: not reported)
@@ -218,20 +219,43 @@ export class Host {
   // (another version, outside the page policy, or not trusted by the host that listed it).
   get pollable() { return !this.forced; }
 
+  authToken(relay = this.relay) {
+    return relay && !this.local ? (local?.token || '') : this.token;
+  }
+
+  authHeaders(extra = {}, relay = this.relay) {
+    const tok = this.authToken(relay);
+    return tok ? { ...extra, 'X-Veratheon-Token': tok } : extra;
+  }
+
   url(path, relay = this.relay) {
-    if (relay && !this.local) return `/peer/${encodeURIComponent(this.id)}${path}`;
+    if (relay && !this.local) return `${local ? local.origin : ''}/peer/${encodeURIComponent(this.id)}${path}`;
     return this.origin + path;
   }
 
+  rawUrl(path, relay = this.relay) {
+    const base = this.url(path, relay);
+    const tok = this.authToken(relay);
+    if (!tok) return base;
+    return base + (base.includes('?') ? '&' : '?') + `token=${encodeURIComponent(tok)}`;
+  }
+
   wsUrl(path) {
-    if (this.origin && !this.relay) return this.origin.replace(/^http/, 'ws') + path;
-    return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${this.url(path)}`;
+    let full;
+    if (this.origin && !this.relay) full = this.origin.replace(/^http/, 'ws') + path;
+    else if (this.relay && !this.local && local?.origin) full = local.origin.replace(/^http/, 'ws') + `/peer/${encodeURIComponent(this.id)}${path}`;
+    else full = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${this.url(path)}`;
+    const tok = this.authToken(this.relay);
+    if (tok) full += (full.includes('?') ? '&' : '?') + `token=${encodeURIComponent(tok)}`;
+    return full;
   }
 
   // fetch on this host. No credentials ever (the API uses none, and a peer refuses them);
   // a timeout, so a host that hangs fails instead of holding its caller forever.
   api(path, { timeout = 10000, json, ...opts } = {}) {
     const init = { cache: 'no-store', credentials: 'omit', ...opts };
+    const hdrs = this.authHeaders(init.headers || {}, this.relay);
+    if (Object.keys(hdrs).length) init.headers = hdrs;
     if (json !== undefined) {
       init.method ||= 'POST';
       init.headers = { 'Content-Type': 'application/json', ...init.headers };
@@ -248,6 +272,8 @@ export class Host {
 async function getJson(h, path, relay) {
   try {
     const init = { cache: 'no-store', credentials: 'omit' };
+    const hdrs = h.authHeaders({}, relay);
+    if (Object.keys(hdrs).length) init.headers = hdrs;
     if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(POLL_TIMEOUT_MS);
     const r = await fetch(h.url(path, relay), init);
     return r.ok ? await r.json() : null;
@@ -300,8 +326,15 @@ let peerReply = null;      // the last GET /api/peers reply, for the settings sh
 const listeners = new Set();
 let peerTimer = 0;
 let loopbackPage = false;  // see isLoopbackPage
+let remoteOrigin = '';     // non-empty when served from veratheon.com/app/<slug>
 const PEERS_EVERY_MS = 30000;
 
+function metaContent(name) {
+  return (typeof document !== 'undefined' && document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') || '').trim();
+}
+
+export const remoteHostMode = () => !!remoteOrigin;
+export const cloudBackUrl = () => metaContent('veratheon-cloud-back');
 export const localHost = () => local;
 export const getHost = (id) => byId.get(id) || null;
 export const hostList = () => orderHosts([...byId.values()]);
@@ -325,14 +358,20 @@ export function sessionRef(key) {
 // The serving host's identity, before anything else (its id is half of every local key).
 // When it cannot be asked, a placeholder id keeps the page working on its own origin.
 export async function initHosts() {
+  remoteOrigin = metaContent('veratheon-host-origin').replace(/\/+$/, '');
+  const remoteToken = metaContent('veratheon-host-token');
+  const fallbackId = metaContent('veratheon-host-id') || 'local';
+  const fallbackName = metaContent('veratheon-host-name') || 'this host';
+
+  const probe = new Host({ id: fallbackId, name: fallbackName, origin: remoteOrigin, token: remoteToken, local: true });
   let info = null;
   try {
-    const r = await fetch('/api/build', { cache: 'no-store' });
+    const r = await probe.api('/api/build', { timeout: POLL_TIMEOUT_MS });
     if (r.ok) info = await r.json();
   } catch {}
-  const id = typeof info?.host?.id === 'string' ? info.host.id : 'local';
-  local = new Host({ id, name: info?.host?.name || 'this host', local: true });
-  loopbackPage = isLoopbackPage(location);
+  const id = typeof info?.host?.id === 'string' ? info.host.id : fallbackId;
+  local = new Host({ id, name: info?.host?.name || fallbackName, origin: remoteOrigin, token: remoteToken, local: true });
+  loopbackPage = isLoopbackPage(location) || !!remoteOrigin;
   local.build = info?.id || '';
   local.committedAt = Number.isFinite(info?.committedAt) ? info.committedAt : 0;
   local.color = info?.host?.color || '';
@@ -452,7 +491,7 @@ export const renameHost = (host, name) => setHostLook(host, { name });
 // list).
 export async function askHostUpdate(h, after, from = null) {
   if (!h || h.update?.state === 'running') return;
-  const { ask } = await import('/ask.js');
+  const { ask } = await import('./ask.js');
   const yes = await ask({
     title: `Update ${h.name}?`,
     text: 'It updates Veratheon and restarts. Its sessions keep running.',

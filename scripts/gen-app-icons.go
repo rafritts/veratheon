@@ -39,11 +39,11 @@ var (
 )
 
 type spec struct {
-	path      string
-	size      int
-	flagFrac  float64 // flag width as fraction of icon size
-	tileRad   float64 // outer tile corner radius as fraction of size (0 = full-bleed square)
-	flagRad   float64 // inner flag corner radius as fraction of flag height
+	path       string
+	size       int
+	flagFrac   float64 // flag width as fraction of icon size
+	tileRad    float64 // outer tile corner radius as fraction of size (0 = full-bleed square)
+	flagRad    float64 // inner flag corner radius as fraction of flag height
 	borderFrac float64 // inner flag hairline border as fraction of size
 }
 
@@ -70,7 +70,7 @@ func main() {
 			panic(err)
 		}
 		_ = f.Close()
-		fmt.Printf("Wrote %s (%dx%d)\n", sp.path, sp.size, sp.size)
+		_, _ = os.Stdout.WriteString(fmt.Sprintf("Wrote %s (%dx%d)\n", sp.path, sp.size, sp.size))
 	}
 }
 

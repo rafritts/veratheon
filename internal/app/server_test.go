@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -159,5 +161,97 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 	updRec := doReq(s, http.MethodPost, "/api/host/update", "127.0.0.1:8372", "http://127.0.0.1:8372", nil)
 	if updRec.Code != http.StatusNotImplemented {
 		t.Fatalf("POST /api/host/update status=%d, want 501", updRec.Code)
+	}
+}
+
+func TestCloudBrowserTokenAccess(t *testing.T) {
+	s := newTestServer(t)
+
+	// Unlinked host refuses https://veratheon.com origin.
+	if rec := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "https://veratheon.com", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("unlinked host expected 403 for cloud origin, got %d", rec.Code)
+	}
+
+	tok := GenerateBrowserToken()
+	if err := hostcfg.WriteJSON(s.ConfigDir(), "cloud.json", CloudConfig{
+		URL:          "https://veratheon.com",
+		Token:        "vth_host_test",
+		BrowserToken: tok,
+		HostID:       s.Host().ID(),
+	}); err != nil {
+		t.Fatalf("write cloud.json: %v", err)
+	}
+	s.invalidateCloudCache()
+
+	// CORS preflight from linked cloud origin succeeds with PNA header.
+	pre := httptest.NewRequest(http.MethodOptions, "/api/build", nil)
+	pre.Host = "127.0.0.1:8372"
+	pre.Header.Set("Origin", "https://veratheon.com")
+	pre.Header.Set("Access-Control-Request-Private-Network", "true")
+	preRec := httptest.NewRecorder()
+	s.ServeHTTP(preRec, pre)
+	if preRec.Code != http.StatusNoContent {
+		t.Fatalf("preflight status=%d, want 204", preRec.Code)
+	}
+	if preRec.Header().Get("Access-Control-Allow-Origin") != "https://veratheon.com" {
+		t.Fatalf("missing ACAO on preflight: %q", preRec.Header().Get("Access-Control-Allow-Origin"))
+	}
+	if !strings.Contains(preRec.Header().Get("Access-Control-Allow-Headers"), "X-Veratheon-Token") {
+		t.Fatalf("missing X-Veratheon-Token in ACAH: %q", preRec.Header().Get("Access-Control-Allow-Headers"))
+	}
+	if preRec.Header().Get("Access-Control-Allow-Private-Network") != "true" {
+		t.Fatalf("missing PNA header on preflight")
+	}
+
+	// Missing or wrong token from linked cloud origin is refused.
+	if rec := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "https://veratheon.com", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("missing token expected 403, got %d", rec.Code)
+	}
+	bad := httptest.NewRequest(http.MethodGet, "/api/build", nil)
+	bad.Host = "127.0.0.1:8372"
+	bad.Header.Set("Origin", "https://veratheon.com")
+	bad.Header.Set("X-Veratheon-Token", "wrong-token")
+	badRec := httptest.NewRecorder()
+	s.ServeHTTP(badRec, bad)
+	if badRec.Code != http.StatusForbidden {
+		t.Fatalf("wrong token expected 403, got %d", badRec.Code)
+	}
+
+	// Foreign origin is refused even with valid token.
+	evil := httptest.NewRequest(http.MethodGet, "/api/build", nil)
+	evil.Host = "127.0.0.1:8372"
+	evil.Header.Set("Origin", "https://evil.example")
+	evil.Header.Set("X-Veratheon-Token", tok)
+	evilRec := httptest.NewRecorder()
+	s.ServeHTTP(evilRec, evil)
+	if evilRec.Code != http.StatusForbidden {
+		t.Fatalf("foreign origin with valid token expected 403, got %d", evilRec.Code)
+	}
+
+	// Valid header token from linked cloud origin succeeds (including cross-site Sec-Fetch-Site).
+	okReq := httptest.NewRequest(http.MethodPut, "/api/host", strings.NewReader(`{"name":"cloud-box"}`))
+	okReq.Host = "127.0.0.1:8372"
+	okReq.Header.Set("Origin", "https://veratheon.com")
+	okReq.Header.Set("Sec-Fetch-Site", "cross-site")
+	okReq.Header.Set("Content-Type", "application/json")
+	okReq.Header.Set("X-Veratheon-Token", tok)
+	okRec := httptest.NewRecorder()
+	s.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("valid cloud PUT /api/host status=%d body=%s", okRec.Code, okRec.Body.String())
+	}
+	if okRec.Header().Get("Access-Control-Allow-Origin") != "https://veratheon.com" {
+		t.Fatalf("missing ACAO on cloud response")
+	}
+
+	// Valid query token works (for WebSocket and raw image endpoints).
+	qReq := httptest.NewRequest(http.MethodGet, "/api/build?token="+tok, nil)
+	qReq.Host = "127.0.0.1:8372"
+	qReq.Header.Set("Origin", "https://veratheon.com")
+	qReq.Header.Set("Sec-Fetch-Site", "cross-site")
+	qRec := httptest.NewRecorder()
+	s.ServeHTTP(qRec, qReq)
+	if qRec.Code != http.StatusOK {
+		t.Fatalf("valid query token GET /api/build status=%d", qRec.Code)
 	}
 }

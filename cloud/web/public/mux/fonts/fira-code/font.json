@@ -1,0 +1,23 @@
+{
+  "id": "fira-code",
+  "name": "Fira Code",
+  "version": "6.2",
+  "licence": "OFL-1.1",
+  "licenceFile": "OFL.txt",
+  "source": "https://github.com/tonsky/FiraCode/releases/tag/6.2",
+  "modified": false,
+  "faces": [
+    {
+      "weight": 400,
+      "style": "normal",
+      "file": "FiraCode-Regular-6.2.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "normal",
+      "file": "FiraCode-Bold-6.2.woff2"
+    }
+  ],
+  "preview": "name-6.2.svg",
+  "lineHeight": 1.06
+}

@@ -4,14 +4,14 @@
 // a wide screen. It marks the section in view and scrolls to one when pressed. Changes apply
 // through settings.onChange, which app.js listens to.
 
-import * as settings from '/settings.js';
-import * as motion from '/motion.js';
-import { createSheet } from '/sheets.js';
-import { $, el } from '/ui.js';
-import { segmented } from '/press.js';
-import { tick } from '/flip.js';
-import { initSettingsNav, renderNav, jumpTo } from '/settings-nav.js';
-import { icon } from '/icon.js';
+import * as settings from './settings.js';
+import * as motion from './motion.js';
+import { createSheet } from './sheets.js';
+import { $, el } from './ui.js';
+import { segmented } from './press.js';
+import { tick } from './flip.js';
+import { initSettingsNav, renderNav, jumpTo } from './settings-nav.js';
+import { icon } from './icon.js';
 
 let shown = {};          // setting key -> () => whether it applies right now
 let note = {};           // setting key -> () => a quiet extra line under the hint, or ''

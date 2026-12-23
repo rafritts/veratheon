@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cleanText, randomToken, sha256Hex } from '@/lib/crypto';
+import { resolveHostSlug } from '@/lib/hosts';
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient();
@@ -51,10 +52,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Could not issue host token' }, { status: 500 });
   }
 
+  const slug = await resolveHostSlug(admin, user.id, row.host_id, row.host_name);
+
   await admin.from('hosts').upsert(
     {
       user_id: user.id,
       host_id: row.host_id,
+      slug,
       name: row.host_name,
       os: row.os || '',
       kind: 'self_hosted',

@@ -200,13 +200,21 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 	write := isWS || (r.Method != http.MethodGet && r.Method != http.MethodHead)
 	w.Header().Set("Vary", "Origin")
 
+	if s.isCloudPreflight(r) {
+		s.writeCloudPreflight(w, r)
+		return
+	}
+
 	access := s.originAccess(r)
-	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+	if access == "cloud" {
+		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+	}
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" && access != "cloud" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin request refused"})
 		return
 	}
 	var origin string
-	if access == "same" {
+	if access == "same" || access == "cloud" {
 		origin = s.selfOrigin()
 		if origin == "" && write {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "This host does not know its own tailnet address yet"})
@@ -231,9 +239,13 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No such host"})
 		return
 	}
+	rest := route.Rest
+	if access == "cloud" {
+		rest = stripTokenQuery(rest)
+	}
 	if isWS {
-		peers.RelayUpgrade(w, r, *target, route.Rest, origin)
+		peers.RelayUpgrade(w, r, *target, rest, origin)
 		return
 	}
-	peers.RelayHTTP(w, r, *target, route.Rest, origin)
+	peers.RelayHTTP(w, r, *target, rest, origin)
 }

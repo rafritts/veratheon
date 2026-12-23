@@ -3,9 +3,9 @@
 // The title's own text, icon and host tag cross-fade (sessions.js drawTop); switching the
 // screen itself is screen-switch.js, the status strip status-strip.js.
 
-import { shown, springTrack, springConfig } from '/motion.js';
-import { reveal } from '/ui.js';
-import { slideFrom } from '/flip.js';
+import { shown, springTrack, springConfig } from './motion.js';
+import { reveal } from './ui.js';
+import { slideFrom } from './flip.js';
 
 // The files button fades and grows a little in its place; the autocorrect switch the same,
 // from its right edge; the title's host tag fades.

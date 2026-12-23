@@ -6,9 +6,9 @@
 // element's data-motion (full, reduced, off), which sets --motion in the stylesheet (1, 0.5,
 // 0). Durations come from the stylesheet's tokens, never from numbers in script.
 
-import { springForDuration, reducedSpring, parseEasing, easingSlope, springStep, settleTime } from '/spring.js';
+import { springForDuration, reducedSpring, parseEasing, easingSlope, springStep, settleTime } from './spring.js';
 
-export { VelocityTracker, project, rubberband } from '/spring.js';
+export { VelocityTracker, project, rubberband } from './spring.js';
 
 export const STOPS = ['off', 'reduced', 'full'];
 const STOP_SCALE = { full: 1, reduced: 0.5, off: 0 };

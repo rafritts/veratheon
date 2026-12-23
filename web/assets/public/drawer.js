@@ -26,8 +26,8 @@
 // All listeners are passive pointer listeners on the document, and none does any work while
 // the terminal scrolls: the browser takes a vertical pan for itself and cancels the pointer.
 
-import * as motion from '/motion.js';
-import { letGo, dropClickAt } from '/press.js';
+import * as motion from './motion.js';
+import { letGo, dropClickAt } from './press.js';
 
 export const EDGE = 24;       // px: the edge zone a drag opens the drawer from
 const SLOP = 10;              // px before a drag has a direction

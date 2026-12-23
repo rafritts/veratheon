@@ -1,0 +1,33 @@
+{
+  "id": "ibm-plex-mono",
+  "name": "IBM Plex Mono",
+  "version": "2.5.0",
+  "licence": "OFL-1.1",
+  "licenceFile": "OFL.txt",
+  "source": "https://github.com/IBM/plex/releases/tag/%40ibm%2Fplex-mono%402.5.0",
+  "modified": false,
+  "faces": [
+    {
+      "weight": 400,
+      "style": "normal",
+      "file": "IBMPlexMono-Regular-2.5.0.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "normal",
+      "file": "IBMPlexMono-Bold-2.5.0.woff2"
+    },
+    {
+      "weight": 400,
+      "style": "italic",
+      "file": "IBMPlexMono-Italic-2.5.0.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "italic",
+      "file": "IBMPlexMono-BoldItalic-2.5.0.woff2"
+    }
+  ],
+  "preview": "name-2.5.0.svg",
+  "lineHeight": 1
+}

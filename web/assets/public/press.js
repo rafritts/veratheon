@@ -11,8 +11,8 @@
 // key bar draws its own .pressed (it repeats held keys), so it is left alone here, as is
 // anything inside [data-press="own"].
 
-import * as settings from '/settings.js';
-import { glide } from '/motion.js';
+import * as settings from './settings.js';
+import { glide } from './motion.js';
 
 const PRESSABLE = 'button, a[href], [role="button"], .sess, .choices label, .sb-win';
 // How far outside its box a finger may wander and still be pressing it.

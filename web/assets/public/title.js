@@ -5,9 +5,9 @@
 // its normal text and the notice, at a calm pace, for as long as any session wants you (the
 // one on screen counts only while the tab is hidden).
 
-import * as settings from '/settings.js';
-import { attentionText } from '/labels.js';
-import { getHost, connectedCount } from '/hosts.js';
+import * as settings from './settings.js';
+import { attentionText } from './labels.js';
+import { getHost, connectedCount } from './hosts.js';
 
 const FLASH_MS = 1500;
 let baseTitle = 'Veratheon';

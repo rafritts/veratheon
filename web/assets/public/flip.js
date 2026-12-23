@@ -11,9 +11,9 @@
 // has: nothing jumps, nothing is queued, the latest state wins. Only transform and opacity
 // move. At Off every change happens at once.
 
-import { duration, easing, springFor, tokenNumber } from '/motion.js';
-import { springStep, springForDuration, parseEasing, easingSlope } from '/spring.js';
-import { planOrder, same } from '/keyed.js';
+import { duration, easing, springFor, tokenNumber } from './motion.js';
+import { springStep, springForDuration, parseEasing, easingSlope } from './spring.js';
+import { planOrder, same } from './keyed.js';
 
 const STEP = 1000 / 60;
 const now = () => document.timeline?.currentTime ?? performance.now();

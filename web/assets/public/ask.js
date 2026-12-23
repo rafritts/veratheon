@@ -17,9 +17,9 @@
 //
 // Only one is open at a time: a second ask while one is open says no to the first.
 
-import { createSheet } from '/sheets.js';
-import { el } from '/ui.js';
-import * as motion from '/motion.js';
+import { createSheet } from './sheets.js';
+import { el } from './ui.js';
+import * as motion from './motion.js';
 
 let parts = null;
 let current = null; // { resolve, run, after, field }

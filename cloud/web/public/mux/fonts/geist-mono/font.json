@@ -1,0 +1,33 @@
+{
+  "id": "geist-mono",
+  "name": "Geist Mono",
+  "version": "1.10.0",
+  "licence": "OFL-1.1",
+  "licenceFile": "OFL.txt",
+  "source": "https://github.com/vercel/geist-font/releases/tag/v1.10.0",
+  "modified": false,
+  "faces": [
+    {
+      "weight": 400,
+      "style": "normal",
+      "file": "GeistMono-Regular-1.10.0.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "normal",
+      "file": "GeistMono-Bold-1.10.0.woff2"
+    },
+    {
+      "weight": 400,
+      "style": "italic",
+      "file": "GeistMono-Italic-1.10.0.woff2"
+    },
+    {
+      "weight": 700,
+      "style": "italic",
+      "file": "GeistMono-BoldItalic-1.10.0.woff2"
+    }
+  ],
+  "preview": "name-1.10.0.svg",
+  "lineHeight": 1
+}

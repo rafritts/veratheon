@@ -9,6 +9,7 @@ import { CopyButton } from './CopyButton';
 export interface HostRow {
   id: string;
   host_id: string;
+  slug: string;
   name: string;
   color: string;
   kind: string;
@@ -100,7 +101,8 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
         <div className="grid gap-4 sm:grid-cols-2">
           {hosts.map((h) => {
             const { label, online } = seenAgo(h.last_seen_at);
-            const openHref = h.origin || `http://127.0.0.1:${h.port || 8372}`;
+            const appHref = h.slug ? `/app/${encodeURIComponent(h.slug)}` : (h.origin || `http://127.0.0.1:${h.port || 8372}`);
+            const directHref = h.origin || `http://127.0.0.1:${h.port || 8372}`;
             const accentColor = COLOR_HEX[h.color] || (online ? 'var(--ok)' : 'var(--faint)');
             return (
               <article
@@ -156,15 +158,24 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
                 <div className="mt-5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-4">
                   <div className="flex items-center gap-2">
                     <a
-                      href={openHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={appHref}
                       className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
                     >
                       <Terminal className="h-3.5 w-3.5" />
                       Open
-                      <ExternalLink className="h-3 w-3 opacity-80" />
                     </a>
+                    {h.origin && (
+                      <a
+                        href={directHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open direct Tailscale URL (${h.origin})`}
+                        aria-label={`Open ${h.name} directly`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] text-[var(--dim)] hover:border-[var(--accent)] hover:text-[var(--text)]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
                     {h.origin && <CopyButton text={h.origin} label="Copy URL" />}
                   </div>
                   <button

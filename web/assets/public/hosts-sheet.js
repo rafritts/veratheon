@@ -2,13 +2,13 @@
 // few things the owner can change about them. Rename acts on the host itself (from any
 // door); hide, unhide, add and remove change the serving host's peer list.
 
-import { $, el } from '/ui.js';
-import { ask } from '/ask.js';
-import { show, hide } from '/motion.js';
-import { KeyedList, crossfade, enter, leave } from '/flip.js';
-import { same } from '/keyed.js';
-import { openServerPage } from '/server-page.js';
-import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, askHostUpdate, updateWords, ago } from '/hosts.js';
+import { $, el } from './ui.js';
+import { ask } from './ask.js';
+import { show, hide } from './motion.js';
+import { KeyedList, crossfade, enter, leave } from './flip.js';
+import { same } from './keyed.js';
+import { openServerPage } from './server-page.js';
+import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, askHostUpdate, updateWords, ago } from './hosts.js';
 
 // The colours a host can have (host.js HOST_COLORS on the server), in the order offered.
 export const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];

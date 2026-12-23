@@ -12,7 +12,7 @@
 // spreadsheets often carry a picture of the selection beside the text, and text is what
 // was meant there. (See pasteImages.)
 
-import { toast } from '/ui.js';
+import { toast } from './ui.js';
 
 export const IMAGE_CAP = 20 * 1024 * 1024; // the server's cap (images.js)
 const SENDABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);

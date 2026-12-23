@@ -18,13 +18,13 @@
 // Remembered per device: tyrant.sideWidth (the width chosen, in px) and tyrant.sideCollapsed.
 // motion-boot.js applies both before the first paint (keep it in step with readSide below).
 
-import { panelSlide } from '/files-motion.js';
+import { panelSlide } from './files-motion.js';
 
 import {
   SIDE_DEFAULT, SIDE_MIN, SNAP, STEP, sideMax, clampSide, readSide,
-} from '/sidebar-width.js';
+} from './sidebar-width.js';
 
-export { SIDE_DEFAULT, SIDE_MIN, SIDE_MAX, sideMax, clampSide, readSide } from '/sidebar-width.js';
+export { SIDE_DEFAULT, SIDE_MIN, SIDE_MAX, sideMax, clampSide, readSide } from './sidebar-width.js';
 
 const ls = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
