@@ -709,14 +709,33 @@ function selectSession(key, { explicit = true, inPlace = false } = {}) {
 // that the keyboard made short. While the keyboard is up the live screen is cut off below
 // the cursor row instead (clipToCursor), so the row being typed on is what the view shows.
 
-let kbHeight = 0; // how much of the screen the on-screen keyboard covers (layoutViewport)
+let kbHeight = 0;       // how much of the screen the on-screen keyboard covers (layoutViewport)
+let kbAnimating = false;
+let kbAnimTimer = 0;
+let kbDownRoom = null;  // { w, h } scroller content size recorded while keyboard is closed
+let fullViewportW = 0;  // last visualViewport width (reset fullViewportH on orientation/width change)
+let fullViewportH = 0;  // tallest viewport height seen at fullViewportW (handles browsers that shrink innerHeight)
+let lastVvH = -1;
+let lastVvTop = -1;
+let lastKbOpen = false;
+let vpRaf = 0;
 
 // The scroller's content box: the room, with the keyboard's height given back if asked.
 function roomSize({ withKeyboard = false } = {}) {
   const cs = getComputedStyle(scroller);
   const w = scroller.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const h = scroller.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + (withKeyboard ? kbHeight : 0);
-  return { w, h };
+  let h = scroller.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  if (!withKeyboard) return { w, h };
+  // While the virtual keyboard is open or animating at the same width, keep the exact
+  // keyboard-down height so safe-area (--sab) changes and mid-slide heights never drift
+  // by 1-2 rows and trigger a spurious tmux resize / SIGWINCH redraw.
+  if ((kbHeight > 0 || kbAnimating) && kbDownRoom && Math.abs(kbDownRoom.w - w) <= 2) {
+    return { w, h: kbDownRoom.h };
+  }
+  if (kbHeight === 0 && !kbAnimating && w > 0 && h > 0 && (!fullViewportH || lastVvH >= fullViewportH - 4)) {
+    kbDownRoom = { w, h };
+  }
+  return { w, h: h + kbHeight };
 }
 
 // The room is the scroller's content box as it is with the keyboard down; a cell is
@@ -730,8 +749,10 @@ function wantedSize() {
 }
 
 function sendResize({ settled = false } = {}) {
-  // The panel's edge is being dragged, or the status strip is moving: once, when settled.
+  // The panel's edge is being dragged, the status strip is moving, or the virtual keyboard
+  // is sliding in/out: wait until settled so nothing hitches or fires a spurious SIGWINCH.
   if (filesPanel.holdingRoom || strip.holdingRoom || sidebar?.holdingRoom || places?.holdingRoom) return;
+  if (kbAnimating && !settled) return;
   // Another font was just picked: once the picking pauses (endFontSettle).
   if (fontSettling && !settled) return;
   const { cols, rows } = wantedSize();
@@ -747,29 +768,109 @@ function sendResize({ settled = false } = {}) {
 }
 
 function resizeSoon(ms = 150) {
+  if (kbAnimating) return;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(sendResize, ms);
 }
-new ResizeObserver(() => resizeSoon()).observe(scroller);
+new ResizeObserver(() => {
+  if (kbAnimating) return;
+  resizeSoon();
+}).observe(scroller);
+
+function isVirtualKeyboardDrop(vvW, vvH) {
+  const layoutDiff = window.innerHeight - vvH;
+  if (layoutDiff > 120) return layoutDiff;
+  // Defense in depth: on browsers/WebViews that still shrink window.innerHeight when a
+  // virtual keyboard appears (ignoring interactive-widget=resizes-visual), detect a pure
+  // vertical drop (>120px) on a touch device while width is unchanged.
+  const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
+  if (coarse && fullViewportW && Math.abs(fullViewportW - vvW) <= 2 && fullViewportH - vvH > 120) {
+    return fullViewportH - vvH;
+  }
+  return 0;
+}
+
+function markKbAnimating() {
+  kbAnimating = true;
+  clearTimeout(kbAnimTimer);
+  kbAnimTimer = setTimeout(() => {
+    kbAnimating = false;
+    keyboardChanged();
+    if (kbHeight === 0) {
+      // Refresh keyboard-down room once the keyboard has fully dismissed.
+      kbDownRoom = null;
+      roomSize({ withKeyboard: true });
+    }
+    resizeSoon(60);
+  }, 320);
+}
 
 // Size the app to the visual viewport so the on-screen keyboard never covers the bars.
-function layoutViewport() {
+function applyViewport() {
+  vpRaf = 0;
   const vv = window.visualViewport;
   if (!vv) return;
-  app.style.height = `${Math.round(vv.height)}px`;
-  app.style.transform = vv.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : '';
-  const kb = window.innerHeight - vv.height;
-  app.classList.toggle('kb-open', kb > 120);
+  const vvW = Math.round(vv.width);
+  const vvH = Math.round(vv.height);
+  const vvTop = Math.round(vv.offsetTop);
+
+  const widthChanged = fullViewportW !== 0 && Math.abs(fullViewportW - vvW) > 2;
+  if (widthChanged || !fullViewportW) {
+    fullViewportW = vvW;
+    fullViewportH = Math.max(window.innerHeight, vvH);
+    kbDownRoom = null;
+  } else {
+    const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
+    if (!coarse) {
+      // Desktop vertical window resize: always track current height.
+      fullViewportH = Math.max(window.innerHeight, vvH);
+    } else if (Math.max(window.innerHeight, vvH) > fullViewportH) {
+      fullViewportH = Math.max(window.innerHeight, vvH);
+    }
+  }
+
+  const kb = isVirtualKeyboardDrop(vvW, vvH);
+  const kbOpen = kb > 120;
+  const nextKbHeight = kbOpen ? Math.round(kb) : 0;
+  const heightChanged = lastVvH !== -1 && vvH !== lastVvH;
+
+  if (vvH === lastVvH && vvTop === lastVvTop && kbOpen === lastKbOpen && nextKbHeight === kbHeight) {
+    return;
+  }
+
+  // Record keyboard-down scroller room BEFORE shrinking #app for the keyboard.
+  if (kbHeight === 0 && nextKbHeight > 0 && !kbDownRoom && scroller.clientWidth > 0) {
+    roomSize({ withKeyboard: true });
+  }
+
+  const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
+  const heightOnlyOnTouch = !widthChanged && heightChanged && (coarse || kbOpen || lastKbOpen || kbHeight > 0);
+  if (heightOnlyOnTouch) markKbAnimating();
+
+  const wasPinned = scrollback?.pinned && scrollback?.atBottom;
+  lastVvH = vvH;
+  lastVvTop = vvTop;
+  lastKbOpen = kbOpen;
+  const prevKb = kbHeight;
+  kbHeight = nextKbHeight;
+
+  app.style.height = `${vvH}px`;
+  app.style.transform = vvTop ? `translateY(${vvTop}px)` : '';
+  app.classList.toggle('kb-open', kbOpen);
   // Sheets lie outside #app: they keep to the visible area too (style.css .sheet-wrap).
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--vv-h', `${Math.round(vv.height)}px`);
-  rootStyle.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`);
-  document.documentElement.classList.toggle('kb-open', kb > 120);
-  const was = kbHeight;
-  kbHeight = kb > 120 ? Math.round(kb) : 0;
-  if (kbHeight !== was) requestAnimationFrame(keyboardChanged);
+  rootStyle.setProperty('--vv-h', `${vvH}px`);
+  rootStyle.setProperty('--vv-top', `${vvTop}px`);
+  document.documentElement.classList.toggle('kb-open', kbOpen);
+
+  if (wasPinned) scrollback.toBottom();
+  if (kbHeight !== prevKb && !kbAnimating) requestAnimationFrame(keyboardChanged);
   if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
   unshift();
+}
+
+function layoutViewport() {
+  if (!vpRaf) vpRaf = requestAnimationFrame(applyViewport);
 }
 // Nothing in the app scrolls sideways. iOS scrolls any ancestor (overflow: hidden too) to
 // reveal a focused field's caret; the CSS leaves nothing to scroll, and should it still
@@ -782,7 +883,7 @@ if (window.visualViewport) {
   visualViewport.addEventListener('scroll', layoutViewport);
 }
 window.addEventListener('resize', layoutViewport);
-layoutViewport();
+applyViewport();
 
 function applyFontSize(n) {
   baseCell = null;
@@ -901,7 +1002,10 @@ function fitGrid() {
   if (inlineOn()) requestAnimationFrame(placeInline);
   clipSoon();
 }
-new ResizeObserver(() => { if (!sizeOwner || !followSizing()) fitGrid(); }).observe(scroller);
+new ResizeObserver(() => {
+  if (kbAnimating) return;
+  if (!sizeOwner || !followSizing()) fitGrid();
+}).observe(scroller);
 
 // While the keyboard is up the grid is taller than the view. The live screen is cut off
 // just below the cursor row (but never shorter than the view), so the bottom of the
