@@ -145,9 +145,10 @@ var explanations = map[obs.Code]string{
 	obs.WorkspaceDeleting:    "Deletion has been requested for this workspace, so it is not being served. Nothing was changed.",
 	obs.WorkspaceArchived:    "This workspace is archived: everything in it can still be read, and nothing can be changed until it is brought back. Nothing was changed.",
 
-	obs.Timeout:       "The call ran out of time and was stopped.",
-	obs.SizeCap:       "The workspace is at its size cap. Reads and deletes still work.",
-	obs.RateLimited:   "Too many calls in a short time.",
-	obs.NeedsConfirm:  "This change is risky, so it takes two calls. Nothing has been changed yet. Read the preview, then send the call again with the confirm value shown.",
-	obs.SQLNotAllowed: "This SQL statement is not allowed here.",
+	obs.Timeout:              "The call ran out of time and was stopped.",
+	obs.SizeCap:              "The workspace is at its size cap. Reads and deletes still work.",
+	obs.RateLimited:          "Too many calls in a short time.",
+	obs.NeedsConfirm:         "This change is risky, so it takes two calls. Nothing has been changed yet. Read the preview, then send the call again with the confirm value shown.",
+	obs.SQLNotAllowed:        "This SQL statement is not allowed here.",
+	obs.TailscaleUnavailable: "Tailscale is not installed, not signed in, or not serving this host.",
 }

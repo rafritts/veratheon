@@ -20,8 +20,7 @@ var (
 	schemeRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*://`)
 )
 
-// TailscaleNode represents a peer or self node from `tailscale status --json`
-// or the in-process tailnet device list.
+// TailscaleNode represents a peer or self node from `tailscale status --json`.
 type TailscaleNode struct {
 	ID              string   `json:"ID"`
 	HostName        string   `json:"HostName"`

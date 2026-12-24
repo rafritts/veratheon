@@ -16,6 +16,7 @@ import (
 
 	"github.com/rafritts/veratheon/internal/app"
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 func cmdLogin(args []string) error {
@@ -24,6 +25,12 @@ func cmdLogin(args []string) error {
 	cloudURL := fs.String("url", envOr("VERATHEON_CLOUD_URL", app.DefaultCloudURL), "Veratheon control-plane URL")
 	noBrowser := fs.Bool("no-browser", false, "Do not automatically open the browser")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	port := envInt("VERATHEON_PORT", 8372)
+	tsOrigin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), port, 15*time.Second)
+	if err != nil {
 		return err
 	}
 
@@ -109,7 +116,7 @@ func cmdLogin(args []string) error {
 				return fmt.Errorf("save cloud.json: %w", err)
 			}
 			_ = os.Chmod(filepath.Join(*configDir, "cloud.json"), 0o600)
-			slug := pushImmediateHeartbeat(cfg, h)
+			slug := pushImmediateHeartbeat(cfg, h, port, tsOrigin)
 			fmt.Printf("Linked %q to %s (%s)\n", h.Name(), base, poll.Email)
 			if slug != "" {
 				fmt.Printf("Open:      %s/app/%s\n", base, slug)
@@ -147,15 +154,15 @@ func cmdLogout(args []string) error {
 	return nil
 }
 
-func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host) string {
-	port := envInt("VERATHEON_PORT", 8372)
+func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host, port int, fallbackOrigin string) string {
 	payload := map[string]any{
 		"name":          h.Name(),
 		"color":         h.Color(),
 		"build":         buildVersion,
 		"os":            fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
 		"port":          port,
-		"reach_state":   "unknown",
+		"origin":        fallbackOrigin,
+		"reach_state":   "serve",
 		"browser_token": cfg.BrowserToken,
 	}
 	// If local server is running, read its live reachability & session counts.

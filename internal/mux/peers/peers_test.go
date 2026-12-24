@@ -1,7 +1,11 @@
 package peers
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestOriginsAndHostOnly(t *testing.T) {
@@ -86,8 +90,89 @@ func TestReachTargetsAndDecide(t *testing.T) {
 	if !served || addr != "https://mac.tail1.ts.net:8372" {
 		t.Fatalf("unexpected servedAt: %v %q", served, addr)
 	}
-	r := DecideReach(false, nil, true, &TailscaleStatusData{BackendState: "Running", Self: &TailscaleNode{DNSName: "mac.tail1.ts.net."}}, cfg, 8372)
+	r := DecideReach(true, &TailscaleStatusData{BackendState: "Running", Self: &TailscaleNode{DNSName: "mac.tail1.ts.net."}}, cfg, 8372)
 	if r.State != "serve" || r.Address != "https://mac.tail1.ts.net:8372" {
 		t.Fatalf("unexpected reach: %+v", r)
+	}
+}
+
+func writeFakeTailscale(t *testing.T, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "tailscale")
+	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestEnsureTailscaleServePreflightAndAutoServe(t *testing.T) {
+	// Missing binary fails clearly.
+	if _, _, err := EnsureTailscaleServe("", 8372, 2*time.Second); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("expected missing binary error, got %v", err)
+	}
+
+	// NeedsLogin fails with sign-in hint.
+	needsLogin := writeFakeTailscale(t, `echo '{"BackendState":"NeedsLogin"}'`)
+	if _, _, err := EnsureTailscaleServe(needsLogin, 8372, 2*time.Second); err == nil || !strings.Contains(err.Error(), "not signed in") {
+		t.Fatalf("expected NeedsLogin error, got %v", err)
+	}
+
+	// Missing MagicDNS fails with DNS admin hint.
+	noDNS := writeFakeTailscale(t, `echo '{"BackendState":"Running","Self":{"HostName":"box"}}'`)
+	if _, _, err := EnsureTailscaleServe(noDNS, 8372, 2*time.Second); err == nil || !strings.Contains(err.Error(), "MagicDNS") {
+		t.Fatalf("expected MagicDNS error, got %v", err)
+	}
+
+	// Auto-configures `tailscale serve --bg --https=8372 http://127.0.0.1:8372` when not yet served.
+	stateFile := filepath.Join(t.TempDir(), "served")
+	autoBin := writeFakeTailscale(t, `
+if [ "$1" = "status" ]; then
+  echo '{"BackendState":"Running","Self":{"HostName":"mac","DNSName":"mac.tail1.ts.net."}}'
+  exit 0
+fi
+if [ "$1" = "serve" ] && [ "$2" = "status" ]; then
+  if [ -f "`+stateFile+`" ]; then
+    echo '{"Web":{"mac.tail1.ts.net:8372":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8372"}}}}}'
+  else
+    echo '{}'
+  fi
+  exit 0
+fi
+if [ "$1" = "serve" ] && [ "$2" = "--bg" ]; then
+  echo "$*" > "`+stateFile+`"
+  exit 0
+fi
+exit 1
+`)
+	origin, st, err := EnsureTailscaleServe(autoBin, 8372, 5*time.Second)
+	if err != nil {
+		t.Fatalf("EnsureTailscaleServe failed: %v", err)
+	}
+	if origin != "https://mac.tail1.ts.net:8372" || st == nil || st.BackendState != "Running" {
+		t.Fatalf("unexpected origin=%q st=%+v", origin, st)
+	}
+	recorded, err := os.ReadFile(stateFile)
+	if err != nil {
+		t.Fatalf("expected tailscale serve --bg to be invoked: %v", err)
+	}
+	if !strings.Contains(string(recorded), "--https=8372 http://127.0.0.1:8372") {
+		t.Fatalf("unexpected serve args: %q", string(recorded))
+	}
+
+	// Failing `tailscale serve` surfaces tailscale's error output.
+	failServe := writeFakeTailscale(t, `
+if [ "$1" = "status" ]; then
+  echo '{"BackendState":"Running","Self":{"HostName":"mac","DNSName":"mac.tail1.ts.net."}}'
+  exit 0
+fi
+if [ "$1" = "serve" ] && [ "$2" = "status" ]; then
+  echo '{}'
+  exit 0
+fi
+echo "Serve is not enabled on your tailnet" >&2
+exit 1
+`)
+	if _, _, err := EnsureTailscaleServe(failServe, 8372, 5*time.Second); err == nil || !strings.Contains(err.Error(), "Serve is not enabled") {
+		t.Fatalf("expected serve error propagation, got %v", err)
 	}
 }

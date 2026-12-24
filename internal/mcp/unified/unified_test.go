@@ -26,12 +26,11 @@ func setupUnified(t *testing.T) (*app.Server, *Server, string) {
 	t.Helper()
 	dir := t.TempDir()
 	srv, err := app.New(app.Config{
-		ConfigDir:      dir,
-		Port:           8372,
-		HasFixed:       true,
-		DisableTailnet: true,
-		Build:          app.BuildInfo{ID: "test-mcp"},
-		Logf:           func(string, ...any) {},
+		ConfigDir: dir,
+		Port:      8372,
+		HasFixed:  true,
+		Build:     app.BuildInfo{ID: "test-mcp"},
+		Logf:      func(string, ...any) {},
 	})
 	if err != nil {
 		t.Fatalf("app.New: %v", err)

@@ -8,6 +8,10 @@ if ! command -v tmux >/dev/null 2>&1; then
   echo "veratheon install: tmux 3.4+ is required (install via brew install tmux or apt install tmux)." >&2
   exit 1
 fi
+if ! command -v tailscale >/dev/null 2>&1 && [ ! -x "/Applications/Tailscale.app/Contents/MacOS/Tailscale" ]; then
+  echo "veratheon install: Tailscale is required (install from https://tailscale.com/download and sign in with tailscale up)." >&2
+  exit 1
+fi
 
 if [ ! -x "$ROOT/bin/veratheon" ]; then
   echo "Building veratheon..."
@@ -75,6 +79,7 @@ esac
 
 echo "Next steps:"
 echo "  1. Ensure $PREFIX is on your PATH"
-echo "  2. Start the server: veratheon start"
-echo "  3. Connect remote devices: veratheon connect"
-echo "  4. Add MCP server to your coding agent: veratheon mcp"
+echo "  2. Sign in to Tailscale if you haven't already: tailscale up"
+echo "  3. Start the server (auto-configures Tailscale Serve): veratheon start"
+echo "  4. Optional — link to veratheon.com: veratheon login"
+echo "  5. Add MCP server to your coding agent: veratheon mcp"

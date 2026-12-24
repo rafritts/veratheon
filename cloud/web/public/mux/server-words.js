@@ -98,7 +98,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // A line that names commands, cut into text and code: [{ text, code }]. Commands are the
 // veratheon and tailscale commands, as reach.go writes them.
-const CMD_RE = /(tailscale serve --bg --https=\d+ http:\/\/127\.0\.0\.1:\d+|tailscale serve status|veratheon (?:connect|disconnect|status|start|stop|restart|logs|tray|mcp|workspace init <slug>)|https:\/\/\S+[^.;,\s)])/g;
+const CMD_RE = /(tailscale serve --bg --https=\d+ http:\/\/127\.0\.0\.1:\d+|tailscale serve status|tailscale up|veratheon (?:status|start|stop|restart|logs|tray|mcp|workspace init <slug>)|https:\/\/\S+[^.;,\s)])/g;
 export function codeSpans(text) {
   const out = [];
   let i = 0;
@@ -123,12 +123,6 @@ export function machineTailscaleWords(m) {
   if (!m) return 'Not installed here, or not answering';
   if (m.running) return m.name ? `Running, as ${m.name}` : 'Running';
   return m.state ? `Not running (${m.state})` : 'Not running';
-}
-
-// Built-in Tailscale's heading, capitalised.
-export function builtInWords(b) {
-  const h = String(b?.heading || '').replace(/^Built-in Tailscale:\s*/, '');
-  return h ? cap(h) : 'Off';
 }
 
 // One log line as shown: "14:02:11  text".

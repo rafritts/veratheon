@@ -70,7 +70,7 @@ export default async function HomePage() {
             <code>{INSTALL_CMD}</code>
           </pre>
           <p className="mt-2.5 text-xs text-[var(--dim)]">
-            Installs <code className="text-[var(--text)]">veratheon</code>, <code className="text-[var(--text)]">veratheon-tray</code>, and <code className="text-[var(--text)]">vthlog</code>. Default port <code className="text-[var(--text)]">8372</code> (<code className="text-[var(--text)]">VERA</code>).
+            Requires <code className="text-[var(--text)]">tmux 3.4+</code> and <code className="text-[var(--text)]">Tailscale</code>. Installs <code className="text-[var(--text)]">veratheon</code>, <code className="text-[var(--text)]">veratheon-tray</code>, and <code className="text-[var(--text)]">vthlog</code> on default port <code className="text-[var(--text)]">8372</code> (<code className="text-[var(--text)]">VERA</code>).
           </p>
         </section>
 

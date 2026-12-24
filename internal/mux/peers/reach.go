@@ -11,45 +11,10 @@ import (
 
 const LinksMachines = "https://login.tailscale.com/admin/machines"
 
-var missingFix = map[string]string{
-	"magicdns":           "Turn on MagicDNS: https://login.tailscale.com/admin/dns",
-	"https-certificates": "Turn on HTTPS Certificates (under MagicDNS): https://login.tailscale.com/admin/dns",
-	"device-approval":    "Approve this device: " + LinksMachines,
-}
-
 var (
 	digitsPortRe = regexp.MustCompile(`^\d{1,5}$`)
 	serveHostRe  = regexp.MustCompile(`(?i)^([a-z0-9.-]+\.[a-z0-9-]+)(?::(\d{1,5}))?$`)
 )
-
-// BuiltInStatus is the subset of the in-process tailnet status used for reachability.
-type BuiltInStatus struct {
-	BackendState string
-	SignedIn     bool
-	Serving      bool
-	DNSName      string
-	Origin       string
-	Missing      []string
-}
-
-// HelperAddress returns the HTTPS origin of a built-in tailnet node.
-func HelperAddress(st *BuiltInStatus) string {
-	if st == nil {
-		return ""
-	}
-	if st.Origin != "" {
-		return st.Origin
-	}
-	if st.DNSName != "" {
-		return "https://" + st.DNSName
-	}
-	return ""
-}
-
-// BuiltInConnected reports whether built-in Tailscale is actively serving.
-func BuiltInConnected(st *BuiltInStatus) bool {
-	return st != nil && st.SignedIn && st.Serving && len(st.Missing) == 0 && HelperAddress(st) != ""
-}
 
 // MachineTailscaleBin returns (bin, ask) matching the server's discovery mode.
 func MachineTailscaleBin() (string, bool) {
@@ -177,14 +142,12 @@ func ServedAt(config map[string]any, port int, dns string) (bool, string) {
 	return true, ""
 }
 
-// ReachState describes how other devices can reach this host.
+// ReachState describes how other devices can reach this host over Tailscale.
 type ReachState struct {
-	State   string   `json:"state"`
-	Address string   `json:"address,omitempty"`
-	Waiting string   `json:"waiting,omitempty"`
-	Missing []string `json:"missing,omitempty"`
-	Unknown bool     `json:"unknown,omitempty"`
-	DNS     string   `json:"dns,omitempty"`
+	State   string `json:"state"`
+	Address string `json:"address,omitempty"`
+	Unknown bool   `json:"unknown,omitempty"`
+	DNS     string `json:"dns,omitempty"`
 }
 
 // ReachWords holds human-readable components derived from a ReachState.
@@ -194,7 +157,6 @@ type ReachWords struct {
 	Via       string `json:"via,omitempty"`
 	Why       string `json:"why,omitempty"`
 	Next      string `json:"next,omitempty"`
-	Yet       bool   `json:"yet,omitempty"`
 	Maybe     bool   `json:"maybe,omitempty"`
 }
 
@@ -203,11 +165,8 @@ func ServeCommand(port int) string {
 	return fmt.Sprintf("tailscale serve --bg --https=%d http://127.0.0.1:%d", port, port)
 }
 
-// DecideReach computes ReachState from built-in and machine Tailscale snapshots.
-func DecideReach(builtInOn bool, builtIn *BuiltInStatus, machineAsked bool, machineStatus *TailscaleStatusData, machineServe map[string]any, port int) ReachState {
-	if builtInOn && BuiltInConnected(builtIn) {
-		return ReachState{State: "built-in", Address: HelperAddress(builtIn)}
-	}
+// DecideReach computes ReachState from system Tailscale status and serve snapshots.
+func DecideReach(machineAsked bool, machineStatus *TailscaleStatusData, machineServe map[string]any, port int) ReachState {
 	running := machineStatus != nil && machineStatus.BackendState == "Running"
 	selfDNS := ""
 	if machineStatus != nil && machineStatus.Self != nil {
@@ -218,14 +177,6 @@ func DecideReach(builtInOn bool, builtIn *BuiltInStatus, machineAsked bool, mach
 			return ReachState{State: "serve", Address: addr}
 		}
 	}
-	if builtInOn {
-		w := builtInWaiting(builtIn)
-		r := ReachState{State: "built-in-pending", Waiting: w}
-		if w == "settings" && builtIn != nil {
-			r.Missing = append([]string(nil), builtIn.Missing...)
-		}
-		return r
-	}
 	if running {
 		return ReachState{State: "machine-tailscale-not-served", Unknown: machineServe == nil, DNS: selfDNS}
 	}
@@ -235,39 +186,13 @@ func DecideReach(builtInOn bool, builtIn *BuiltInStatus, machineAsked bool, mach
 	return ReachState{State: "none"}
 }
 
-func builtInWaiting(st *BuiltInStatus) string {
-	if st == nil {
-		return "not-answering"
-	}
-	if st.BackendState == "NeedsMachineAuth" {
-		return "approval"
-	}
-	for _, m := range st.Missing {
-		if m == "device-approval" {
-			return "approval"
-		}
-	}
-	if len(st.Missing) > 0 {
-		return "settings"
-	}
-	if !st.SignedIn {
-		if st.BackendState == "NeedsLogin" {
-			return "sign-in"
-		}
-		return "starting"
-	}
-	return "starting"
-}
-
 // Words formats ReachState into structured display strings.
 func Words(r ReachState, port int) ReachWords {
 	yes, no := true, false
 	serveCmd := ServeCommand(port)
 	switch r.State {
-	case "built-in":
-		return ReachWords{Reachable: &yes, Address: r.Address, Via: "built-in Tailscale"}
 	case "serve":
-		return ReachWords{Reachable: &yes, Address: r.Address, Via: "this machine's Tailscale, tailscale serve"}
+		return ReachWords{Reachable: &yes, Address: r.Address, Via: "Tailscale Serve"}
 	case "machine-tailscale-not-served":
 		if r.Unknown {
 			return ReachWords{
@@ -279,36 +204,14 @@ func Words(r ReachState, port int) ReachWords {
 		return ReachWords{
 			Reachable: &no,
 			Why:       fmt.Sprintf("Tailscale runs here but does not serve port %d", port),
-			Next:      fmt.Sprintf("Run: %s  (or veratheon connect)", serveCmd),
+			Next:      fmt.Sprintf("Run: %s", serveCmd),
 		}
-	case "built-in-pending":
-		why, next := "built-in Tailscale is not serving yet", "See: veratheon status"
-		switch r.Waiting {
-		case "sign-in":
-			why, next = "built-in Tailscale is waiting for the owner to sign in", "Run: veratheon connect"
-		case "approval":
-			why, next = "built-in Tailscale is waiting for an administrator to approve the device", "Approve it: "+LinksMachines
-		case "settings":
-			why = "built-in Tailscale needs tailnet settings turned on"
-			var fixes []string
-			for _, m := range r.Missing {
-				if f, ok := missingFix[m]; ok {
-					fixes = append(fixes, f)
-				} else {
-					fixes = append(fixes, "Missing: "+m)
-				}
-			}
-			if len(fixes) > 0 {
-				next = strings.Join(fixes, "; ")
-			}
-		case "starting":
-			why, next = "built-in Tailscale is still opening its address", "Check again in a moment: veratheon status"
-		case "not-answering":
-			why, next = "built-in Tailscale is not answering", "See: veratheon logs"
-		}
-		return ReachWords{Reachable: &no, Yet: true, Why: why, Next: next}
 	case "none":
-		return ReachWords{Reachable: &no, Why: "no Tailscale here", Next: "Run: veratheon connect"}
+		return ReachWords{
+			Reachable: &no,
+			Why:       "Tailscale is not running on this machine",
+			Next:      "Start Tailscale or run: tailscale up",
+		}
 	default:
 		return ReachWords{Why: "Tailscale was not asked"}
 	}
@@ -333,11 +236,7 @@ func AgentText(r *ReachState, port int) string {
 	if w.Maybe {
 		return fmt.Sprintf("other devices may not reach this host (%s). %s", w.Why, w.Next)
 	}
-	yet := ""
-	if w.Yet {
-		yet = " yet"
-	}
-	return fmt.Sprintf("other devices cannot reach this host%s (%s). %s", yet, w.Why, w.Next)
+	return fmt.Sprintf("other devices cannot reach this host (%s). %s", w.Why, w.Next)
 }
 
 // Public returns the public JSON representation of ReachState.
@@ -348,9 +247,6 @@ func Public(r ReachState) map[string]any {
 	}
 	if r.Address != "" {
 		out["address"] = r.Address
-	}
-	if r.Waiting != "" {
-		out["waiting"] = r.Waiting
 	}
 	if r.Unknown {
 		out["unknown"] = true

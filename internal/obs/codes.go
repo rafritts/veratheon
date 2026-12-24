@@ -47,11 +47,12 @@ const (
 	WorkspaceArchived Code = "workspace_archived"
 
 	// Limits & SQL safety.
-	Timeout       Code = "timeout"
-	SizeCap       Code = "size_cap"
-	RateLimited   Code = "rate_limited"
-	NeedsConfirm  Code = "needs_confirm"
-	SQLNotAllowed Code = "sql_not_allowed"
+	Timeout              Code = "timeout"
+	SizeCap              Code = "size_cap"
+	RateLimited          Code = "rate_limited"
+	NeedsConfirm         Code = "needs_confirm"
+	SQLNotAllowed        Code = "sql_not_allowed"
+	TailscaleUnavailable Code = "tailscale_unavailable"
 )
 
 // Failure reports whether the code means Veratheon or what it depends on

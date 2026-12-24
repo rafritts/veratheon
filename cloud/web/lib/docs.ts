@@ -29,7 +29,7 @@ Veratheon is a self-hosted terminal multiplexer, local SQLite workspace engine, 
 
 - **macOS** (Apple Silicon or Intel) or **Linux** (x86_64 / arm64)
 - **tmux 3.4+** (\`brew install tmux\` on macOS, \`sudo apt install tmux\` on Debian/Ubuntu)
-- Optional: **Tailscale** for accessing your machine from your phone or other laptops
+- **Tailscale** installed and signed in (\`https://tailscale.com/download\`, \`tailscale up\`) with MagicDNS and HTTPS certificates enabled on your tailnet — required so remote shell access is encrypted end-to-end over your private WireGuard network
 
 ## 2. Install
 
@@ -56,7 +56,7 @@ veratheon version
 
 ## 3. Start the server
 
-Start Veratheon as a background service (\`launchd\` on macOS, \`systemd --user\` on Linux):
+Start Veratheon as a background service (\`launchd\` on macOS, \`systemd --user\` on Linux). On startup, Veratheon verifies Tailscale is running and automatically configures \`tailscale serve\` on port \`8372\`:
 
 \`\`\`sh
 veratheon start
@@ -69,7 +69,7 @@ To run in the foreground instead (useful while testing):
 veratheon serve
 \`\`\`
 
-Open \`http://127.0.0.1:8372\` in your browser. Any existing or newly created tmux sessions appear immediately with live WebSocket streaming, agent detection (Claude Code, Codex, Antigravity, and more), file browsing, and git diffs.
+Open the printed Tailscale HTTPS address (\`https://<host>.<tailnet>.ts.net:8372\`) from any device on your tailnet — or \`http://127.0.0.1:8372\` locally. Any existing or newly created tmux sessions appear immediately with live WebSocket streaming, agent detection (Claude Code, Codex, Antigravity, and more), file browsing, and git diffs.
 
 ## 4. Enable the menu bar / tray icon (optional)
 
@@ -105,15 +105,16 @@ You can open a host either:
 1. **Via Veratheon Cloud:** \`https://veratheon.com/app/<hostname>\` (one consistent URL across all your machines)
 2. **Directly:** \`https://<host>.<tailnet>.ts.net:8372\` (works with zero cloud account)
 
-## Option A: Existing Tailscale client (Recommended)
+## Automatic Tailscale Serve
 
-If your machine already runs the standard Tailscale app or daemon, publish Veratheon's loopback port over Tailscale HTTPS:
+Tailscale is a core requirement of Veratheon — remote shell access should always ride on private WireGuard encryption with real machine identity, never an open public port.
 
-\`\`\`sh
-tailscale serve --bg --https=8372 http://127.0.0.1:8372
-\`\`\`
+When you run \`veratheon start\` or \`veratheon serve\`, Veratheon automatically:
+1. Checks that the system Tailscale client is installed, running, and signed in with MagicDNS enabled.
+2. Checks \`tailscale serve status --json\` to see if port \`8372\` is already published.
+3. If not yet published, runs \`tailscale serve --bg --https=8372 http://127.0.0.1:8372\` for you automatically.
 
-Confirm reachability:
+Confirm reachability at any time:
 
 \`\`\`sh
 veratheon status
@@ -121,19 +122,7 @@ veratheon status
 
 Look for \`Reach: serve (https://<your-host>.<tailnet>.ts.net:8372)\`.
 
-## Option B: Built-in Tailscale node
-
-If you don't want to install the system Tailscale daemon on a host (for example, on a headless Linux box or container), Veratheon embeds \`tsnet\` directly in the binary:
-
-\`\`\`sh
-veratheon connect
-\`\`\`
-
-Pass \`--hostname my-box\` to choose a custom tailnet hostname. Disconnect at any time with:
-
-\`\`\`sh
-veratheon disconnect
-\`\`\`
+> Make sure **MagicDNS** and **HTTPS Certificates** are turned on in your [Tailscale DNS settings](https://login.tailscale.com/admin/dns). On Linux, if Tailscale asks for elevated operator access, run \`sudo tailscale set --operator=$USER\` once.
 
 ## How veratheon.com/app/[hostname] works
 
@@ -240,7 +229,7 @@ In the Veratheon web UI under **Settings → Agents**, you can toggle:
 
 Installing Veratheon provides three binaries:
 
-- \`veratheon\` — main server, CLI, Tailscale helper, workspace manager, and MCP stdio bridge
+- \`veratheon\` — main server, CLI, workspace manager, and MCP stdio bridge
 - \`veratheon-tray\` — native macOS menu bar / Linux system tray app
 - \`vthlog\` — structured JSON log reader for debugging (\`vthlog errors --since 15m\`)
 
@@ -254,8 +243,6 @@ Installing Veratheon provides three binaries:
 | \`veratheon restart\` | Restart the background server. |
 | \`veratheon status\` | Show server status, MCP endpoint, host ID, session count, Tailscale reachability, cloud link, workspaces, and tray state. |
 | \`veratheon logs [-f] [-n 100]\` | Print or follow recent server logs. |
-| \`veratheon connect [--hostname H]\` | Enable and connect the built-in \`tsnet\` Tailscale node. |
-| \`veratheon disconnect\` | Disconnect the built-in Tailscale node. |
 | \`veratheon login\` | Link this host to \`https://veratheon.com\` via OAuth device code. |
 | \`veratheon logout\` | Revoke the host token on \`veratheon.com\` and delete \`~/.veratheon/cloud.json\`. |
 | \`veratheon mcp\` | Run the unified MCP server over stdio. |
@@ -272,7 +259,6 @@ Installing Veratheon provides three binaries:
 | \`--config-dir\` | \`~/.veratheon\` | Directory for config, keys, and local workspaces. |
 | \`--tmux-socket\` | *(default socket)* | Private tmux server socket (\`tmux -L\`). |
 | \`--tag\` | \`main\` | Session ownership tag. |
-| \`--no-tailnet\` | \`false\` | Disable built-in Tailscale even if enabled in \`tailnet.json\`. |
 
 ## Environment variables
 
@@ -286,7 +272,6 @@ Installing Veratheon provides three binaries:
 | \`VERATHEON_SESSION\` | Target tmux session ID for MCP calls (auto-detected inside tmux). |
 | \`VERATHEON_TMUX_SOCKET\` | Default tmux \`-L\` socket name. |
 | \`VERATHEON_TAG\` | Session ownership tag (default \`main\`). |
-| \`VERATHEON_NO_TAILNET\` | Set to \`1\` to disable built-in Tailscale (\`tsnet\`) even if enabled in \`tailnet.json\`. |
 | \`VERATHEON_HOSTS\` | Comma-separated extra allowed \`Host\` header values. |
 | \`VERATHEON_PEERS_FIXED\` | Comma-separated static peer origins (disables Tailscale peer discovery). |
 
@@ -297,7 +282,6 @@ Installing Veratheon provides three binaries:
 | \`host.json\` | \`0600\` | Persistent host ID, display name, and accent color. |
 | \`agent.json\` | \`0600\` | Local port and bearer token for \`POST /mcp\` and \`veratheon mcp\`. |
 | \`cloud.json\` | \`0600\` | Control plane URL, heartbeat token, and per-host \`browserToken\` (created by \`veratheon login\`, removed by \`veratheon logout\`). |
-| \`tailnet.json\` | \`0600\` | Built-in \`tsnet\` configuration (only if \`veratheon connect\` is used). |
 | \`device-settings.json\` | \`0600\` | Per-device UI preferences (theme, font, key bar, sidebar width). |
 | \`store/\`, \`locks/\`, \`blobs/\`, \`cache/\` | \`0700\` | Embedded single-file SQLite workspaces, lock files, local blobs, and working cache. |
 | \`registry.json\` | \`0600\` | Local workspace slug registry. |`,
@@ -436,10 +420,9 @@ Veratheon does not sell or proxy LLM tokens. You run your own CLI subscriptions 
 
 \`8372\` spells **VERA** on a telephone keypad. You can change it anytime with \`veratheon serve --port <n>\` or \`VERATHEON_PORT=<n>\`.
 
-## Should I use \`tailscale serve\` or \`veratheon connect\`?
+## Why is Tailscale required?
 
-- **Use \`tailscale serve --bg --https=8372 http://127.0.0.1:8372\`** if Tailscale is already installed on the machine. It reuses your existing machine identity and HTTPS certificate cleanly.
-- **Use \`veratheon connect\`** on headless servers or containers where you don't want to install a system Tailscale daemon — Veratheon embeds \`tsnet\` directly inside the binary.
+Remote shell access to your machines is too important to leave to ad-hoc port forwarding or unencrypted LAN servers. Requiring the system Tailscale client gives every Veratheon host private WireGuard encryption, automatic HTTPS certificates, single-identity multi-host discovery, and native Tailscale SSH — and \`veratheon start\` configures \`tailscale serve\` automatically so you don't have to manage networking plumbing yourself.
 
 ## Can I guess someone else's \`veratheon.com/app/[slug]\` URL?
 

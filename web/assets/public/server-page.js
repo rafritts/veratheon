@@ -25,7 +25,7 @@ import { deviceId } from './agent.js';
 import { localHost, getHost, hostList, onHostsChange, setPresence, ago, remoteHostMode } from './hosts.js';
 import {
   uptime, when, stats, sessionWhat, sessionTitle, waitingWords, deviceWhere, deviceDoing, reachSummary, codeSpans,
-  serviceWords, machineTailscaleWords, builtInWords, logLine, sessionPlace,
+  serviceWords, machineTailscaleWords, logLine, sessionPlace,
 } from './server-words.js';
 
 const POLL_MS = 3000;
@@ -585,10 +585,8 @@ function drawTailscale(animate) {
     rows.push({ k: 'Address', v: codeSpans(r.detail) });
     if (r.via) rows.push({ k: 'By way of', v: r.via.charAt(0).toUpperCase() + r.via.slice(1) });
   } else if (r.detail) rows.push({ k: 'Why', v: r.detail });
-  rows.push({ k: 'This machine’s Tailscale', v: machineTailscaleWords(data.tailscale?.machine) });
-  rows.push({ k: 'Built-in Tailscale', v: builtInWords(data.tailscale?.builtIn) });
-  for (const [k, v] of data.tailscale?.builtIn?.rows || []) rows.push({ k, v: codeSpans(v), sub: true });
-  lists.tailscale.update(rows.map((m) => ({ key: m.sub ? `b:${m.k}` : m.k, model: m })), DRAW.kv);
+  rows.push({ k: 'Tailscale', v: machineTailscaleWords(data.tailscale?.machine) });
+  lists.tailscale.update(rows.map((m) => ({ key: m.k, model: m })), DRAW.kv);
   // What to run: the command on a line of its own, to copy.
   const next = $('#srv-tailscale .srv-next');
   const text = r.tone === 'ok' ? '' : r.next;

@@ -11,6 +11,10 @@ if ! command -v tmux >/dev/null 2>&1; then
   echo "veratheon: tmux 3.4+ is required (brew install tmux / apt install tmux)." >&2
   exit 1
 fi
+if ! command -v tailscale >/dev/null 2>&1 && [ ! -x "/Applications/Tailscale.app/Contents/MacOS/Tailscale" ]; then
+  echo "veratheon: Tailscale is required (https://tailscale.com/download)." >&2
+  exit 1
+fi
 if ! command -v go >/dev/null 2>&1; then
   echo "veratheon: Go 1.24+ is required to build from source (https://go.dev/dl)." >&2
   exit 1
@@ -34,8 +38,7 @@ echo "Building veratheon, vthlog, and veratheon-tray..."
 
 echo ""
 echo "Installed to $PREFIX. Quick start:"
-echo "  veratheon start      # start on http://127.0.0.1:8372"
-echo "  veratheon connect    # enable remote access via Tailscale"
+echo "  veratheon start      # start on :8372 & auto-publish via Tailscale Serve"
 echo "  veratheon login      # link this machine to veratheon.com"
 echo "  veratheon tray on    # macOS menu bar / Linux tray icon"
 `;

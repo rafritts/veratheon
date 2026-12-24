@@ -5,8 +5,7 @@
 Single pure-Go binary (`cmd/veratheon`) with embedded vanilla JS/CSS + xterm.js frontend (`web/assets/`, embedded via `web/embed.go`):
 
 - `internal/app/`: HTTP/WS router, security guards (Host/Origin/CORS/Sec-Fetch-Site/CSP), static asset injection, server overview, push announcements, graceful shutdown.
-- `internal/mux/`: Terminal multiplexer core (`tmux`, `control`, `input`, `tty`, `agents`, `preview`, `attention`, `files`, `hostcfg`, `agenthub`, `peers`, `push`, `sessions`).
-- `internal/tailnet/`: In-process `tsnet` Tailscale node, caller gate, and loopback proxy.
+- `internal/mux/`: Terminal multiplexer core (`tmux`, `control`, `input`, `tty`, `agents`, `preview`, `attention`, `files`, `hostcfg`, `agenthub`, `peers`, `push`, `sessions`) including required system Tailscale preflight & automatic `tailscale serve`.
 - `internal/localws/` + `internal/storage/fsstore` + `internal/storage/fslock` + `internal/blobs/fsblobs`: Zero-cloud local Veratheon SQLite workspace engine under `~/.veratheon/`.
 - `internal/mcp/unified/`: Single unified MCP server (Streamable HTTP `POST /mcp` + stdio bridge `veratheon mcp`). Exposes 6 core verbs (`enter`, `terminal`, `show`, `device`, `notify`, `ask`) by default and dynamically adds Veratheon workspace verbs when a workspace is attached.
 - `cloud/web/`: Next.js control plane (`https://veratheon.com`) backed by Supabase Auth + RLS (`cloud/supabase/`). Static multiplexer shell is synced from `web/assets/` via `make sync-cloud`.

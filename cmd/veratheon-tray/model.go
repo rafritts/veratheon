@@ -10,13 +10,12 @@ import (
 const maxSessions = 8
 
 const (
-	ActOpen    = "open"
-	ActCopy    = "copy"
-	ActRun     = "run"
-	ActConnect = "connect"
-	ActLogin   = "login"
-	ActNotify  = "notify"
-	ActQuit    = "quit"
+	ActOpen   = "open"
+	ActCopy   = "copy"
+	ActRun    = "run"
+	ActLogin  = "login"
+	ActNotify = "notify"
+	ActQuit   = "quit"
 )
 
 type Item struct {
@@ -132,7 +131,7 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-var busyWords = map[string]string{"restart": "Restarting…", "start": "Starting…", "connect": "Connecting…"}
+var busyWords = map[string]string{"restart": "Restarting…", "start": "Starting…"}
 
 var digitsRE = regexp.MustCompile(`^\d+$`)
 var runRE = regexp.MustCompile(`^(?:Run|Check): (.+?)(?:\s{2,}\(.*\))?$`)
@@ -240,11 +239,7 @@ func BuildModel(in Inputs) Model {
 				g3 = append(g3, Item{Key: "why", Label: clip(capital(r.Why), 60), Tip: r.Why})
 			}
 			next := r.Next
-			wantsConnect := strings.Contains(next, "veratheon connect")
-			if wantsConnect && in.HaveCommand {
-				g3 = append(g3, Item{Key: "connect", Label: "Connect…", Tip: "Runs veratheon connect and opens the sign-in link", Enabled: idle, Action: ActConnect})
-			}
-			if mm := runRE.FindStringSubmatch(next); mm != nil && !wantsConnect {
+			if mm := runRE.FindStringSubmatch(next); mm != nil {
 				cmd := mm[1]
 				if i := strings.Index(cmd, ". If it is not served, run: "); i >= 0 {
 					cmd = cmd[i+len(". If it is not served, run: "):]
@@ -257,7 +252,7 @@ func BuildModel(in Inputs) Model {
 			} else if u := urlRE.FindString(next); u != "" {
 				g3 = append(g3, Item{Key: "next", Label: clip(next, 60), Tip: next})
 				g3 = append(g3, Item{Key: "link", Label: "Open " + hostOf(u) + "…", Enabled: true, Action: ActOpen, Arg: u})
-			} else if next != "" && !(wantsConnect && in.HaveCommand) {
+			} else if next != "" {
 				g3 = append(g3, Item{Key: "next", Label: clip(next, 60), Tip: next})
 			}
 		}

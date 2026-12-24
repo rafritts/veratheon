@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -57,7 +56,6 @@ func copyText(s string) error {
 var actionTimeout = map[string]time.Duration{
 	"start":   2 * time.Minute,
 	"restart": 3 * time.Minute,
-	"connect": 2 * time.Minute,
 }
 
 func runVeratheon(command []string, args ...string) (string, int, error) {
@@ -102,18 +100,6 @@ func (l *limited) Write(p []byte) (int, error) {
 		}
 	}
 	return len(p), nil
-}
-
-var signInRE = regexp.MustCompile(`https://\S+`)
-
-func connectResult(out string, code int) (link, words string) {
-	if code == 0 {
-		return "", "Connected"
-	}
-	if link = signInRE.FindString(out); link != "" {
-		return link, "Sign in, in the browser"
-	}
-	return "", "Connect failed: see veratheon status"
 }
 
 func resultWords(action string, code int, err error) string {

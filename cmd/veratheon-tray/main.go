@@ -257,11 +257,8 @@ func (a *App) click(it Item) {
 		} else {
 			a.setResult("Copied", 4*time.Second)
 		}
-	case ActRun, ActConnect:
+	case ActRun:
 		action := it.Arg
-		if it.Action == ActConnect {
-			action = "connect"
-		}
 		a.mu.Lock()
 		if a.busy != "" {
 			a.mu.Unlock()
@@ -297,21 +294,9 @@ func (a *App) click(it Item) {
 
 func (a *App) runAction(action string) {
 	a.log.Printf("running: veratheon %s", action)
-	out, code, err := runVeratheon(a.command, action)
+	_, code, err := runVeratheon(a.command, action)
 	a.log.Printf("veratheon %s: exit %d%s", action, code, map[bool]string{true: " (" + fmt.Sprint(err) + ")", false: ""}[err != nil])
-	var words string
-	if action == "connect" {
-		link, w := connectResult(out, code)
-		words = w
-		if link != "" {
-			if e := openURL(link); e != nil {
-				a.log.Printf("open sign-in link: %v", e)
-				words = "Run veratheon connect in a terminal to sign in"
-			}
-		}
-	} else {
-		words = resultWords(action, code, err)
-	}
+	words := resultWords(action, code, err)
 	a.mu.Lock()
 	a.busy = ""
 	a.mu.Unlock()

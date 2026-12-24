@@ -19,7 +19,7 @@ import (
 	"github.com/rafritts/veratheon/internal/localws"
 	"github.com/rafritts/veratheon/internal/mcp/unified"
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon/internal/tailnet"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 func pidFile(dir string) string { return filepath.Join(dir, "server.pid") }
@@ -60,21 +60,32 @@ func cmdStart(args []string) error {
 		return nil
 	}
 
+	tsOrigin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), *port, 15*time.Second)
+	if err != nil {
+		return err
+	}
+
 	// Prefer launchd/systemd if installed as a user service.
 	if runtime.GOOS == "darwin" {
 		plist := launchdPlistPath()
 		if _, err := os.Stat(plist); err == nil {
 			_ = exec.Command("launchctl", "load", "-w", plist).Run()
-			fmt.Println("Started Veratheon via launchd.")
-			return waitReady(*port, 0)
+			if err := waitReady(*port, 0); err != nil {
+				return err
+			}
+			fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
+			return nil
 		}
 	}
 	if runtime.GOOS == "linux" {
 		unit := systemdUnitPath()
 		if _, err := os.Stat(unit); err == nil {
 			_ = exec.Command("systemctl", "--user", "start", "veratheon.service").Run()
-			fmt.Println("Started Veratheon via systemd.")
-			return waitReady(*port, 0)
+			if err := waitReady(*port, 0); err != nil {
+				return err
+			}
+			fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
+			return nil
 		}
 	}
 
@@ -100,7 +111,7 @@ func cmdStart(args []string) error {
 		_ = os.Remove(pidFile(*configDir))
 		return err
 	}
-	fmt.Printf("Started Veratheon (pid %d) on http://127.0.0.1:%d\n", cmd.Process.Pid, *port)
+	fmt.Printf("Started Veratheon (pid %d) on %s (local: http://127.0.0.1:%d)\n", cmd.Process.Pid, tsOrigin, *port)
 	return nil
 }
 
@@ -298,81 +309,6 @@ func cmdLogs(args []string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
-}
-
-func cmdConnect(args []string) error {
-	fs := flag.NewFlagSet("connect", flag.ContinueOnError)
-	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
-	hostname := fs.String("hostname", "", "Tailscale device hostname")
-	authKey := fs.String("auth-key", "", "Optional Tailscale auth key (never persisted)")
-	port := fs.Int("port", envInt("VERATHEON_PORT", 8372), "Local Veratheon server port")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	hn := strings.TrimSpace(*hostname)
-	if hn == "" {
-		hn = "veratheon-" + strings.ToLower(hostcfg.DefaultName())
-	}
-	cfg := app.TailnetFileConfig{Enabled: true, Hostname: hn}
-	if err := hostcfg.WriteJSON(*configDir, "tailnet.json", cfg); err != nil {
-		return err
-	}
-	fmt.Printf("Enabled built-in Tailscale as %q.\n", hn)
-	fmt.Println("Connecting to Tailscale...")
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	node, err := tailnet.Start(ctx, tailnet.Config{
-		StateDir:   filepath.Join(*configDir, "tailnet", "state"),
-		Hostname:   hn,
-		TargetPort: *port,
-	})
-	if err != nil {
-		return err
-	}
-	defer node.Close()
-
-	if *authKey != "" {
-		if err := node.LoginWithKey(ctx, *authKey); err != nil {
-			return err
-		}
-	} else {
-		if url, err := node.StartLogin(ctx); err == nil && url != "" {
-			fmt.Printf("\nOpen this link to sign in:\n  %s\n\nWaiting for sign-in...\n", url)
-		}
-	}
-	for i := 0; i < 60; i++ {
-		st, err := node.Status(ctx)
-		if err == nil && st.SignedIn {
-			fmt.Printf("Connected! Reachable at %s\n", st.Origin)
-			if len(st.Missing) > 0 {
-				fmt.Printf("Tailnet settings needed: %s\n", strings.Join(st.Missing, ", "))
-			}
-			fmt.Println("Restart the server so it serves on this tailnet address: veratheon restart")
-			return nil
-		}
-		if err == nil && st.AuthURL != "" && i == 0 && *authKey == "" {
-			fmt.Printf("Sign-in URL: %s\n", st.AuthURL)
-		}
-		time.Sleep(2 * time.Second)
-	}
-	fmt.Println("Still waiting for sign-in; check status with: veratheon status")
-	return nil
-}
-
-func cmdDisconnect(args []string) error {
-	fs := flag.NewFlagSet("disconnect", flag.ContinueOnError)
-	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	var cfg app.TailnetFileConfig
-	_ = hostcfg.ReadJSON(*configDir, "tailnet.json", &cfg)
-	cfg.Enabled = false
-	if err := hostcfg.WriteJSON(*configDir, "tailnet.json", cfg); err != nil {
-		return err
-	}
-	fmt.Println("Disabled built-in Tailscale. Run `veratheon restart` to apply.")
-	return nil
 }
 
 func launchdPlistPath() string {

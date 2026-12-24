@@ -1,5 +1,5 @@
 // Command veratheon is the single-binary Veratheon terminal multiplexer,
-// local SQLite workspace engine, in-process Tailscale node, and unified MCP server.
+// local SQLite workspace engine, and unified MCP server.
 package main
 
 import (
@@ -47,10 +47,6 @@ func main() {
 		err = cmdStatus(args)
 	case "logs":
 		err = cmdLogs(args)
-	case "connect":
-		err = cmdConnect(args)
-	case "disconnect":
-		err = cmdDisconnect(args)
 	case "login":
 		err = cmdLogin(args)
 	case "logout":
@@ -90,8 +86,6 @@ Usage:
   veratheon restart                 Restart the background server
   veratheon status                  Show server status, reachability, and local workspaces
   veratheon logs [-f] [-n 100]      Show recent server logs
-  veratheon connect [--hostname H]  Connect built-in Tailscale for remote access
-  veratheon disconnect              Disconnect built-in Tailscale
   veratheon login                   Link this host to Veratheon Cloud (veratheon.com)
   veratheon logout                  Unlink this host from Veratheon Cloud
   veratheon mcp                     Run the unified MCP server over stdio
@@ -109,7 +103,6 @@ func cmdServe(args []string) error {
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config and data directory")
 	tmuxSocket := fs.String("tmux-socket", os.Getenv("VERATHEON_TMUX_SOCKET"), "Private tmux server socket (-L)")
 	tag := fs.String("tag", os.Getenv("VERATHEON_TAG"), "Session ownership tag (default: main)")
-	noTailnet := fs.Bool("no-tailnet", false, "Disable built-in Tailscale even if enabled in tailnet.json")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -133,18 +126,17 @@ func cmdServe(args []string) error {
 	}
 
 	srv, err := app.New(app.Config{
-		ConfigDir:      *configDir,
-		Port:           *port,
-		PeerPort:       *peerPort,
-		TmuxSocket:     *tmuxSocket,
-		Tag:            *tag,
-		ExtraHosts:     extraHosts,
-		FixedPeers:     fixedPeers,
-		HasFixed:       hasFixed,
-		SelfOrigin:     os.Getenv("VERATHEON_SELF_ORIGIN"),
-		PushAllowHTTP:  os.Getenv("VERATHEON_PUSH_ALLOW_HTTP") != "",
-		PushContact:    os.Getenv("VERATHEON_PUSH_CONTACT"),
-		DisableTailnet: *noTailnet,
+		ConfigDir:     *configDir,
+		Port:          *port,
+		PeerPort:      *peerPort,
+		TmuxSocket:    *tmuxSocket,
+		Tag:           *tag,
+		ExtraHosts:    extraHosts,
+		FixedPeers:    fixedPeers,
+		HasFixed:      hasFixed,
+		SelfOrigin:    os.Getenv("VERATHEON_SELF_ORIGIN"),
+		PushAllowHTTP: os.Getenv("VERATHEON_PUSH_ALLOW_HTTP") != "",
+		PushContact:   os.Getenv("VERATHEON_PUSH_CONTACT"),
 		Build: app.BuildInfo{
 			ID:          buildVersion,
 			Git:         buildGit,

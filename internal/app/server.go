@@ -1,5 +1,5 @@
 // Package app wires the Veratheon terminal multiplexer, local workspace engine,
-// in-process Tailscale node, and unified MCP endpoint into one HTTP/WS server.
+// Tailscale reachability, and unified MCP endpoint into one HTTP/WS server.
 package app
 
 import (
@@ -25,7 +25,6 @@ import (
 	"github.com/rafritts/veratheon/internal/mux/push"
 	"github.com/rafritts/veratheon/internal/mux/sessions"
 	"github.com/rafritts/veratheon/internal/mux/tmux"
-	"github.com/rafritts/veratheon/internal/tailnet"
 	"github.com/rafritts/veratheon/web"
 )
 
@@ -39,22 +38,22 @@ type BuildInfo struct {
 
 // Config configures a Veratheon Server instance.
 type Config struct {
-	ConfigDir      string
-	Port           int
-	PeerPort       int
-	TmuxBin        string
-	TmuxSocket     string
-	Tag            string
-	ExtraHosts     []string
-	FixedPeers     []string
-	HasFixed       bool
-	SelfOrigin     string
-	PushAllowHTTP  bool
-	PushContact    string
-	Build          BuildInfo
-	DisableLocalWS bool
-	DisableTailnet bool
-	Logf           func(string, ...any)
+	ConfigDir          string
+	Port               int
+	PeerPort           int
+	TmuxBin            string
+	TmuxSocket         string
+	Tag                string
+	ExtraHosts         []string
+	FixedPeers         []string
+	HasFixed           bool
+	SelfOrigin         string
+	PushAllowHTTP      bool
+	PushContact        string
+	Build              BuildInfo
+	DisableLocalWS     bool
+	SkipTailscaleCheck bool
+	Logf               func(string, ...any)
 }
 
 // Server is the unified Veratheon HTTP, WebSocket, workspace, and MCP server.
@@ -86,11 +85,11 @@ type Server struct {
 	iconsFS  fs.FS
 	vendorFS fs.FS
 
-	mu          sync.Mutex
-	boundPort   int
-	httpSrv     *http.Server
-	tailnetNode *tailnet.Node
-	mcpHandler  http.Handler
+	mu         sync.Mutex
+	boundPort  int
+	httpSrv    *http.Server
+	mcpHandler http.Handler
+	tsBin      string
 
 	wsMu      sync.Mutex
 	wsClients map[*wsClient]struct{}
@@ -231,6 +230,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.HasFixed {
 		askMach = false
 	}
+	s.tsBin = tsBin
 	askTS := func() *peers.TailscaleStatusData {
 		if !askMach || tsBin == "" {
 			return nil
@@ -242,15 +242,6 @@ func New(cfg Config) (*Server, error) {
 	s.hostNames = peers.NewHostNames(peers.HostNamesConfig{
 		Extra:  cfg.ExtraHosts,
 		Status: askTS,
-		Helper: s.builtInHostNames,
-		HelperStatus: func() string {
-			names := s.builtInHostNames()
-			if len(names) > 0 {
-				return names[0]
-			}
-			return ""
-		},
-		HelperOn: func() bool { return s.tailnetConfig().Enabled },
 	})
 	s.peers = peers.NewManager(peers.ManagerConfig{
 		ConfigDir: cfg.ConfigDir,
@@ -273,7 +264,6 @@ func New(cfg Config) (*Server, error) {
 		},
 		TSBin:   tsBin,
 		AskMach: askMach,
-		BuiltIn: s.builtInStatus,
 	})
 
 	s.attention.OnChange(func() {
@@ -340,18 +330,31 @@ func (s *Server) RefreshLists() {
 	s.broadcastAttention()
 }
 
-// ListenAndServe binds 127.0.0.1:Port, starts background services (and optional
-// built-in tailnet), and serves until ctx is cancelled.
+// ListenAndServe binds 127.0.0.1:Port, verifies and configures Tailscale Serve,
+// starts background services, and serves until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context) error {
-	s.sessions.ReleaseStaleSizes(ctx)
-	s.hostNames.Start()
-	s.peers.Start()
-
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.cfg.Port))
 	if err != nil {
 		return err
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
+
+	var tsOrigin string
+	if !s.cfg.SkipTailscaleCheck && !s.cfg.HasFixed {
+		origin, st, tsErr := peers.EnsureTailscaleServe(s.tsBin, port, 15*time.Second)
+		if tsErr != nil {
+			_ = ln.Close()
+			return tsErr
+		}
+		tsOrigin = origin
+		s.observeTailscale(st)
+		s.hostNames.Observe(st)
+	}
+
+	s.sessions.ReleaseStaleSizes(ctx)
+	s.hostNames.Start()
+	s.peers.Start()
+
 	s.mu.Lock()
 	s.boundPort = port
 	s.httpSrv = &http.Server{
@@ -362,9 +365,10 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	srv := s.httpSrv
 	s.mu.Unlock()
 
-	s.logf("veratheon listening on http://127.0.0.1:%d (tmux: %s)", port, s.tmux.Bin)
-	if !s.cfg.DisableTailnet {
-		s.maybeStartTailnet(ctx, port)
+	if tsOrigin != "" {
+		s.logf("veratheon listening on http://127.0.0.1:%d (tailscale: %s, tmux: %s)", port, tsOrigin, s.tmux.Bin)
+	} else {
+		s.logf("veratheon listening on http://127.0.0.1:%d (tmux: %s)", port, s.tmux.Bin)
 	}
 	go s.startCloudHeartbeat(ctx)
 
@@ -389,14 +393,9 @@ func (s *Server) Close() {
 	s.peers.Stop()
 
 	s.mu.Lock()
-	tn := s.tailnetNode
-	s.tailnetNode = nil
 	srv := s.httpSrv
 	s.mu.Unlock()
 
-	if tn != nil {
-		tn.Close()
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	s.sizes.ReleaseAll(ctx)

@@ -33,34 +33,27 @@ func DefaultHostNameTimings() HostNameTimings {
 }
 
 // HostNames validates incoming HTTP Host headers against loopback, configured
-// extra hosts, this machine's Tailscale names, and the built-in tailnet device.
+// extra hosts, and this machine's Tailscale names.
 type HostNames struct {
-	mu           sync.Mutex
-	extras       map[string]bool
-	statusFn     func() *TailscaleStatusData
-	helperFn     func() []string
-	helperPollFn func() string
-	helperOnFn   func() bool
-	timings      HostNameTimings
+	mu       sync.Mutex
+	extras   map[string]bool
+	statusFn func() *TailscaleStatusData
+	timings  HostNameTimings
 
-	tsNames    map[string]bool
-	helperName string
-	learnedAt  time.Time
-	lastAsked  time.Time
-	askSeq     int
-	inflight   chan struct{}
-	stopCh     chan struct{}
-	stopped    bool
+	tsNames   map[string]bool
+	learnedAt time.Time
+	lastAsked time.Time
+	askSeq    int
+	inflight  chan struct{}
+	stopCh    chan struct{}
+	stopped   bool
 }
 
 // HostNamesConfig configures a HostNames validator.
 type HostNamesConfig struct {
-	Extra        []string
-	Status       func() *TailscaleStatusData
-	Helper       func() []string
-	HelperStatus func() string
-	HelperOn     func() bool
-	Timings      HostNameTimings
+	Extra   []string
+	Status  func() *TailscaleStatusData
+	Timings HostNameTimings
 }
 
 // NewHostNames constructs a HostNames validator.
@@ -89,14 +82,11 @@ func NewHostNames(cfg HostNamesConfig) *HostNames {
 		}
 	}
 	return &HostNames{
-		extras:       extras,
-		statusFn:     cfg.Status,
-		helperFn:     cfg.Helper,
-		helperPollFn: cfg.HelperStatus,
-		helperOnFn:   cfg.HelperOn,
-		timings:      t,
-		tsNames:      map[string]bool{},
-		stopped:      true,
+		extras:   extras,
+		statusFn: cfg.Status,
+		timings:  t,
+		tsNames:  map[string]bool{},
+		stopped:  true,
 	}
 }
 
@@ -117,44 +107,13 @@ func (h *HostNames) Observe(st *TailscaleStatusData) bool {
 	return true
 }
 
-func (h *HostNames) noteHelperLocked(names []string) {
-	if len(names) > 0 {
-		if n := DNSName(names[0]); n != "" {
-			h.helperName = n
-		}
-	}
-}
-
 func (h *HostNames) known(host string) bool {
 	if loopbackHosts[host] || h.extras[host] {
 		return true
 	}
-	var live []string
-	if h.helperFn != nil {
-		live = h.helperFn()
-	}
-	helperOn := true
-	if h.helperOnFn != nil {
-		helperOn = h.helperOnFn()
-	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.tsNames[host] {
-		return true
-	}
-	h.noteHelperLocked(live)
-	for _, n := range live {
-		if DNSName(n) == host {
-			return true
-		}
-	}
-	if h.helperName != "" && h.helperName == host {
-		if helperOn {
-			return true
-		}
-		h.helperName = ""
-	}
-	return false
+	return h.tsNames[host]
 }
 
 func (h *HostNames) ask() <-chan struct{} {
@@ -177,26 +136,9 @@ func (h *HostNames) ask() <-chan struct{} {
 			h.mu.Unlock()
 			close(ch)
 		}()
-		var wg sync.WaitGroup
 		if h.statusFn != nil {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				h.Observe(h.statusFn())
-			}()
+			h.Observe(h.statusFn())
 		}
-		if h.helperPollFn != nil {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				if n := DNSName(h.helperPollFn()); n != "" {
-					h.mu.Lock()
-					h.helperName = n
-					h.mu.Unlock()
-				}
-			}()
-		}
-		wg.Wait()
 	}()
 	return ch
 }
@@ -245,7 +187,7 @@ func (h *HostNames) Check(header string) string {
 		}
 	}
 	h.mu.Lock()
-	learned := !h.learnedAt.IsZero() || h.helperName != ""
+	learned := !h.learnedAt.IsZero()
 	h.mu.Unlock()
 	if learned {
 		return "refused"

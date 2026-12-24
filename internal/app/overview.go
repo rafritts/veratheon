@@ -107,26 +107,6 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 
 	reachObj := peers.Public(reachState)
 	reachObj["words"] = peers.Words(reachState, s.Port())
-	builtInOn, builtInSt := s.builtInStatus()
-	builtInHeading := "Off"
-	builtInRows := [][]string{}
-	if builtInOn {
-		cfg := s.tailnetConfig()
-		builtInRows = append(builtInRows, []string{"Hostname", cfg.Hostname})
-		if peers.BuiltInConnected(builtInSt) {
-			builtInHeading = "Connected"
-			if addr := peers.HelperAddress(builtInSt); addr != "" {
-				builtInRows = append(builtInRows, []string{"Address", addr})
-			}
-		} else if builtInSt != nil {
-			builtInHeading = "Pending (" + builtInSt.BackendState + ")"
-			if len(builtInSt.Missing) > 0 {
-				builtInRows = append(builtInRows, []string{"Needs", strings.Join(builtInSt.Missing, ", ")})
-			}
-		} else {
-			builtInHeading = "Starting"
-		}
-	}
 
 	s.mu.Lock()
 	mcpMounted := s.mcpHandler != nil
@@ -159,7 +139,6 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 		"reach":      reachObj,
 		"tailscale": map[string]any{
 			"machine": tsMachine,
-			"builtIn": map[string]any{"on": builtInOn, "heading": builtInHeading, "rows": builtInRows, "built": true},
 		},
 		"peers": visiblePeers,
 		"agents": map[string]any{

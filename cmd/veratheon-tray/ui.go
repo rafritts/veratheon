@@ -10,7 +10,7 @@ import (
 var slotKeys = [4][]string{
 	{"state", "session0", "session1", "session2", "session3", "session4", "session5", "session6", "session7", "more"},
 	{"open", "server"},
-	{"address", "copy", "reach", "why", "connect", "next", "copycmd", "link", "start", "restart", "nocommand"},
+	{"address", "copy", "reach", "why", "next", "copycmd", "link", "start", "restart", "nocommand"},
 	{"notify", "login", "quit"},
 }
 

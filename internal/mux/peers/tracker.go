@@ -12,7 +12,6 @@ type ReachTracker struct {
 	askStatus func() *TailscaleStatusData
 	tsBin     string
 	askMach   bool
-	builtInFn func() (bool, *BuiltInStatus)
 	ttl       time.Duration
 	timeout   time.Duration
 
@@ -27,7 +26,6 @@ type ReachTrackerConfig struct {
 	AskStatus func() *TailscaleStatusData
 	TSBin     string
 	AskMach   bool
-	BuiltIn   func() (bool, *BuiltInStatus)
 	TTL       time.Duration
 	Timeout   time.Duration
 }
@@ -47,7 +45,6 @@ func NewReachTracker(cfg ReachTrackerConfig) *ReachTracker {
 		askStatus: cfg.AskStatus,
 		tsBin:     cfg.TSBin,
 		askMach:   cfg.AskMach,
-		builtInFn: cfg.BuiltIn,
 		ttl:       ttl,
 		timeout:   to,
 	}
@@ -95,11 +92,6 @@ func (t *ReachTracker) Get(fresh bool) ReachState {
 	t.pending = ch
 	t.mu.Unlock()
 
-	var builtInOn bool
-	var builtIn *BuiltInStatus
-	if t.builtInFn != nil {
-		builtInOn, builtIn = t.builtInFn()
-	}
 	var st *TailscaleStatusData
 	var serve map[string]any
 	if t.askMach {
@@ -112,7 +104,7 @@ func (t *ReachTracker) Get(fresh bool) ReachState {
 			serve = TailscaleRawJSON(t.tsBin, []string{"serve", "status", "--json"}, t.timeout)
 		}
 	}
-	res := DecideReach(builtInOn, builtIn, t.askMach, st, serve, t.Port())
+	res := DecideReach(t.askMach, st, serve, t.Port())
 
 	t.mu.Lock()
 	t.last = &res

@@ -20,7 +20,6 @@ func newTestServer(t *testing.T) *Server {
 		Port:           8372,
 		HasFixed:       true,
 		DisableLocalWS: true,
-		DisableTailnet: true,
 		Build:          BuildInfo{ID: "test-build-1"},
 		Logf:           func(string, ...any) {},
 	})
