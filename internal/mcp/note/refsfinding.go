@@ -10,12 +10,11 @@ import (
 )
 
 // refsFinding is what the checked: line says about stored references:
-// "#general/plan, @sales-bot found", "#general/plan found, 1 not found
+// "#general/plan, @tyrant found", "#general/plan found, 1 not found
 // (#finance/q4-sumary; nearest: #finance/q4-summary)", and "" when the
 // text has none: a receipt says nothing of references it did not find,
-// and names the ones it did. absent are row references whose
-// row the writer cannot see now: not there, or in a table it may not
-// read, said the same way.
+// and names the ones it did. absent are row references whose row does
+// not currently exist.
 func refsFinding(rows []store.StoredRef, nearest map[string]string, absent []string, skipped int) string {
 	if len(rows) == 0 {
 		return ""

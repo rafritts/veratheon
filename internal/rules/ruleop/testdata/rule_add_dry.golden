@@ -5,7 +5,7 @@ existing notes that would break it: 2
 
 ── veratheon ───────────────────────────────────
   did:        library rule add  Rule 1 on folder general/reports/  · dry run: not applied
-  where:      area general · custodian you (the librarian)
+  where:      area general
   changed:    new Rule: headings, headings "Summary"; says "Every report opens with a summary."
   checked:    existing notes: 3 notes under general/reports/, 2 would break it (listed above); they are not changed or refused, but their next write must satisfy it or declare
   undo:       library op=rule action=remove id=1

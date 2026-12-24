@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
@@ -17,27 +16,25 @@ import (
 // "new to you") lists.
 const plateShown = 5
 
-// Plate is the briefing's block on issues: what is assigned to the bot or
-// its groups, the issues that concern it where someone else acted after it
-// last read or acted on them, and how many are active and how many of those
-// wait for anyone. It is "" for a caller that may not read issues, or when
-// there is nothing to say. Calls
-// are the next calls it suggests, first first.
+// Plate is the briefing's block on issues: what is assigned to the caller,
+// the issues that concern it where someone else acted after it last read
+// or acted on them, and how many are active and how many of those are
+// unassigned. It is "" when there is nothing to say. Calls are the next
+// calls it suggests, first first.
 //
 // "Last read" comes from the trail, which keeps calls in detail for
 // LogKept and receives a read with the next write; an issue read so long
 // ago that the trail no longer holds it shows as new again.
 func Plate(ctx context.Context, conn *sql.Conn, who workspace.Caller, now time.Time) (string, []answer.Call, error) {
-	gw := grants.Who{ID: who.ID, Name: who.Name, Kind: who.Kind, Rank: who.Rank, Groups: who.Groups}
-	if ok, err := MayRead(ctx, conn, who); err != nil || !ok || who.ID == "" {
-		return "", nil, err
+	if who.ID == "" {
+		return "", nil, nil
 	}
-	mine := store.IssueFilter{Principal: who.ID, Groups: who.Groups}
+	mine := store.IssueFilter{Principal: who.ID}
 	counts, err := store.IssueCounts(ctx, conn, mine)
 	if err != nil {
 		return "", nil, err
 	}
-	concerning, err := store.IssuesConcerning(ctx, conn, who.ID, who.Groups)
+	concerning, err := store.IssuesConcerning(ctx, conn, who.ID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -52,7 +49,7 @@ func Plate(ctx context.Context, conn *sql.Conn, who workspace.Caller, now time.T
 	var lines []string
 	var calls []answer.Call
 	if activeOf(counts) > 0 {
-		lines = append(lines, fmt.Sprintf("  assigned to you or your groups: %s · issue op=list for=me", countLine(map[string]int{
+		lines = append(lines, fmt.Sprintf("  assigned to you: %s · issue op=list for=me", countLine(map[string]int{
 			store.IssueInProgress: counts[store.IssueInProgress], store.IssueOpen: counts[store.IssueOpen], store.IssueBlocked: counts[store.IssueBlocked]})))
 		calls = append(calls, answer.C("issue", "list", "for", "me"))
 	}
@@ -113,21 +110,14 @@ func Plate(ctx context.Context, conn *sql.Conn, who workspace.Caller, now time.T
 	}
 	if n := activeOf(all); n > 0 {
 		s := "  " + answer.Count(n, "active issue") + " · issue op=list"
-		w, err := grants.Decide(ctx, conn, gw, grants.Write, folder)
+		free, err := store.IssueCounts(ctx, conn, store.IssueFilter{Unassigned: true})
 		if err != nil {
 			return "", nil, err
 		}
-		if w.Allowed && !w.Override {
-			free, err := store.IssueCounts(ctx, conn, store.IssueFilter{Unassigned: true})
-			if err != nil {
-				return "", nil, err
-			}
-			if u := activeOf(free); u > 0 {
-				s += fmt.Sprintf(" · %d unassigned · issue op=list for=none", u)
-			}
+		if u := activeOf(free); u > 0 {
+			s += fmt.Sprintf(" · %d unassigned · issue op=list for=none", u)
 		}
-		// Alone it is not the bot's plate: a sweeper read "Your plate
-		// (issues): 5 active issues" as five issues of its own.
+		// Alone it is not the caller's plate.
 		if len(lines) == 0 {
 			return "Issues:" + strings.TrimPrefix(s, " "), nil, nil
 		}
@@ -148,16 +138,8 @@ func closedIssue(i store.Issue) bool {
 	return i.Status == store.IssueDone || i.Status == store.IssueDropped
 }
 
-// MayRead says, recording nothing, whether a caller may read issues: for a
-// briefing, which has no transaction to decide in.
-func MayRead(ctx context.Context, conn *sql.Conn, who workspace.Caller) (bool, error) {
-	gw := grants.Who{ID: who.ID, Name: who.Name, Kind: who.Kind, Rank: who.Rank, Groups: who.Groups}
-	d, err := grants.Decide(ctx, conn, gw, grants.Read, folder)
-	return err == nil && d.Allowed, err
-}
-
 // plateLine is one issue someone else acted on: what happened, by whom,
-// when, and why it concerns the bot.
+// when, and why it concerns the caller.
 func plateLine(a store.IssueActivity, isNew bool, names map[string]string, who workspace.Caller, now time.Time) string {
 	i := a.Issue
 	by := names[a.OtherBy]
@@ -173,9 +155,6 @@ func plateLine(a store.IssueActivity, isNew bool, names map[string]string, who w
 	switch {
 	case holds(who, i):
 		why = "assigned to you"
-		if i.AssigneeKind == store.AssignGroup {
-			why = "assigned to @" + i.Assignee
-		}
 	case i.OpenedBy == who.ID:
 		why = "you opened it"
 	}

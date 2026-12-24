@@ -38,30 +38,23 @@ const (
 	IssueReopened  = "reopened"
 )
 
-// Assignee kinds, as in comment threads.
-const (
-	AssignPrincipal = "principal"
-	AssignGroup     = "group"
-)
-
 // Issue is one row of v_issues with its labels.
 type Issue struct {
-	ID           int64
-	Title        string
-	Body         string
-	Version      int
-	Status       string
-	StatusNote   string
-	AssigneeKind string // "", principal or group
-	Assignee     string // a principal id or a group name
-	Mentions     string // " p:<id> g:<name> " named in the text
-	OpenedBy     string
-	OpenedAt     time.Time
-	ChangedBy    string
-	ChangedAt    time.Time
-	ClosedBy     string
-	ClosedAt     time.Time // zero while active
-	Labels       []string
+	ID         int64
+	Title      string
+	Body       string
+	Version    int
+	Status     string
+	StatusNote string
+	Assignee   string // principal id, "" when unassigned
+	Mentions   string // " p:<id> " named in the text
+	OpenedBy   string
+	OpenedAt   time.Time
+	ChangedBy  string
+	ChangedAt  time.Time
+	ClosedBy   string
+	ClosedAt   time.Time // zero while active
+	Labels     []string
 }
 
 // IssueEvent is one entry of an issue's timeline.
@@ -89,17 +82,17 @@ type IssueLikely struct {
 	All    bool     `json:"all"`    // it held every one
 }
 
-const issueCols = `id, title, body, version, status, status_note, assignee_kind, assignee, mentions, opened_by, opened_at, changed_by, changed_at, closed_by, closed_at`
+const issueCols = `id, title, body, version, status, status_note, assignee, mentions, opened_by, opened_at, changed_by, changed_at, closed_by, closed_at`
 
 func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 	var i Issue
-	var akind, assignee, closedBy, closedAt sql.NullString
+	var assignee, closedBy, closedAt sql.NullString
 	var opened, changed string
-	if err := row.Scan(&i.ID, &i.Title, &i.Body, &i.Version, &i.Status, &i.StatusNote, &akind, &assignee, &i.Mentions,
+	if err := row.Scan(&i.ID, &i.Title, &i.Body, &i.Version, &i.Status, &i.StatusNote, &assignee, &i.Mentions,
 		&i.OpenedBy, &opened, &i.ChangedBy, &changed, &closedBy, &closedAt); err != nil {
 		return Issue{}, err
 	}
-	i.AssigneeKind, i.Assignee, i.ClosedBy = akind.String, assignee.String, closedBy.String
+	i.Assignee, i.ClosedBy = assignee.String, closedBy.String
 	var err error
 	if i.OpenedAt, err = ParseTime(opened); err != nil {
 		return Issue{}, err
@@ -120,9 +113,9 @@ func scanIssue(row interface{ Scan(...any) error }) (Issue, error) {
 func InsertIssue(ctx context.Context, conn *sql.Conn, i Issue, ev IssueEvent) (int64, error) {
 	at := FormatTime(i.OpenedAt)
 	res, err := conn.ExecContext(ctx,
-		`INSERT INTO v_issues (title, body, version, status, status_note, assignee_kind, assignee, mentions, opened_by, opened_at, changed_by, changed_at)
-		 VALUES (?, ?, 1, 'open', '', ?, ?, ?, ?, ?, ?, ?)`,
-		i.Title, i.Body, nullString(i.AssigneeKind), nullString(i.Assignee), i.Mentions, i.OpenedBy, at, i.OpenedBy, at)
+		`INSERT INTO v_issues (title, body, version, status, status_note, assignee, mentions, opened_by, opened_at, changed_by, changed_at)
+		 VALUES (?, ?, 1, 'open', '', ?, ?, ?, ?, ?, ?)`,
+		i.Title, i.Body, nullString(i.Assignee), i.Mentions, i.OpenedBy, at, i.OpenedBy, at)
 	if err != nil {
 		return 0, obs.E(obs.Internal, "insert issue", err)
 	}
@@ -147,9 +140,9 @@ func SaveIssue(ctx context.Context, conn *sql.Conn, i Issue) error {
 		closedAt = FormatTime(i.ClosedAt)
 	}
 	_, err := conn.ExecContext(ctx,
-		`UPDATE v_issues SET title = ?, body = ?, version = ?, status = ?, status_note = ?, assignee_kind = ?, assignee = ?, mentions = ?,
+		`UPDATE v_issues SET title = ?, body = ?, version = ?, status = ?, status_note = ?, assignee = ?, mentions = ?,
 		 changed_by = ?, changed_at = ?, closed_by = ?, closed_at = ? WHERE id = ?`,
-		i.Title, i.Body, i.Version, i.Status, i.StatusNote, nullString(i.AssigneeKind), nullString(i.Assignee), i.Mentions,
+		i.Title, i.Body, i.Version, i.Status, i.StatusNote, nullString(i.Assignee), i.Mentions,
 		i.ChangedBy, FormatTime(i.ChangedAt), nullString(i.ClosedBy), closedAt, i.ID)
 	if err != nil {
 		return obs.E(obs.Internal, "save issue", err)

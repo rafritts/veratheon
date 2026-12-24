@@ -15,11 +15,17 @@ import (
 // would have on its own; the steps around it keep their changes.
 func TestRunNestedRollsBackOnlyTheRefusedStep(t *testing.T) {
 	m := newMachine(t, memstore.New(), Config{})
-	bot := m.redeem(t, "worker", store.KindBot, store.RankWorking, 0)
+	m.initFile(t)
 	var refusal *answer.Refusal
-	a := m.svc.Do(context.Background(), req(bot, "batch", "run", ""), Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
-		for _, path := range []string{"general/a", "secret/b", "general/c"} {
+	a := m.svc.Do(context.Background(), req(tyrantCred(), "batch", "run", ""), Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
+		for _, path := range []string{"general/a", "general/fail", "general/c"} {
 			op := writeNote(path, "x", nil)
+			if path == "general/fail" {
+				op = Op{Mutates: true, Run: func(ctx context.Context, stx *Tx) (answer.Answer, error) {
+					_, _ = store.InsertNote(ctx, stx.Conn, path, "", "partial", stx.Caller.ID, stx.Now)
+					return answer.Answer{Refusal: &answer.Refusal{Code: obs.RuleBroken, Why: "rule"}}, nil
+				}}
+			}
 			r, err := tx.RunNested(ctx, "note", "write", op.Run)
 			if err != nil {
 				return answer.Answer{}, err
@@ -33,7 +39,7 @@ func TestRunNestedRollsBackOnlyTheRefusedStep(t *testing.T) {
 	if a.Refused() {
 		t.Fatal(a.Render())
 	}
-	if refusal == nil || refusal.Code != obs.NoWriteGrant || refusal.Missing != "write on secret/" || refusal.Fix == nil || refusal.Fix.Verb != "desk" {
+	if refusal == nil || refusal.Code != obs.RuleBroken {
 		t.Fatalf("refusal %+v", refusal)
 	}
 	got := readNotes(t, m)
@@ -46,8 +52,8 @@ func TestRunNestedRollsBackOnlyTheRefusedStep(t *testing.T) {
 // outer batch to roll back earlier steps that wrote data.
 func TestRunNestedUnchangedStepDoesNotRollBackEarlierWrites(t *testing.T) {
 	m := newMachine(t, memstore.New(), Config{})
-	bot := m.redeem(t, "worker", store.KindBot, store.RankWorking, 0)
-	a := m.svc.Do(context.Background(), req(bot, "batch", "run", "rq_nested_unchanged"), Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
+	m.initFile(t)
+	a := m.svc.Do(context.Background(), req(tyrantCred(), "batch", "run", "rq_nested_unchanged"), Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
 		if r, err := tx.RunNested(ctx, "note", "write", writeNote("general/kept", "hello", nil).Run); err != nil || r.Refused() {
 			t.Fatalf("step 1: %v %+v", err, r)
 		}

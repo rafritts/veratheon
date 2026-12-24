@@ -57,10 +57,9 @@ type cell struct {
 // among rows, a row must hold them all. A word that is the table's name or
 // one of its columns ("plan" for a plan column) counts as matched by the
 // table. A hit ranks as its best row does.
-func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hidden, []string, error) {
-	closed := newHidden()
+func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, []string, error) {
 	if !s.rowsAsked() || len(ms) == 0 {
-		return nil, closed, nil, nil
+		return nil, nil, nil
 	}
 	var rare, held []int
 	for i, m := range ms {
@@ -85,9 +84,7 @@ func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hi
 			continue
 		}
 		if t.State == store.RowsTooBig {
-			if s.tableReadable(t.Name) {
-				tooBig = append(tooBig, t.Name)
-			}
+			tooBig = append(tooBig, t.Name)
 			continue
 		}
 		if len(held) == 0 {
@@ -138,7 +135,7 @@ func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hi
 			// Counted by table when the word was matched.
 			g.n, g.more = ms[pick[0]].rowTables[t.TNo], ms[pick[0]].rowsMore
 		} else if g.n, g.more, err = store.CountTableRows(ctx, conn, matchExpr+also, t.TNo, limits.SearchRowsCounted); err != nil {
-			return nil, closed, nil, err
+			return nil, nil, err
 		}
 		if g.n == 0 {
 			continue
@@ -150,14 +147,6 @@ func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hi
 				continue
 			}
 			h.stale.area = area
-		}
-		if !s.tableReadable(t.Name) {
-			// Ranked as the best a row of it could be, for whether a
-			// Grant is worth asking for; counted, never read.
-			h.mask = g.named | pickMask
-			h.rank = s.rank(ms, &h)
-			closed.addRows(area, ms, pick, t.TNo, g.n, h.rank)
-			continue
 		}
 		// The rows holding every rare word first, then those holding the
 		// rarest, each pool ordered by how many of the rare words a row
@@ -173,7 +162,7 @@ func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hi
 			order = append(order, matchExpr+also)
 		}
 		if g.ids, err = store.TopRowIDs(ctx, conn, order, t.TNo, rowsShown); err != nil {
-			return nil, closed, nil, err
+			return nil, nil, err
 		}
 		// Every row found holds the picking words when one or all must be
 		// held; only the others are asked of each row. (Asking a row of
@@ -192,7 +181,7 @@ func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hi
 				}
 				ok, err := store.RowHolds(ctx, conn, ms[i].term.Expr(), id)
 				if err != nil {
-					return nil, closed, nil, err
+					return nil, nil, err
 				}
 				if ok {
 					masks[k] |= 1 << i
@@ -229,7 +218,7 @@ func (s *searcher) rows(ctx context.Context, ms []match, also string) ([]hit, hi
 		h.rank = s.rank(ms, &h)
 		out = append(out, h)
 	}
-	return out, closed, tooBig, nil
+	return out, tooBig, nil
 }
 
 // rowsAsked says whether the request reaches rows at all. Rows have no

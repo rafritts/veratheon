@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/rules"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
@@ -27,7 +26,6 @@ var areaOp = verb.Op{
 		{Name: "archive", Type: verb.Boolean, Summary: "true archives it (nothing moves); false brings it back."},
 	},
 	Mutates: true,
-	Rank:    rank,
 	Build:   buildArea,
 }
 
@@ -104,7 +102,7 @@ func buildArea(args verb.Args) (verb.Work, error) {
 }
 
 // reserved are folders no area may take or contain.
-var reserved = []string{"library/", "home/", "guests/"}
+var reserved = []string{"library/"}
 
 func createArea(ctx context.Context, tx *workspace.Tx, a areaArgs) (answer.Answer, error) {
 	areas, err := store.Areas(ctx, tx.Conn)
@@ -139,9 +137,6 @@ func createArea(ctx context.Context, tx *workspace.Tx, a areaArgs) (answer.Answe
 		TablePrefix: a.prefix, CreatedBy: tx.Caller.ID, CreatedAt: tx.Now}); err != nil {
 		return answer.Answer{}, err
 	}
-	if err := store.SetCustodian(ctx, tx.Conn, "folder", a.folder, "", tx.Now); err != nil {
-		return answer.Answer{}, err
-	}
 	if err := recordStructure(ctx, tx, store.StructArea, "area "+a.name, "",
 		fmt.Sprintf("folder %s, tables %s…: %s", a.folder, a.prefix, a.purpose)); err != nil {
 		return answer.Answer{}, err
@@ -149,17 +144,9 @@ func createArea(ctx context.Context, tx *workspace.Tx, a areaArgs) (answer.Answe
 	var checks answer.Checks
 	checks.Add("folder "+a.folder, fmt.Sprintf("free, %d notes already there", already))
 	checks.Add("prefix "+a.prefix, "free")
-	checks.Add("Grants on it", "none yet: only rank reaches it until one is made")
-	people, err := roster.Load(ctx, tx)
+	pl, err := locate.Path(ctx, tx, a.folder)
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	pl, err := locate.Path(ctx, tx, people, a.folder)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	if claim, ok := ownerClaim(tx, a.purpose, a.folder, people, pl); ok {
-		checks.Add("purpose", claim)
 	}
 	undo := answer.C("library", "area", "name", a.name, "archive", "true")
 	st := &answer.Status{
@@ -170,8 +157,8 @@ func createArea(ctx context.Context, tx *workspace.Tx, a areaArgs) (answer.Answe
 		Undo:    &undo,
 	}
 	return finish(tx, st, "",
-		answer.C("library", "grant", "who", "@…", "level", "write", "on", "area "+a.name),
-		answer.C("library", "custody", "on", a.folder, "to", "@…")), nil
+		answer.C("library", "view", "on", "area:"+a.name),
+		answer.C("look", "", "at", a.folder)), nil
 }
 
 func archiveArea(ctx context.Context, tx *workspace.Tx, a store.Area, archive bool) (answer.Answer, error) {
@@ -183,16 +170,6 @@ func archiveArea(ctx context.Context, tx *workspace.Tx, a store.Area, archive bo
 	if !archive {
 		word, undoVal = "brought back", "true"
 	}
-	all, err := store.AllGrants(ctx, tx.Conn)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	n := 0
-	for _, g := range all {
-		if g.OnKind == "area" && g.Target == a.Name {
-			n++
-		}
-	}
 	changed := "nothing: the area was already " + word
 	if a.Archived != archive {
 		if err := store.SetAreaArchived(ctx, tx.Conn, a.Name, archive); err != nil {
@@ -202,38 +179,81 @@ func archiveArea(ctx context.Context, tx *workspace.Tx, a store.Area, archive bo
 		if err := recordStructure(ctx, tx, store.StructArea, "area "+a.Name, state[a.Archived], state[archive]); err != nil {
 			return answer.Answer{}, err
 		}
-		changed = fmt.Sprintf("area %s %s · its %d area Grant%s %s", a.Name, word, n, plural(n), map[bool]string{true: "stop covering anything", false: "cover it again"}[archive])
+		changed = fmt.Sprintf("area %s %s", a.Name, word)
 	}
 	var checks answer.Checks
 	checks.Add("notes and tables", "not moved or removed")
-	checks.Add("Grants on its folder or tables by name", "unchanged")
 	undo := answer.C("library", "area", "name", a.Name, "archive", undoVal)
 	st := &answer.Status{Did: "library area  " + a.Name + "  (" + word + ")", Where: "area " + a.Name, Changed: changed, Checked: checks, Undo: &undo}
 	return finish(tx, st, "", answer.C("look", "")), nil
 }
 
 func describeArea(ctx context.Context, tx *workspace.Tx, a store.Area) (answer.Answer, error) {
-	where, err := whereOf(ctx, tx, areaOn(a))
-	if err != nil {
-		return answer.Answer{}, err
-	}
 	_, notes, err := store.NotesUnder(ctx, tx.Conn, a.Folder, 0)
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	h, err := holdings(ctx, tx, areaOn(a).Target())
+	tables, err := areaTables(ctx, tx, a)
 	if err != nil {
 		return answer.Answer{}, err
+	}
+	allRules, err := rules.InForce(ctx, tx.Conn)
+	if err != nil {
+		return answer.Answer{}, err
+	}
+	var ruleLines []string
+	for _, r := range allRules {
+		if ruleInArea(r, a) {
+			ruleLines = append(ruleLines, fmt.Sprintf("Rule %d (%s: %s)", r.ID, r.Kind, r.Requires()))
+		}
 	}
 	var b strings.Builder
 	state := ""
 	if a.Archived {
 		state = " (archived)"
 	}
-	fmt.Fprintf(&b, "library: area %s%s\n  purpose: %s\n  folder: %s · %d notes · tables: %s…\n  %s", a.Name, state, a.Purpose, a.Folder, notes, orNone(a.TablePrefix), where)
-	fmt.Fprintf(&b, "\n  who holds it: %d with manage, %d with write or more, %d with read or more", atLeast(h, grants.Manage), atLeast(h, grants.Write), atLeast(h, grants.Read))
+	prefix := orNone(a.TablePrefix)
+	if a.TablePrefix != "" {
+		prefix = a.TablePrefix + "…"
+	}
+	fmt.Fprintf(&b, "library: area %s%s\n  purpose: %s\n  folder: %s · %d notes · tables: %s (%d)",
+		a.Name, state, a.Purpose, a.Folder, notes, prefix, len(tables))
+	if len(tables) > 0 {
+		fmt.Fprintf(&b, "\n  tables (%d): %s", len(tables), capList(tables))
+	}
+	fmt.Fprintf(&b, "\n  Rules (%d): %s", len(ruleLines), orNone(capList(ruleLines)))
 	return answer.Answer{Body: b.String(), Next: []answer.Call{
-		answer.C("library", "view", "on", "area "+a.Name), answer.C("look", "", "at", a.Folder)}}, nil
+		answer.C("library", "view", "on", "area:"+a.Name), answer.C("look", "", "at", a.Folder)}}, nil
 }
 
-func areaOn(a store.Area) grants.On { return grants.On{Kind: "area", Name: a.Name} }
+// areaTables returns the workspace tables whose names start with a's prefix.
+func areaTables(ctx context.Context, tx *workspace.Tx, a store.Area) ([]string, error) {
+	if a.TablePrefix == "" {
+		return nil, nil
+	}
+	all, err := store.BotTables(ctx, tx.Conn)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, name := range all {
+		if strings.HasPrefix(name, a.TablePrefix) {
+			out = append(out, name)
+		}
+	}
+	return out, nil
+}
+
+// ruleInArea reports whether r is attached to a, a folder inside a, or a table
+// under a's prefix.
+func ruleInArea(r rules.Rule, a store.Area) bool {
+	switch r.On.Kind {
+	case rules.OnArea:
+		return r.On.Name == a.Name
+	case rules.OnFolder:
+		return strings.HasPrefix(r.On.Name, a.Folder)
+	case rules.OnTable:
+		return a.TablePrefix != "" && strings.HasPrefix(r.On.Name, a.TablePrefix)
+	}
+	return false
+}

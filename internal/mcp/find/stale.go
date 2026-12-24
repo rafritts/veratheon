@@ -12,7 +12,7 @@ import (
 // line. Stale is read from structure, never guessed from prose: an
 // archived area; a folder named as an archive (archive/, old material's
 // usual home); a note a reference marks replaced ("replaced by #x" in it,
-// or "replaces #it" in a note the caller may read: VERATHEON_APP.md,
+// or "replaces #it" in another note: VERATHEON_APP.md,
 // "References in notes"); a drafts folder, which ranks a little lower and
 // is not stale.
 
@@ -113,7 +113,7 @@ func (s *searcher) staleOf(ctx context.Context, h *hit) error {
 
 type replacedBy struct {
 	replaced bool
-	by       string // named only when the caller may read it, or the note itself names it
+	by       string
 }
 
 // replacement says whether a reference marks path replaced, reading every
@@ -128,29 +128,14 @@ func (s *searcher) replacement(ctx context.Context, path string) (replacedBy, er
 		for _, r := range list {
 			switch r.Relation {
 			case store.RelationReplacedBy:
-				// The note names what replaces it in its own text.
 				s.replaced[r.Path] = replacedBy{replaced: true, by: r.Name}
 			case store.RelationReplaces:
 				if _, said := s.replaced[r.Name]; said {
 					continue
 				}
-				ok, err := s.readableName(r.Path)
-				if err != nil {
-					return replacedBy{}, err
-				}
-				if ok {
-					s.replaced[r.Name] = replacedBy{replaced: true, by: r.Path}
-				}
+				s.replaced[r.Name] = replacedBy{replaced: true, by: r.Path}
 			}
 		}
 	}
 	return s.replaced[path], nil
-}
-
-// readableName says whether the caller may read the note or doc at path.
-func (s *searcher) readableName(path string) (bool, error) {
-	if s.visitor() {
-		return true, nil
-	}
-	return s.gate.Readable(path)
 }

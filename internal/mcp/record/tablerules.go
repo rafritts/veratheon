@@ -19,7 +19,7 @@ import (
 // refuses the whole call. The rows come from the pre-update hook; nothing
 // is read again except to look for duplicates for a unique Rule.
 
-var declareArg = verb.Arg{Name: "declare", Type: verb.String, Summary: "Break a table's Rule on purpose: your reason, recorded for the librarian; at most 500 bytes."}
+var declareArg = verb.Arg{Name: "declare", Type: verb.String, Summary: "Break a table's Rule on purpose: your reason, recorded in the audit trail; at most 500 bytes."}
 
 func declareFrom(args verb.Args) (string, error) {
 	d, err := args.String("declare")
@@ -211,9 +211,9 @@ func (s *session) ruleRefusal(ctx context.Context, v ruleVerdict, again func(ext
 	ref := &answer.Refusal{Code: obs.RuleBroken, Why: why, Missing: strings.Join(missing, "; ")}
 	if c, ok := again("declare", "<why this must break the Rule>", "request_id", againRequestID(s.tx)); ok {
 		ref.Fix = &c
-		fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded for the librarian)", c)
+		fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded in the audit trail)", c)
 	} else {
-		b.WriteString("to break it on purpose: send the same call again with declare=\"<why this must break the Rule>\" (your reason is recorded for the librarian)")
+		b.WriteString("to break it on purpose: send the same call again with declare=\"<why this must break the Rule>\" (your reason is recorded in the audit trail)")
 	}
 	if s.tx.DryRun {
 		b.WriteString("\ndry run: nothing was changed.")
@@ -236,9 +236,9 @@ func (v ruleVerdict) declaredLine() string {
 	if v.declare == "" || len(broken) == 0 {
 		return ""
 	}
-	recorded := "is recorded for the librarian"
+	recorded := "is recorded in the audit trail"
 	if len(v.recorded) == 0 {
-		recorded = "would be recorded for the librarian"
+		recorded = "would be recorded in the audit trail"
 	}
 	return fmt.Sprintf("%s broken on purpose; your reason %s.", ruleIDs(broken), recorded)
 }

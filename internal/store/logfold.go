@@ -30,7 +30,7 @@ func LogDetailFrom(now time.Time) time.Time {
 const foldSelect = `SELECT substr(at, 1, 10), coalesce(principal_id, ''),
 	count(*), sum(mode = 'read'), sum(mode = 'write'), sum(mode = 'dry_run'),
 	sum(outcome = 'refused'), sum(outcome = 'failed'), sum(outcome = 'invalid'), sum(outcome = 'retry'),
-	sum(override), sum(rows_changed), sum(rows_returned), sum(answer_bytes), sum(duration_ms), max(duration_ms)
+	sum(rows_changed), sum(rows_returned), sum(answer_bytes), sum(duration_ms), max(duration_ms)
 	FROM v_log WHERE at < ? GROUP BY 1, 2`
 
 // HistoryKept is how long row history, the statement text of changes,
@@ -71,12 +71,12 @@ func FoldLog(ctx context.Context, conn *sql.Conn, now time.Time, replay time.Dur
 	cut := FormatTime(LogDetailFrom(now))
 	_, err = conn.ExecContext(ctx,
 		`INSERT INTO v_log_daily (day, principal_id, calls, reads, writes, dry_runs, refusals, failures, invalid, retries,
-		                          overrides, rows_changed, rows_returned, answer_bytes, duration_ms_total, duration_ms_max) `+foldSelect+`
+		                          rows_changed, rows_returned, answer_bytes, duration_ms_total, duration_ms_max) `+foldSelect+`
 		 ON CONFLICT (day, principal_id) DO UPDATE SET
 		   calls = calls + excluded.calls, reads = reads + excluded.reads, writes = writes + excluded.writes,
 		   dry_runs = dry_runs + excluded.dry_runs, refusals = refusals + excluded.refusals,
 		   failures = failures + excluded.failures, invalid = invalid + excluded.invalid, retries = retries + excluded.retries,
-		   overrides = overrides + excluded.overrides, rows_changed = rows_changed + excluded.rows_changed,
+		   rows_changed = rows_changed + excluded.rows_changed,
 		   rows_returned = rows_returned + excluded.rows_returned, answer_bytes = answer_bytes + excluded.answer_bytes,
 		   duration_ms_total = duration_ms_total + excluded.duration_ms_total,
 		   duration_ms_max = max(duration_ms_max, excluded.duration_ms_max)`, cut)

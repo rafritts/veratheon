@@ -8,12 +8,10 @@ import (
 	"github.com/rafritts/veratheon/internal/sqlquote"
 )
 
-// A table belongs to the area whose table prefix starts its name, and that
-// area's Grants decide who reads it. A CREATE TABLE whose name no prefix
-// covers, or that names an area as if it were a schema (general.carriers),
-// is refused with the same statement under a name that would land in an
-// area the caller can write in: the fix is a different name, never a desk
-// request.
+// A table belongs to the area whose table prefix starts its name. A
+// CREATE TABLE whose name no prefix covers, or that names an area as if it
+// were a schema (general.carriers), is refused with the same statement
+// under a name that would land in an area: the fix is a different name.
 
 // createdName is where the new table's name sits in a CREATE TABLE
 // statement: the byte span of "[schema.]name" in st.text, the schema as
@@ -75,12 +73,12 @@ func renamedText(p plan, i int, c createdName, name string) (string, bool) {
 }
 
 // namesUnder are the names the table could take instead: the same name
-// under each prefix the caller may create with. When the statement named
-// an area as a schema, that area's prefix comes first.
+// under each active area's table prefix. When the statement named an area
+// as a schema, that area's prefix comes first.
 func (s *session) namesUnder(c createdName) []string {
-	prefixes := s.access.CreatablePrefixes()
+	prefixes := s.tablePrefixes()
 	if c.schema != "" {
-		for _, ar := range s.access.Areas() {
+		for _, ar := range s.activeAreas() {
 			if strings.EqualFold(ar.Name, c.schema) && ar.TablePrefix != "" {
 				for k, p := range prefixes {
 					if p == ar.TablePrefix {
@@ -99,25 +97,23 @@ func (s *session) namesUnder(c createdName) []string {
 }
 
 // unplacedCreate is the refusal for a CREATE TABLE whose name lands in no
-// area, for every caller, rank included.
+// area.
 func (s *session) unplacedCreate(p plan, i, n int, c createdName) *answer.Refusal {
-	r := &answer.Refusal{Code: obs.NoWriteGrant}
+	r := &answer.Refusal{Code: obs.BadRequest}
 	shown := c.name
 	if c.schema != "" {
 		shown = c.schema + "." + c.name
-		r.Code = obs.BadRequest
 		r.Why = which(i, n) + " creates " + shown + ", but areas are not schemas: a table joins an area by its name starting with the area's table prefix (general_carriers, not general.carriers). "
 	} else {
-		r.Why = which(i, n) + " creates " + shown + ", a name no area's table prefix covers. A table belongs to the area whose table prefix starts its name, and that area's Grants decide who can read it; a table in no area could be read by nobody but the librarian. "
+		r.Why = which(i, n) + " creates " + shown + ", a name no area's table prefix covers. A table belongs to the area whose table prefix starts its name. "
 	}
 	r.Why += nothingApplied(n)
 	names := s.namesUnder(c)
 	if len(names) == 0 {
-		r.Why += " You can create tables in no area; ask for write on one."
-		r.Fix = askFor("write on an area whose tables I can create")
+		r.Why += " No area has a table prefix yet."
 		return r
 	}
-	r.Why += " Name it under an area you can write in: " + orList(names) + "."
+	r.Why += " Name it under an area: " + orList(names) + "."
 	if text, ok := renamedText(p, i, c, names[0]); ok && len(text) <= 4*maxEmbedded {
 		q := p
 		q.text = text

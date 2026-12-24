@@ -6,29 +6,25 @@ import (
 
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
-	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// SELECT name FROM sqlite_master once listed every table in the
-// file, Veratheon's own v_* tables and the hr_ tables the finance bot holds
-// nothing on. The catalogue a bot reads holds only what it may read.
-func TestTheCatalogueShowsOnlyWhatTheCallerMayRead(t *testing.T) {
+// SELECT name FROM sqlite_master once listed every table in the file,
+// including Veratheon's own v_* tables. The catalogue a caller reads holds
+// only workspace tables.
+func TestTheCatalogueShowsOnlyWorkspaceTables(t *testing.T) {
 	e := newEnv(t)
 	e.setup(
 		`CREATE TABLE fin_leads (id INTEGER PRIMARY KEY, name TEXT UNIQUE)`,
 		`CREATE INDEX fin_leads_name_i ON fin_leads (name)`,
 		`CREATE TABLE hr_pay (id INTEGER PRIMARY KEY, salary INT)`,
 	)
-	guest := e.redeem("coder", store.KindGuest, store.RankNone)
-	secret := []string{"v_", "hr_pay", "sqlite_sequence"}
+	secret := []string{"v_", "sqlite_sequence"}
+	sees := []string{"fin_leads", "fin_leads_name_i", "hr_pay", "sqlite_autoindex_fin_leads_1"}
 	for _, c := range []struct {
 		who  string
-		sees []string
-	}{{"finance bot", []string{"fin_leads", "fin_leads_name_i", "sqlite_autoindex_fin_leads_1"}}, {"guest", nil}} {
-		cred := e.fin
-		if c.who == "guest" {
-			cred = guest
-		}
+		cred workspace.Credential
+	}{{"tyrant", e.tyrant}, {"human", e.human}} {
 		for _, q := range []string{
 			`SELECT type, name, tbl_name FROM sqlite_master`,
 			`SELECT name, sql FROM SQLITE_SCHEMA WHERE type = 'table' ORDER BY name`,
@@ -38,7 +34,7 @@ func TestTheCatalogueShowsOnlyWhatTheCallerMayRead(t *testing.T) {
 			`WITH t AS (SELECT name FROM sqlite_master) SELECT count(*) AS n, group_concat(name) AS names FROM t`,
 			`SELECT p.name FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table'`,
 		} {
-			a := e.sql(cred, q, "rows", 200)
+			a := e.sql(c.cred, q, "rows", 200)
 			if a.Refused() {
 				t.Fatalf("%s: %s refused:\n%s", c.who, q, a.Render())
 			}
@@ -53,12 +49,9 @@ func TestTheCatalogueShowsOnlyWhatTheCallerMayRead(t *testing.T) {
 				t.Errorf("record op=tables offered more than once:\n%s", text)
 			}
 		}
-		a := e.sql(cred, `SELECT name FROM sqlite_master ORDER BY name`, "rows", 200)
-		for _, s := range c.sees {
+		a := e.sql(c.cred, `SELECT name FROM sqlite_master ORDER BY name`, "rows", 200)
+		for _, s := range sees {
 			has(t, a, s)
-		}
-		if c.sees == nil {
-			has(t, a, "no rows")
 		}
 	}
 
@@ -74,7 +67,7 @@ func TestTheCatalogueShowsOnlyWhatTheCallerMayRead(t *testing.T) {
 		`PRAGMA table_list`,
 		`SELECT name FROM pragma_table_list`,
 	} {
-		a := e.sql(e.fin, q, "request_id", "rq_cat"+itoa(k))
+		a := e.sql(e.tyrant, q, "request_id", "rq_cat"+itoa(k))
 		want(t, a, obs.SQLNotAllowed)
 		has(t, a, "record op=tables")
 		if text := a.Render(); strings.Contains(text, "v_") && !strings.Contains(text, "Veratheon's own") {
@@ -95,27 +88,27 @@ func TestTheCatalogueShowsOnlyWhatTheCallerMayRead(t *testing.T) {
 		`INSERT INTO fin_leads (name) SELECT name FROM 'sqlite_master';`,
 		`CREATE TABLE fin_copy AS SELECT name, sql FROM 'sqlite_schema';`,
 	} {
-		addr := e.ok(e.do(e.a, e.fin, "sql", verb.Args{"size": len(sqlText)}))
+		addr := e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"size": len(sqlText)}))
 		file := e.upload(b, addr, []byte(sqlText))
-		a := e.do(e.a, e.fin, "sql", verb.Args{"file": file, "request_id": "rq_catfile_" + itoa(k)})
+		a := e.do(e.a, e.tyrant, "sql", verb.Args{"file": file, "request_id": "rq_catfile_" + itoa(k)})
 		want(t, a, obs.SQLNotAllowed)
 		has(t, a, "record op=tables")
 	}
 
 	// A name of the catalogue as a value is a value, in both reads and writes.
-	has(t, e.sql(e.fin, `SELECT 'sqlite_master' AS word`), "sqlite_master")
-	e.ok(e.sql(e.fin, `INSERT INTO fin_leads (name) VALUES ('sqlite_master')`, "request_id", "rq_catval"))
+	has(t, e.sql(e.tyrant, `SELECT 'sqlite_master' AS word`), "sqlite_master")
+	e.ok(e.sql(e.tyrant, `INSERT INTO fin_leads (name) VALUES ('sqlite_master')`, "request_id", "rq_catval"))
 	// Making and changing tables, which reads the real catalogue inside
 	// SQLite, still works after a closed read.
 	for _, c := range []struct {
 		who  string
+		cred workspace.Credential
 		stmt string
-	}{{"finance bot", `CREATE TABLE fin_notes (id INTEGER PRIMARY KEY, body TEXT)`}, {"librarian", `ALTER TABLE fin_leads ADD COLUMN stage TEXT`}} {
-		cred := e.fin
-		if c.who == "librarian" {
-			cred = e.lib
-		}
-		if a := e.sql(cred, c.stmt, "request_id", "rq_"+c.who); a.Refused() {
+	}{
+		{"tyrant", e.tyrant, `CREATE TABLE fin_notes (id INTEGER PRIMARY KEY, body TEXT)`},
+		{"human", e.human, `ALTER TABLE fin_leads ADD COLUMN stage TEXT`},
+	} {
+		if a := e.sql(c.cred, c.stmt, "request_id", "rq_"+c.who); a.Refused() {
 			t.Fatalf("%s after reading the catalogue:\n%s", c.stmt, a.Render())
 		}
 	}

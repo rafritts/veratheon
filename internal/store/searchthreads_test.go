@@ -12,14 +12,14 @@ func TestOpenThreadSaid(t *testing.T) {
 	conn, now := prepared(t)
 	open := func(anchor, body string) int64 {
 		id, err := OpenThread(ctx, conn, Thread{AnchorKind: "row", Anchor: anchor},
-			Comment{Kind: BotComment, Author: "p1", Body: body, CreatedAt: now})
+			Comment{Kind: AgentComment, Author: TyrantID, Body: body, CreatedAt: now})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
 	first := open("crm/7", "credit hold lifted")
-	if _, err := AddComment(ctx, conn, Comment{Thread: first, Kind: BotComment, Author: "p1", Body: "confirmed by finance", CreatedAt: now}); err != nil {
+	if _, err := AddComment(ctx, conn, Comment{Thread: first, Kind: AgentComment, Author: TyrantID, Body: "confirmed by finance", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	done := open("crm/7", "an old question")

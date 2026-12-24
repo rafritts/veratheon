@@ -1,7 +1,7 @@
 history of general/cv.pdf: versions 3–1 of 3, newest first
   v3 · 2026-11-26 09:01 UTC (1 minute ago) · you · described · PDF, 662 B · sha256 bc6cbe611c91 (same bytes) · description now "Ada's CV"
-  v2 · 2026-11-26 09:01 UTC (1 minute ago) · finance-bot · revised · PDF, 662 B · sha256 bc6cbe611c91 · why: "added Babbage"
+  v2 · 2026-11-26 09:01 UTC (1 minute ago) · human · revised · PDF, 662 B · sha256 bc6cbe611c91 · why: "added Babbage"
   v1 · 2026-11-26 09:00 UTC (2 minutes ago) · you · filed · PDF, 673 B · sha256 21ac7d957ef2
 
-where:  area general · custodian the human (there is no librarian or Chief of Staff)
+where:  area general
 next:   doc op=fetch path=general/cv.pdf version=2 · doc op=read path=general/cv.pdf · look at=general/

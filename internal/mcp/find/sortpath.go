@@ -7,10 +7,10 @@ import (
 
 // sort=path lists like a folder: notes, docs and Conventions by path,
 // then tables and their rows, pointers, comments by what they are on,
-// bots, guests and groups, and desk requests, each by name with numbers
-// read as numbers (c9 before c10). sort=-path is the same backwards.
-// Before this, a listing by path was one alphabet over every kind, and a
-// bot's fifty comments (c10, c102, c110, …) came before its notes.
+// issues, and queue items, each by name with numbers read as numbers
+// (c9 before c10). sort=-path is the same backwards.
+// Before this, a listing by path was one alphabet over every kind, and
+// fifty comments (c10, c102, c110, …) came before notes.
 
 // pathGroup is where a kind of hit lies in a listing by path.
 func pathGroup(h hit) int {
@@ -21,9 +21,9 @@ func pathGroup(h hit) int {
 		return 2
 	case h.kind == kindComment:
 		return 3
-	case h.kind == kindBot, h.kind == kindGuest, h.kind == kindGroup:
+	case h.kind == kindIssue:
 		return 4
-	case h.kind == kindDesk:
+	case h.kind == kindItem:
 		return 5
 	}
 	return 0

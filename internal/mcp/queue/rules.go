@@ -9,7 +9,6 @@ import (
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -31,9 +30,9 @@ type verdict struct {
 // queue (on queues/<name>/, on queues/, or on area queues) against its
 // title and payload, as item kind "item" at path queues/<name>/<id>. A
 // Rule on any other folder never reaches an item.
-func checkItem(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, queue string, id int64, title, payload, declare string) (verdict, error) {
+func checkItem(ctx context.Context, tx *workspace.Tx, queue string, id int64, title, payload, declare string) (verdict, error) {
 	v := verdict{declare: declare}
-	t, err := comment.ReadText(ctx, tx, gate, title+"\n"+payload, limits.CommentRefs)
+	t, err := comment.ReadText(ctx, tx, title+"\n"+payload, limits.CommentRefs)
 	if err != nil {
 		return v, err
 	}
@@ -113,8 +112,6 @@ func refKey(t refs.Target) (kind, key string) {
 	switch t.What {
 	case refs.Principal:
 		return "principal", t.Principal.ID
-	case refs.Group:
-		return "group", t.Group.Name
 	case refs.Note:
 		return "note", strconv.FormatInt(t.Note.ID, 10)
 	case refs.Doc:
@@ -146,7 +143,7 @@ func (v verdict) refusal(people *roster.People, queue, what string, again answer
 			r.ID, r.On, people.Name(r.MadeBy), r.Statement, res.Wrong, res.Fix.Text)
 	}
 	again.Args = append(again.Args, answer.Arg{Name: "declare", Value: "<why this must break the Rule>"})
-	fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded for the librarian)", again)
+	fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded in the audit trail)", again)
 	return answer.Answer{
 		Refusal: &answer.Refusal{Code: obs.RuleBroken, Why: fmt.Sprintf("This would break a Rule on queue %s. Nothing was %s.", queue, what),
 			Missing: strings.Join(missing, "; "), Fix: &again},

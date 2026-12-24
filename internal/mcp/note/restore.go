@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -64,9 +62,6 @@ func runRestore(ctx context.Context, tx *workspace.Tx, path string, version int,
 	if !found {
 		return s.bringBack(ctx, path, version)
 	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	if version > cur.Version {
 		return badVersion(path, version, cur.Version), nil
 	}
@@ -86,21 +81,17 @@ func runRestore(ctx context.Context, tx *workspace.Tx, path string, version int,
 	return s.saveVersion(ctx, "restore", store.EventRestore, cur, next, prefix, nil)
 }
 
-// bringBack restores a removed note at path. Bringing a note back is the
-// reverse of removing it, so it needs manage, as removing does.
+// bringBack restores a removed note at path.
 func (s *session) bringBack(ctx context.Context, path string, version int) (answer.Answer, error) {
 	tx := s.tx
 	gone, err := store.RemovedNoteByPath(ctx, tx.Conn, path)
 	if obs.CodeOf(err) == obs.NotFound {
-		return noSuchNote(ctx, tx, s.gate, path, func(c string) answer.Call {
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call {
 			return answer.C("note", "restore", "path", c, "version", itoa(version))
 		})
 	}
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Manage, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
 	}
 	if version > gone.Version {
 		return badVersion(path, version, gone.Version), nil

@@ -10,34 +10,11 @@ import (
 )
 
 // setDeletion requests the workspace's deletion (delete=true confirm=<slug>)
-// or cancels it (delete=false). Supabase decides: the slug typed back, the
-// 30-day grace period. Both work while the workspace is archived, and while
-// deletion is requested, when nothing else does. The file keeps when
-// deletion was requested, so the trail row is right if this write runs
-// again after Supabase already changed.
+// or cancels it (delete=false). Both work while the workspace is archived,
+// and while deletion is requested, when nothing else does. The file keeps
+// when deletion was requested, so the trail row is right if this write runs
+// again after the external settings store already changed.
 func (l *lib) setDeletion(ctx context.Context, tx *workspace.Tx, a settingsArgs) (answer.Answer, error) {
-	what := "deletion"
-	if a.del && humanOnly(tx) {
-		if l.cfg.Settings != nil {
-			cur, err := l.cfg.Settings.WorkspaceSettings(ctx, tx.WorkspaceID)
-			if err != nil {
-				return answer.Answer{}, err
-			}
-			if cur.Status == store.StatusDeleting {
-				return alreadyDone(tx, "deletion already requested", "the human has already asked for this workspace's deletion"), nil
-			}
-		}
-		// Works while archived, as the human's deletion does: the request is
-		// resolved by the human asking for the deletion, which works while
-		// archived too, or declined once the workspace is brought back.
-		return leaveForHuman(ctx, tx, store.HumanOnlyDeletion, "ask for this workspace to be deleted", "the workspace's settings page, Delete")
-	}
-	if r := mayChange(tx, ownRank, what, true); r != nil {
-		return answer.Answer{Refusal: r}, nil
-	}
-	if a.del && a.confirm == "" {
-		return answer.Answer{}, errConfirm("delete=true")
-	}
 	if l.cfg.Settings == nil {
 		return answer.Answer{}, errNoSettings
 	}
@@ -89,13 +66,9 @@ func (l *lib) requestDeletion(ctx context.Context, tx *workspace.Tx, a settingsA
 	undo := answer.C("library", "workspace", "delete", "false")
 	st.Undo = &undo
 	var checks answer.Checks
-	checks.Add("from now", "the workspace is not served: every call by anyone is refused except reading its settings, enter op=briefing, watch op=overview and cancelling the deletion")
-	checks.Add("the human's download", "keeps working until "+stamp(deletes))
-	checks.Add("cancelling", "a Chief of Staff (library op=workspace delete=false) or the human, until "+stamp(deletes))
-	note := "Done by the human on the website: deletion was requested; the workspace is deleted for good at " + stamp(deletes) + " unless it is cancelled."
-	if err := closeForHuman(ctx, tx, store.HumanOnlyDeletion, note, &checks); err != nil {
-		return answer.Answer{}, err
-	}
+	checks.Add("from now", "the workspace is not served: every call is refused except reading its settings, enter op=briefing, watch op=overview and cancelling the deletion")
+	checks.Add("downloads", "keep working until "+stamp(deletes))
+	checks.Add("cancelling", "library op=workspace delete=false until "+stamp(deletes))
 	st.Checked = checks
 	l.forget(tx)
 	return settingsAnswer(tx, st, undo), nil
@@ -115,7 +88,7 @@ func (l *lib) cancelDeletion(ctx context.Context, tx *workspace.Tx, cur store.Wo
 		}
 	}
 	// !deleting with a kept time: this write is running again after
-	// Supabase already cancelled it.
+	// the settings store already cancelled it.
 	from := kept
 	if from == "" && cur.DeleteRequestedAt != nil {
 		from = store.FormatTime(*cur.DeleteRequestedAt)
@@ -138,16 +111,12 @@ func (l *lib) cancelDeletion(ctx context.Context, tx *workspace.Tx, cur store.Wo
 	}
 	st.Checked = checks
 	st.NoUndo = "ask again with delete=true confirm=" + cur.Slug + "; the 30 days start over"
-	if humanOnly(tx) {
-		st.NoUndo = "only the human asks for deletion again, on the website's settings page; the 30 days start over"
-	}
 	l.forget(tx)
 	return settingsAnswer(tx, st, answer.C("library", "workspace")), nil
 }
 
 // forget drops this machine's cached account state, so the next call
-// meets the new state rather than one up to five minutes old. Other
-// machines meet it when their cache next refreshes.
+// meets the new state rather than a cached copy.
 func (l *lib) forget(tx *workspace.Tx) {
 	if l.cfg.Forget != nil && !tx.DryRun {
 		l.cfg.Forget(tx.WorkspaceID)

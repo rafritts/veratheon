@@ -18,7 +18,6 @@ import (
 type BuiltCall struct {
 	Op        verb.Op
 	Work      verb.Work
-	PAT       string
 	RequestID string
 	DryRun    bool
 	Why       string
@@ -39,7 +38,6 @@ func BuildCall(v verb.Verb, opName string, raw map[string]any, others map[string
 	return BuiltCall{
 		Op:        b.op,
 		Work:      b.work,
-		PAT:       b.u.pat,
 		RequestID: b.u.requestID,
 		DryRun:    b.u.dryRun,
 		Why:       b.u.why,
@@ -52,10 +50,6 @@ type built struct {
 	work verb.Work
 	u    universals
 	args verb.Args
-}
-
-func (b built) run(v verb.Verb) func(context.Context, *workspace.Tx) (answer.Answer, error) {
-	return verb.Gated(v, b.op, b.work.Run)
 }
 
 // build finds the op, resolves aliases, refuses unknown and mistyped
@@ -85,9 +79,6 @@ func build(v verb.Verb, opName string, raw map[string]any, setOp func(string), o
 	}
 	work, err := op.Build(args)
 	if err != nil {
-		if obs.CodeOf(err) == obs.BadCredential {
-			return fail(refuse(err, notACode, nil))
-		}
 		return fail(badArgument(v, op, raw, err))
 	}
 	return built{op: op, work: work, u: u, args: args}, nil, nil
@@ -123,7 +114,7 @@ func BuildStep(verbs []verb.Verb, raw map[string]any) (Step, *answer.Answer) {
 	for k, val := range raw {
 		switch k {
 		case "verb":
-		case "pat", "request_id", "dry_run":
+		case "request_id", "dry_run":
 			a, _ := refuse(obs.E(obs.BadRequest, "whole-call argument in a step", nil),
 				"A step may not carry "+k+": it belongs to the batch call itself and applies to every step.", nil)
 			return Step{}, &a
@@ -153,11 +144,6 @@ func BuildStep(verbs []verb.Verb, raw map[string]any) (Step, *answer.Answer) {
 			v.Name+" op="+b.op.Name+" wait= cannot be part of a batch, which answers at once; send the call on its own.", nil)
 		return Step{}, &a
 	}
-	if b.op.Redeems {
-		a, _ := refuse(obs.E(obs.BadRequest, "redeeming op in a step", nil),
-			v.Name+" op="+b.op.Name+" spends a one-time code and cannot be part of a batch; send it on its own.", nil)
-		return Step{}, &a
-	}
 	return Step{Verb: v.Name, Op: b.op.Name, Mutates: b.op.Mutates || b.work.Mutates, Target: b.work.Target,
-		Why: b.u.why, Run: b.run(v), After: b.work.After}, nil
+		Why: b.u.why, Run: b.work.Run, After: b.work.After}, nil
 }

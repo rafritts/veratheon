@@ -1,9 +1,8 @@
 ── veratheon ───────────────────────────────────
   did:        library recover  dropped table fin_gone as of 2026-11-26 09:00:30
-  where:      area finance · custodian you
-  changed:    fin_gone is back: 2 rows, from the marked copy history/marked/6f1c2b9e-1d2a-4b3c-8d4e-5f6a7b8c9d0e/20261126T090100Z.sqlite; you are its custodian, and Grants on it must be made again
+  where:      area finance
+  changed:    fin_gone is back: 2 rows, from the marked copy history/marked/6f1c2b9e-1d2a-4b3c-8d4e-5f6a7b8c9d0e/20261126T090100Z.sqlite
   checked:    marked copy: integrity checked; the copy is from just before the drop · Rules: not checked: a recovery brings rows back as they were then
-  by rank:    this op is your rank's to use, not a Grant's; recorded as an override
   undo:       record op=undo change=c4
   next:       record op=describe table=fin_gone · record op=history table=fin_gone
 ────────────────────────────────────────────────

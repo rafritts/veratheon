@@ -1,6 +1,6 @@
 ── veratheon ───────────────────────────────────
   did:        record sql  INSERT INTO fin_leads (name, status) VALUES ('Acme', 'open'), ('Globex', 'won')
-  where:      area finance · custodian you
+  where:      area finance
   changed:    fin_leads: 2 added (e.g. added (id=1, name="Acme", status="open"))
   checked:    Rules: none on fin_leads · marked copy: not needed, nothing was dropped
   undo:       record op=undo change=c2

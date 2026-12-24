@@ -13,9 +13,7 @@ import (
 
 // The same search, as data, for the website's search box: the HTTP API's
 // GET /v1/workspaces/{id}/search. It takes find's arguments and reads with
-// the same rules, so a human and a visitor are shown what the same call
-// shows them through MCP: a visitor sees no comments, desk requests or
-// groups.
+// the same rules as MCP.
 
 // Result is one search, shaped for JSON.
 type Result struct {
@@ -43,9 +41,6 @@ type Result struct {
 	Hits        []Hit          `json:"hits"`
 	Kinds       map[string]int `json:"by_kind"`
 	Areas       map[string]int `json:"by_area"`
-	Hidden      map[string]int `json:"hidden_by_area"`       // matches the caller may not read, counted
-	HiddenBy    map[string]int `json:"hidden_by_word"`       // the same, by word of the query
-	HiddenTo    string         `json:"hidden_ask,omitempty"` // who answers for the area hiding the most
 	Searched    map[string]int `json:"searched"`
 	Rows        int64          `json:"rows_searched"`
 	TooBig      []string       `json:"tables_not_indexed"`
@@ -55,16 +50,12 @@ type Result struct {
 	// RowsSkipped says why rows were not searched: filters that apply to
 	// items only.
 	RowsSkipped string `json:"rows_not_searched,omitempty"`
-	// LeftOut is the comments and desk requests a listing by author left
-	// out; kind=comment or kind=desk lists them.
+	// LeftOut is the comments a listing by author left out; kind=comment
+	// lists them.
 	LeftOut int `json:"left_out,omitempty"`
-	// Guests is how many guests the caller may see, when the search asked
-	// for bots and not guests, or its words name guests: kind=guest lists
-	// them, apart from bots.
-	Guests int `json:"guests_apart,omitempty"`
 	// When nothing was found: the index's words nearest those that matched
 	// nothing, the hits the search finds without its filters, and the docs
-	// the caller may read with too little text to search.
+	// with too little text to search.
 	Near       []Near   `json:"near_spellings"`
 	Looser     *Looser  `json:"looser,omitempty"`
 	LittleText []string `json:"little_text_docs"`
@@ -92,13 +83,12 @@ type Word struct {
 	ReadAs  string   `json:"read_as,omitempty"`
 	Partial bool     `json:"inside_names,omitempty"`
 	Forms   []string `json:"forms,omitempty"`      // the index words matched as forms of Text
-	Items   int      `json:"items"`                // items in the whole index holding it, readable or not
+	Items   int      `json:"items"`                // items in the whole index holding it
 	Rows    int64    `json:"rows"`                 // rows holding it, a floor when RowsMore
 	More    bool     `json:"rows_more,omitempty"`  // Rows is a floor: counting stopped there
 	Common  bool     `json:"too_common,omitempty"` // held so widely it orders hits but does not narrow them
 	// Outside is a word no hit holds that something outside the filters
-	// does; a word with no hits and no Outside is in nothing the caller
-	// may read.
+	// does; a word with no hits and no Outside is in nothing.
 	Outside bool `json:"outside_filters,omitempty"`
 }
 
@@ -108,14 +98,13 @@ type Person struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	Rank string `json:"rank"`
 	You  bool   `json:"you,omitempty"`
 }
 
 // Hit is one thing found.
 type Hit struct {
 	Kind      string     `json:"kind"`
-	Ref       string     `json:"ref"` // what look at= takes: a path, #table, @bot, pr-1042, c41
+	Ref       string     `json:"ref"` // what look at= takes: a path, #table, pr-1042, c41
 	Title     string     `json:"title"`
 	Area      string     `json:"area"`
 	Author    *Person    `json:"author,omitempty"`
@@ -129,9 +118,8 @@ type Hit struct {
 	Passages  []Passage  `json:"passages"`
 	Rows      *RowHits   `json:"rows,omitempty"`
 	Threads   int        `json:"open_threads,omitempty"`
-	On        string     `json:"on,omitempty"`      // a comment's: what its thread is on, as #path, #table/key, @bot
-	Purpose   string     `json:"purpose,omitempty"` // a bot's or group's, when no line of it matched
-	Said      *Said      `json:"said,omitempty"`    // a comment in its open threads holding the words
+	On        string     `json:"on,omitempty"`   // a comment's: what its thread is on, as #path, #table/key, @tyrant
+	Said      *Said      `json:"said,omitempty"` // a comment in its open threads holding the words
 }
 
 // Said is a comment shown under a hit: its thread and its matching line.
@@ -177,9 +165,8 @@ func (res *result) export() *Result {
 	out := &Result{Query: s.r.q, Words: []Word{}, Ignored: s.r.query.Ignored, Operators: s.r.query.Operators, Dropped: s.r.query.Dropped, Related: res.related,
 		Total: len(res.hits), Listed: len(res.lineup), Folded: len(res.hits) - len(res.lineup),
 		From: res.from, To: res.to, Hits: []Hit{}, Kinds: map[string]int{}, Areas: map[string]int{},
-		Hidden: res.closed.areas, HiddenBy: map[string]int{}, HiddenTo: res.hiddenWho, Searched: map[string]int{},
-		Rows: res.rowsHeld, TooBig: res.tooBig, HoldsAll: res.holdingAll(), HoldsOthers: res.holdingOthers(), Show: res.show,
-		Unsearched: res.unsearched, LeftOut: s.leftOut, Guests: res.guests, Near: []Near{}, LittleText: []string{}}
+		Searched: map[string]int{}, Rows: res.rowsHeld, TooBig: res.tooBig, HoldsAll: res.holdingAll(), HoldsOthers: res.holdingOthers(), Show: res.show,
+		Unsearched: res.unsearched, LeftOut: s.leftOut, Near: []Near{}, LittleText: []string{}}
 	if !s.rowsAsked() && s.r.inRows() && s.r.wants(kindRow) && len(res.matches) > 0 {
 		out.RowsSkipped = "under, author, since, before, changed and versions apply to items only"
 	}
@@ -188,9 +175,6 @@ func (res *result) export() *Result {
 			Common: m.common, Outside: res.outside[i], Hits: res.holding(i)}
 		if len(m.term.Forms) > 1 {
 			w.Forms = m.term.Forms[1:]
-		}
-		for _, k := range res.closed.words[i] {
-			out.HiddenBy[m.term.Text] += k
 		}
 		switch {
 		case m.fixed != "":
@@ -207,7 +191,7 @@ func (res *result) export() *Result {
 		}
 	}
 	for _, k := range searchedKinds {
-		if n := res.counts[k]; n > 0 && !(s.visitor() && teamOnly(k)) {
+		if n := res.counts[k]; n > 0 {
 			out.Searched[k] = n
 		}
 	}
@@ -232,7 +216,7 @@ func (res *result) export() *Result {
 func (res *result) exportHit(h shown) Hit {
 	x := Hit{Kind: h.kind, Ref: label(h.hit), Title: h.e.Title, Area: h.area, Version: h.e.Version,
 		Archived: h.stale.area != "", Stale: h.stale.mark(), Score: math.Round(h.rank*100) / 100, Alike: h.alike,
-		Covered: h.covered, Passages: []Passage{}, Threads: h.threads, On: h.on, Purpose: h.purpose}
+		Covered: h.covered, Passages: []Passage{}, Threads: h.threads, On: h.on}
 	if h.said != nil {
 		p := h.said.line
 		x.Said = &Said{Thread: h.said.thread, Passage: Passage{Line: p.Line, Text: p.Text, Marks: p.Marks}}
@@ -251,7 +235,7 @@ func (res *result) exportHit(h shown) Hit {
 		x.Rows = rh
 		return x
 	}
-	if h.e.Who != "" && h.e.Kind != kindBot {
+	if h.e.Who != "" {
 		x.Author = res.person(h.e.Who)
 	}
 	if !h.e.At.IsZero() {
@@ -271,7 +255,7 @@ func (res *result) person(id string) *Person {
 	p := &Person{ID: id, Name: s.people.Name(id), You: id == s.tx.Caller.ID}
 	for _, x := range s.people.All() {
 		if x.ID == id {
-			p.Kind, p.Rank = string(x.Kind), string(x.Rank)
+			p.Kind = string(x.Kind)
 		}
 	}
 	return p

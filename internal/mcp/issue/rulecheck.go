@@ -97,7 +97,7 @@ func (v verdict) refusal(people *roster.People, again answer.Call) (answer.Answe
 			r.ID, r.On, people.Name(r.MadeBy), r.Statement, res.Wrong, res.Fix.Text)
 	}
 	again.Args = append(again.Args, answer.Arg{Name: "declare", Value: "<why this must break the Rule>"})
-	fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded for the librarian)", again)
+	fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded in the audit trail)", again)
 	return answer.Answer{
 		Refusal: &answer.Refusal{Code: obs.RuleBroken, Why: "This would break a Rule on issues. Nothing was changed.", Missing: strings.Join(missing, "; "), Fix: &again},
 		Body:    b.String(),

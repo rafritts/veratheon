@@ -86,7 +86,7 @@ func Applies(r Rule, path string, areas []Area) bool {
 func Check(rs []Rule, areas []Area, it Item) []Result {
 	var out []Result
 	for _, r := range rs {
-		if !r.InForce() || r.Kind == Adders || !Applies(r, it.Path, areas) {
+		if !r.InForce() || !Applies(r, it.Path, areas) {
 			continue
 		}
 		out = append(out, checkOne(r, it))

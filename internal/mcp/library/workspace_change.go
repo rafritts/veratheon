@@ -11,25 +11,11 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// changeSettings changes the name, slug and description. Supabase holds
-// them; the change is made there inside the workspace write, so a refusal
-// there refuses the call, and the trail row is written in the same
+// changeSettings changes the name, slug and description. The settings store
+// holds them; the change is made there inside the workspace write, so a
+// refusal there refuses the call, and the trail row is written in the same
 // transaction as the file's copy of the new values.
 func (l *lib) changeSettings(ctx context.Context, tx *workspace.Tx, a settingsArgs) (answer.Answer, error) {
-	if a.slug != nil {
-		if r := mayChange(tx, ownRank, "slug", true); r != nil {
-			return answer.Answer{Refusal: r}, nil
-		}
-	}
-	if a.name != nil || a.description != nil {
-		what := "name"
-		if a.name == nil {
-			what = "description"
-		}
-		if r := mayChange(tx, nameRank, what, false); r != nil {
-			return answer.Answer{Refusal: r}, nil
-		}
-	}
 	if l.cfg.Settings == nil {
 		return answer.Answer{}, errNoSettings
 	}
@@ -73,7 +59,7 @@ func (l *lib) changeSettings(ctx context.Context, tx *workspace.Tx, a settingsAr
 	for _, field := range []string{store.SettingName, store.SettingSlug, store.SettingDescription} {
 		from, to := before[field], after[field]
 		if from == to {
-			// This write may be running again after Supabase already
+			// This write may be running again after the settings store already
 			// changed: the file's copy still has the value from before.
 			if kept, ok, err := store.WorkspaceSetting(ctx, tx.Conn, field); err != nil {
 				return answer.Answer{}, err
@@ -103,7 +89,7 @@ func (l *lib) changeSettings(ctx context.Context, tx *workspace.Tx, a settingsAr
 	if before[store.SettingSlug] != after[store.SettingSlug] {
 		checks.Add("old address "+cur.OrganizationSlug+"/"+before[store.SettingSlug], "stops working now; nothing redirects it")
 	}
-	checks.Add("bots' PATs and connections", "unchanged: they name the workspace by id, not slug")
+	checks.Add("workspace connections", "unchanged: they identify the workspace by id, not slug")
 	st.Checked = checks
 	if len(changed) > 0 {
 		var undo []string
@@ -138,8 +124,7 @@ func slugRefusal(status, slug, org string) *answer.Refusal {
 	return &answer.Refusal{Code: obs.BadRequest, Why: "A slug is 3 to 40 lower case letters, digits and single hyphens. Nothing was changed."}
 }
 
-// settingsAnswer is the answer to a settings change. It is not marked as an
-// override: these settings are the Chief of Staff's own to change.
+// settingsAnswer builds the answer to a workspace settings change.
 func settingsAnswer(tx *workspace.Tx, st *answer.Status, next ...answer.Call) answer.Answer {
 	a := answer.Answer{Status: st, Next: next}
 	if tx.DryRun {

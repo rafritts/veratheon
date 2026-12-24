@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -18,13 +17,10 @@ import (
 
 // Release undoes a take: the items wait again where they were in line,
 // and the attempt the take counted is given back, so taking too many
-// costs no item a try. Before it, a bot that took three and could do
-// one had only fail, which counted an attempt against work it never
-// started, or waiting out the lease, which held the others up.
+// costs no item a try.
 var releaseOp = verb.Op{
-	Name:          "release",
-	NotForSupport: true,
-	Summary:       "Give back items you took and have not started: they wait again in their place, with no attempt counted. No id: every item you hold, or with queue= every one you hold there. A manager may release another bot's item by id.",
+	Name:    "release",
+	Summary: "Give back items you took and have not started: they wait again in their place, with no attempt counted. No id: every item you hold, or with queue= every one you hold there.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Summary: "The item: 482 or i482.", Example: "482"},
 		{Name: "items", Type: verb.List, Summary: "Several items, up to 20: [482, 483]."},
@@ -100,7 +96,7 @@ func Release(ctx context.Context, tx *workspace.Tx, ids []int64, why string) (an
 	var first *session
 	var standing string
 	for _, id := range ids {
-		s, it, ref, err := loadItem(ctx, tx, id, grants.Write)
+		s, it, ref, err := loadItem(ctx, tx, id)
 		if err != nil || ref != nil {
 			return answer.Answer{Refusal: ref}, err
 		}
@@ -109,8 +105,10 @@ func Release(ctx context.Context, tx *workspace.Tx, ids []int64, why string) (an
 		}
 		if it.State != work.Taken {
 			fix := answer.C("queue", "read", "id", ID(it.ID))
-			return answer.Answer{Refusal: &answer.Refusal{Code: obs.Conflict, Fix: &fix,
-				Why: fmt.Sprintf("%s is %s, not held under a lease, so there is nothing to release. Nothing was changed.", Short(it.ID), it.State)}}, nil
+			r := &answer.Refusal{Code: obs.Conflict, Fix: &fix,
+				Why: fmt.Sprintf("%s is %s, not held under a lease, so there is nothing to release. Nothing was changed.", Short(it.ID), it.State)}
+			r, err = rowIDMixup(ctx, tx, it, r)
+			return answer.Answer{Refusal: r}, err
 		}
 		st, ref, err := s.mayAct(ctx, it, "release")
 		if err != nil || ref != nil {

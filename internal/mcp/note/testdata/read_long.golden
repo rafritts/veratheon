@@ -1,4 +1,4 @@
-note general/handbook · version 1 · 331 lines, 13.1 KB · changed by sales-bot just now
+note general/handbook · version 1 · 331 lines, 13.1 KB · changed by tyrant just now
 title: Handbook
 outline:
   L1-331     # Handbook
@@ -210,7 +210,7 @@ Refunds rule 87: answer within one day.
 Refunds rule 88: answer within one day.
 ═══ end of note text ═══
 
-where:  area general · custodian the human (there is no librarian or Chief of Staff)
-recent: sales-bot changed this note just now (version 1)
+where:  area general
+recent: tyrant changed this note just now (version 1)
 next:   note op=read path=general/handbook lines=201-331 · note op=status path=general/handbook since=1
 fill in: note op=write path=general/handbook mode=replace based_on=1 body=… · note op=write path=general/handbook mode=append body=…  (replace each … or <…> first)

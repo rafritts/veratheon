@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -49,9 +47,6 @@ func runHistory(ctx context.Context, tx *workspace.Tx, path string, from int) (a
 	s, err := newSession(ctx, tx, "", retry{})
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Read, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
 	}
 	cur, found, err := loadAny(ctx, tx, path)
 	if err != nil {
@@ -101,7 +96,7 @@ func runHistory(ctx context.Context, tx *workspace.Tx, path string, from int) (a
 		a.Next = append(a.Next, answer.C("doc", "read", "path", path))
 	}
 	a.Next = append(a.Next, answer.LookAt(itempath.FolderOf(cur.Path)))
-	pl, err := locate.Path(ctx, tx, s.people, cur.Path)
+	pl, err := locate.Path(ctx, tx, cur.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -110,7 +105,7 @@ func runHistory(ctx context.Context, tx *workspace.Tx, path string, from int) (a
 }
 
 // versionLine is one version: "v3 · 2026-11-26 09:05 UTC (3 minutes ago)
-// · sales-bot · revised · PDF, 1.2 MB · sha256 3f2a9c01b7de · why: …".
+// · tyrant · revised · PDF, 1.2 MB · sha256 3f2a9c01b7de · why: …".
 func (s *session) versionLine(v store.Doc, prev *store.Doc) string {
 	line := fmt.Sprintf("v%d · %s (%s) · %s · %s · %s, %s · sha256 %s", v.Version, v.CreatedAt.UTC().Format("2006-01-02 15:04 UTC"),
 		s.ago(v.CreatedAt), s.who(v.Author), eventWords(v.Event), typeWords(v.Type), answer.Size(int(v.Size)), shortHash(v.SHA256))

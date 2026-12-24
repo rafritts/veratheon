@@ -12,13 +12,16 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/desk"
+	"github.com/rafritts/veratheon/internal/mcp/comment"
+	"github.com/rafritts/veratheon/internal/mcp/doc"
 	"github.com/rafritts/veratheon/internal/mcp/find"
+	"github.com/rafritts/veratheon/internal/mcp/issue"
 	"github.com/rafritts/veratheon/internal/mcp/library"
 	"github.com/rafritts/veratheon/internal/mcp/look"
 	"github.com/rafritts/veratheon/internal/mcp/note"
+	"github.com/rafritts/veratheon/internal/mcp/queue"
+	"github.com/rafritts/veratheon/internal/mcp/record"
 	"github.com/rafritts/veratheon/internal/mcp/source"
-	"github.com/rafritts/veratheon/internal/mcp/staff"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/mcp/watch"
@@ -32,35 +35,36 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
 // maxAnswer is the most text any watch answer may be: about a screen.
 const maxAnswer = 4 << 10
 
-// scene is a small team that has done a day's work: areas, a group, a
-// Grant, notes, refusals, a desk request granted, a Rule declared around.
+// scene is a workspace that has done a morning's work: an area, a Rule,
+// notes, refusals against the Rule, and a declaration around it.
 type scene struct {
 	*verbtest.World
-	verbs                             []verb.Verb
-	watch, lib                        verb.Verb
-	chief, keeper, runner, sales, gst workspace.Credential
+	verbs         []verb.Verb
+	watch, lib    verb.Verb
+	tyrant, human workspace.Credential
 }
 
 func newWorld(t *testing.T) *scene {
 	w := verbtest.New(t)
-	lib := library.New(library.Config{MCPURL: "https://mcp.veratheon.test/mcp"})
-	others := []verb.Verb{look.Verb, note.Verb, source.Verb, desk.Verb, lib, staff.New(library.Config{})}
-	s := &scene{World: w, lib: lib, watch: watch.New(others)}
-	// enter is built from a PAT signer in the registry; only its names
-	// matter here, so offered calls to it can be checked.
-	enter := verb.Verb{Name: "enter", Ops: []verb.Op{{Name: "request"}, {Name: "briefing"}, {Name: "guide"}}}
-	s.verbs = append(others, s.watch, enter, find.Verb)
-	s.chief = w.Redeem("helper", store.KindBot, store.RankChiefOfStaff)
-	s.keeper = w.Redeem("keeper", store.KindBot, store.RankLibrarian)
-	s.runner = w.Redeem("runner", store.KindBot, store.RankWorking)
-	s.sales = w.Redeem("sales-bot", store.KindBot, store.RankWorking)
-	s.gst = w.Redeem("coder", store.KindGuest, store.RankNone)
+	lib := library.New(library.Config{})
+	rec := record.New(verbtest.ConfirmKey)
+	wv := watch.New()
+	s := &scene{
+		World:  w,
+		lib:    lib,
+		watch:  wv,
+		tyrant: w.Tyrant(),
+		human:  w.Human(),
+		verbs: []verb.Verb{
+			look.Verb, find.Verb, note.Verb, doc.New(doc.Config{}),
+			source.Verb, rec, comment.Verb, issue.Verb, queue.Verb, lib, wv,
+		},
+	}
 	// The seed is stamped with the wall clock; put it on the test's clock
 	// so answers that say how long ago it was made are stable.
 	w.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		start := store.FormatTime(verbtest.Start)
-		for _, q := range []string{`UPDATE v_grants SET made_at = ?`, `UPDATE v_areas SET created_at = ?`,
-			`UPDATE v_groups SET created_at = ?`, `UPDATE v_custody SET since = ?`} {
+		for _, q := range []string{`UPDATE v_areas SET created_at = ?`, `UPDATE v_principals SET created_at = ?`} {
 			if _, err := conn.ExecContext(ctx, q, start); err != nil {
 				return err
 			}
@@ -73,35 +77,21 @@ func newWorld(t *testing.T) *scene {
 // newScene is newWorld after a morning's work.
 func newScene(t *testing.T) *scene {
 	s := newWorld(t)
-	s.must(s.keeper, s.lib, "area", verb.Args{"name": "ops", "purpose": "Runbooks and incident notes."})
-	s.must(s.keeper, s.lib, "group", verb.Args{"name": "crew", "purpose": "Bots that run operations."})
-	s.must(s.keeper, s.lib, "group", verb.Args{"name": "idle", "purpose": "Nobody yet."})
-	s.must(s.keeper, s.lib, "join", verb.Args{"who": "@runner", "group": "crew"})
-	s.must(s.keeper, s.lib, "grant", verb.Args{"who": "@crew", "level": "read", "on": "area ops"})
-	s.must(s.keeper, s.lib, "custody", verb.Args{"on": "ops/", "to": "@keeper"})
-	s.must(s.keeper, note.Verb, "write", verb.Args{"path": "ops/runbook", "title": "Runbook", "body": "# Runbook\nRestart it.\n"})
-	s.must(s.keeper, s.lib, "rule", verb.Args{"action": "add", "on": "ops/", "kind": "title", "statement": "Every ops note has a title."})
+	s.must(s.human, s.lib, "area", verb.Args{"name": "ops", "purpose": "Runbooks and incident notes."})
+	s.must(s.tyrant, note.Verb, "write", verb.Args{"path": "ops/runbook", "title": "Runbook", "body": "# Runbook\nRestart it.\n"})
+	s.must(s.human, s.lib, "rule", verb.Args{"action": "add", "on": "ops/", "kind": "title", "statement": "Every ops note has a title."})
 
 	s.Clock.Advance(time.Hour)
 	for range 3 {
-		s.must(s.runner, note.Verb, "read", verb.Args{"path": "ops/runbook"})
-	}
-	for range 2 {
-		s.want(s.runner, note.Verb, "write", verb.Args{"path": "ops/incidents", "body": "none yet"}, obs.NoWriteGrant)
+		s.must(s.tyrant, note.Verb, "read", verb.Args{"path": "ops/runbook"})
 	}
 	for range 4 {
-		s.want(s.sales, note.Verb, "write", verb.Args{"path": "ops/leads", "body": "x"}, obs.NoWriteGrant)
+		s.want(s.tyrant, note.Verb, "write", verb.Args{"path": "ops/incidents", "body": "none yet"}, obs.RuleBroken)
 	}
-	s.want(s.sales, note.Verb, "read", verb.Args{"path": "ops/runbook"}, obs.NoReadGrant)
-	s.must(s.runner, desk.Verb, "file", verb.Args{"ask": "I need the Grant for write on ops/", "want": "write on ops/", "why": "to log incidents"})
-	s.must(s.sales, desk.Verb, "file", verb.Args{"ask": "I need the Grant for write on ops/", "want": "write on ops/", "why": "to keep leads"})
 
 	s.Clock.Advance(20 * time.Minute)
-	s.must(s.keeper, desk.Verb, "resolve", verb.Args{"id": "d1", "decision": "granted", "note": "for incidents"})
-	s.want(s.runner, note.Verb, "write", verb.Args{"path": "ops/incidents", "body": "none yet"}, obs.RuleBroken)
-	s.must(s.runner, note.Verb, "write", verb.Args{"path": "ops/incidents", "body": "none yet", "declare": "the incident log has no title yet"})
-	s.must(s.sales, note.Verb, "write", verb.Args{"path": "general/sales-notes", "title": "Sales notes", "body": "Leads to follow up."})
-	s.must(s.gst, note.Verb, "write", verb.Args{"title": "Deploy notes", "body": "x"})
+	s.must(s.tyrant, note.Verb, "write", verb.Args{"path": "ops/incidents", "body": "none yet", "declare": "the incident log has no title yet"})
+	s.must(s.human, note.Verb, "write", verb.Args{"path": "general/notes", "title": "Notes", "body": "Follow up on #ops/runbook."})
 	s.Clock.Advance(5 * time.Minute)
 	return s
 }
@@ -165,7 +155,7 @@ func (s *scene) exists(c answer.Call) bool {
 	return false
 }
 
-// follow sends an offered call, as a bot following next: would.
+// follow sends an offered call, as a caller following next: would.
 func (s *scene) follow(cred workspace.Credential, c answer.Call) answer.Answer {
 	s.T.Helper()
 	for _, v := range s.verbs {
@@ -186,8 +176,7 @@ func (s *scene) follow(cred workspace.Credential, c answer.Call) answer.Answer {
 }
 
 // unstable are the parts of an answer that measure this run rather than
-// the workspace: durations, answer sizes that move with other verbs' text,
-// and whether this build records comments.
+// the workspace: durations and answer sizes that move with other verbs' text.
 var unstable = []struct {
 	re   *regexp.Regexp
 	with string

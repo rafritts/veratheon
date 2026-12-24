@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -104,9 +102,6 @@ type newBytes struct {
 // revise stores new bytes as the next version of the doc at r.path.
 func (s *session) revise(ctx context.Context, r reviseArgs, nb newBytes) (answer.Answer, error) {
 	tx := s.tx
-	if ref, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(r.path)); err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
 	cur, found, err := load(ctx, tx, r.path)
 	if err != nil {
 		return answer.Answer{}, err

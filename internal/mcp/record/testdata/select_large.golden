@@ -52,5 +52,5 @@ id │ status │ amount
 20 │ lost   │     30
       note: note number 20, which is a fairly long piece of text that goes on
 
-where:  area finance · custodian you
+where:  area finance
 next:   record op=sql sql="SELECT * FROM fin_big WHERE status = 'open'" · record op=sql sql="SELECT status, count(*) FROM fin_big GROUP BY 1 ORDER BY 2 DESC" · record op=sql sql="SELECT * FROM fin_big LIMIT 20 OFFSET 20" · record op=export sql="SELECT * FROM fin_big" · record op=describe table=fin_big

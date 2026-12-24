@@ -12,17 +12,17 @@ import (
 	"github.com/rafritts/veratheon/internal/sqlguard"
 )
 
-// guarded is a connection with the caller's guard installed. Every query
-// that carries any of the bot's text runs through it, inside Begin and End,
-// so the authorizer is in force from prepare until the last row is read.
+// guarded is a connection with the SQL guard installed. Every query that
+// carries any of the bot's text runs through it, inside Begin and End, so
+// the authorizer is in force from prepare until the last row is read.
 type guarded struct {
 	conn  *sql.Conn
 	guard *sqlguard.Guard
 	wide  *membudget.Hold // memory for rows wider than a stored value, held until unguarded
 }
 
-func guard(conn *sql.Conn, access sqlguard.Access) (*guarded, func(), error) {
-	sg, err := sqlguard.Install(conn, access)
+func guard(conn *sql.Conn) (*guarded, func(), error) {
+	sg, err := sqlguard.Install(conn)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -32,6 +32,27 @@ func guard(conn *sql.Conn, access sqlguard.Access) (*guarded, func(), error) {
 		if g.wide != nil {
 			g.wide.Release()
 		}
+	}, nil
+}
+
+// guardReadOnly installs the guard and sets PRAGMA query_only = ON so a
+// statement taken for a read can never write even on a write connection.
+func guardReadOnly(ctx context.Context, conn *sql.Conn) (*guarded, func(), error) {
+	var prev string
+	if err := conn.QueryRowContext(ctx, `PRAGMA query_only`).Scan(&prev); err != nil {
+		return nil, nil, obs.E(obs.Internal, "read query_only setting", err)
+	}
+	if _, err := conn.ExecContext(ctx, `PRAGMA query_only = ON`); err != nil {
+		return nil, nil, obs.E(obs.Internal, "set query_only", err)
+	}
+	g, unguard, err := guard(conn)
+	if err != nil {
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA query_only = `+prev)
+		return nil, nil, err
+	}
+	return g, func() {
+		unguard()
+		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA query_only = `+prev)
 	}, nil
 }
 

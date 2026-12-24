@@ -17,7 +17,8 @@ import (
 func TestDeletionInTheFileStopsEveryMachine(t *testing.T) {
 	st := memstore.New()
 	a, b := newMachine(t, st, Config{}), newMachine(t, st, Config{})
-	bot := a.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	a.initFile(t)
 	wantCode(t, b.svc.Do(context.Background(), req(bot, "note", "write", "general/a"), writeNote("general/a", "before", nil)), obs.OK)
 
 	requested := Op{Mutates: true, WhileDeleting: true, WhileArchived: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {

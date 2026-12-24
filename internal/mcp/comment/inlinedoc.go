@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -15,20 +14,9 @@ import (
 )
 
 // docView is a doc, a version of it, a change between two versions, or
-// lines of its text. A doc the caller may not read is listed without its
-// data, with the call that asks for the Grant.
+// lines of its text.
 func docView(ctx context.Context, tx *workspace.Tx, people *roster.People, t refs.Target, v RefView, b *budget) (RefView, error) {
 	r, d := t.Ref, t.Doc
-	dec, err := tx.Decide(grants.Read, grants.Item(d.Path))
-	if err != nil {
-		return v, err
-	}
-	if !dec.Allowed {
-		v.What, v.Is = "doc", "a doc you do not have the Grant to read; its data is not shown"
-		fix := answer.AskForGrant(dec.Missing)
-		v.Call = &fix
-		return v, nil
-	}
 	switch {
 	case r.From > 0:
 		v.What, v.Version = "lines", d.Version

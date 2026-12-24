@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/store"
 )
@@ -33,11 +32,7 @@ func (s *session) changeAnswer(ctx context.Context, p plan, ex *execution, where
 	}
 	checkedShape := map[string]bool{}
 	for _, sh := range ex.shapes {
-		line, err := s.shapeChecked(ctx, sh, checkedShape)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		if line != "" {
+		if line := s.shapeChecked(sh, checkedShape); line != "" {
 			st.Checked = append(st.Checked, line)
 		}
 	}
@@ -82,9 +77,7 @@ func (s *session) readOnWritePath(ctx context.Context, p plan, ex *execution) (a
 		return answer.Answer{}, err
 	}
 	if len(sel.reads) > 0 {
-		if a.Where, err = s.whereAll(ctx, sel.reads); err != nil {
-			return answer.Answer{}, err
-		}
+		a.Where = s.whereAll(sel.reads)
 	}
 	return a.WithData(out)
 }
@@ -153,30 +146,25 @@ func changedLine(ex *execution, tables []tableChanges) string {
 	return strings.Join(parts, " · ")
 }
 
-// shapeChecked is the checked: entry after a change of shape: who else
-// reads the table, once per table however many statements changed it. The
-// shape itself is on the changed: line, except after a rename, which says
-// only the names. An index changes nobody's reading and says nothing here.
-func (s *session) shapeChecked(ctx context.Context, sh shapeChange, done map[string]bool) (string, error) {
+// shapeChecked is the checked: entry after a change of shape, once per
+// table however many statements changed it. The shape itself is on the
+// changed: line, except after a rename, which says only the names.
+func (s *session) shapeChecked(sh shapeChange, done map[string]bool) string {
 	name := sh.table
 	if sh.renamedTo != "" {
 		name = sh.renamedTo
 	}
 	if done[name] || indexLine(sh) != "" {
-		return "", nil
+		return ""
 	}
 	done[name] = true
 	if sh.after == nil {
-		return name + ": gone", nil
-	}
-	readers, err := s.readersOf(ctx, name)
-	if err != nil {
-		return "", err
+		return name + ": gone"
 	}
 	if sh.kind == "rename_table" {
-		return "shape of " + name + ": (" + sh.after.columnsText() + "); " + readers, nil
+		return "shape of " + name + ": (" + sh.after.columnsText() + ")"
 	}
-	return "who else reads " + name + ": " + readers, nil
+	return ""
 }
 
 // changeNext offers what makes sense after a change. Reading the rows back
@@ -188,15 +176,15 @@ func (s *session) changeNext(ctx context.Context, ex *execution, tables []string
 		if sh.renamedTo != "" {
 			t = sh.renamedTo
 		}
-		if sh.after != nil && s.may(grants.Read, t) {
+		if sh.after != nil {
 			out = append(out, answer.C("record", "describe", "table", t))
-			if sh.kind == "create_table" && s.may(grants.Manage, t) {
+			if sh.kind == "create_table" {
 				out = append(out, answer.C("record", "describe", "table", t, "description", "…"))
 			}
 		}
 	}
 	for _, t := range tables {
-		if ok, err := store.TableExists(ctx, s.tx.Conn, t); err == nil && ok && s.may(grants.Read, t) {
+		if ok, err := store.TableExists(ctx, s.tx.Conn, t); err == nil && ok {
 			out = append(out, answer.C("record", "status", "table", t, "since", store.FormatTime(s.tx.Now)))
 		}
 	}

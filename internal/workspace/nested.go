@@ -8,23 +8,15 @@ import (
 )
 
 // RunNested runs one step of a larger change (a batch) inside tx, in its
-// own savepoint. The step is answered exactly as it would be on its own: an
-// error, a panic included, becomes the same refusal, with the missing Grant
-// and the call that asks for it. A refused step leaves none of its changes
-// behind; the steps before it keep theirs. A non-nil error means the
-// savepoint itself failed and the whole change must fail.
+// own savepoint. A refused step leaves none of its changes behind; the
+// steps before it keep theirs.
 func (tx *Tx) RunNested(ctx context.Context, verbName, opName string, run func(context.Context, *Tx) (answer.Answer, error)) (answer.Answer, error) {
 	if _, err := tx.Conn.ExecContext(ctx, `SAVEPOINT step`); err != nil {
 		return answer.Answer{}, obs.E(obs.Internal, "begin step savepoint", err)
 	}
 	step := *tx
 	step.counts = obs.Counts{}
-	step.override = false
-	step.ranked = nil
-	step.rankedOp = false
 	step.sources = nil
-	step.missing = ""
-	step.became = ""
 	step.unchanged = false
 	step.quiet = false
 	step.marks = seenMarks{}
@@ -47,13 +39,6 @@ func (tx *Tx) RunNested(ctx context.Context, verbName, opName string, run func(c
 		tx.counts.RowsReturned += step.counts.RowsReturned
 		tx.counts.RowsChanged += step.counts.RowsChanged
 		tx.counts.Bytes += step.counts.Bytes
-		if step.override {
-			tx.override = true
-		}
-		if step.rankedOp {
-			tx.rankedOp = true
-		}
-		tx.ranked = append(tx.ranked, step.ranked...)
 		for src := range step.sources {
 			if tx.sources == nil {
 				tx.sources = map[string]bool{}
@@ -61,9 +46,6 @@ func (tx *Tx) RunNested(ctx context.Context, verbName, opName string, run func(c
 			tx.sources[src] = true
 		}
 		tx.addMarks(step.marks)
-		if step.became != "" {
-			tx.became = step.became
-		}
 	}
 	return a, nil
 }

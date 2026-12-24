@@ -6,10 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -19,12 +17,12 @@ import (
 
 var listOp = verb.Op{
 	Name:    "list",
-	Summary: "Issues, one line each, in progress first. for=me: assigned to you or a group you are in.",
+	Summary: "Issues, one line each, in progress first. for=me: assigned to you.",
 	Args: []verb.Arg{
-		{Name: "for", Type: verb.String, Summary: "me, @name, @group, human or none (unassigned)."},
+		{Name: "for", Type: verb.String, Summary: "me, @tyrant, @human or none (unassigned)."},
 		{Name: "status", Type: verb.String, Summary: "active (the default), closed, all, open, in_progress, blocked, done or dropped."},
 		{Name: "label", Type: verb.String, Summary: "Only issues with this label.", Mend: verb.MendName('-', limits.LabelBytes)},
-		{Name: "by", Type: verb.String, Summary: "Opened by me or @name."},
+		{Name: "by", Type: verb.String, Summary: "Opened by me, @tyrant or @human."},
 		{Name: "from", Type: verb.Integer, Summary: "Issues to skip."},
 	},
 	Build: func(args verb.Args) (verb.Work, error) {
@@ -90,7 +88,7 @@ func Filter(ctx context.Context, tx *workspace.Tx, people *roster.People, q Quer
 	switch strings.ToLower(strings.TrimSpace(q.For)) {
 	case "":
 	case "me":
-		f.Principal, f.Groups = tx.Caller.ID, tx.Caller.Groups
+		f.Principal = tx.Caller.ID
 	case "none", "nobody":
 		f.Unassigned = true
 	default:
@@ -98,8 +96,8 @@ func Filter(ctx context.Context, tx *workspace.Tx, people *roster.People, q Quer
 		if err != nil || ref != nil {
 			return f, ref, err
 		}
-		if as.Kind == store.AssignGroup {
-			f.Groups = []string{as.ID}
+		if as.ID == "" {
+			f.Unassigned = true
 		} else {
 			f.Principal = as.ID
 		}
@@ -113,8 +111,8 @@ func Filter(ctx context.Context, tx *workspace.Tx, people *roster.People, q Quer
 		if err != nil || ref != nil {
 			return f, ref, err
 		}
-		if as.Kind != store.AssignPrincipal {
-			return f, &answer.Refusal{Code: obs.BadRequest, Why: "by= names who opened an issue: me, human or @bot."}, nil
+		if as.ID == "" {
+			return f, &answer.Refusal{Code: obs.BadRequest, Why: "by= names who opened an issue: me, @tyrant or @human."}, nil
 		}
 		f.OpenedBy = as.ID
 	}
@@ -125,9 +123,6 @@ func list(ctx context.Context, tx *workspace.Tx, q Query) (answer.Answer, error)
 	people, err := roster.Load(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	if ref, err := grantcheck.Allow(ctx, tx, people, grants.Read, folder); err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
 	}
 	f, ref, err := Filter(ctx, tx, people, q, limits.IssuesShown)
 	if err != nil || ref != nil {
@@ -175,12 +170,10 @@ func list(ctx context.Context, tx *workspace.Tx, q Query) (answer.Answer, error)
 		dropped.Status, dropped.From = store.IssueDropped, 0
 		next = append(next, dropped.call())
 	}
-	if len(items) == 0 && strings.EqualFold(q.For, "me") && tx.May(grants.Write, folder) {
+	if len(items) == 0 && strings.EqualFold(q.For, "me") {
 		next = append(next, answer.C("issue", "list", "for", "none"))
 	}
-	if tx.May(grants.Write, folder) && tx.Caller.Kind != store.KindSupport {
-		next = append(next, answer.C("issue", "open", "title", "…"))
-	}
+	next = append(next, answer.C("issue", "open", "title", "…"))
 	return answer.Answer{Body: b.String(), Next: next}, nil
 }
 
@@ -188,7 +181,7 @@ func list(ctx context.Context, tx *workspace.Tx, q Query) (answer.Answer, error)
 // and who opened it when.
 func Line(tx *workspace.Tx, people *roster.People, i store.Issue) string {
 	s := fmt.Sprintf("%-11s %-11s %s", Ref(i.ID), Words(i.Status), quoteTitle(i.Title, 70))
-	if i.AssigneeKind != "" {
+	if i.Assignee != "" {
 		s += " · " + assigneeOf(tx, people, i).Label
 	}
 	if len(i.Labels) > 0 {
@@ -211,7 +204,7 @@ func heading(q Query) string {
 	switch f := strings.ToLower(strings.TrimSpace(q.For)); f {
 	case "":
 	case "me":
-		parts = append(parts, "assigned to you or your groups")
+		parts = append(parts, "assigned to you")
 	case "none", "nobody":
 		parts = append(parts, "unassigned")
 	default:

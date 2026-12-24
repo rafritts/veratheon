@@ -1,7 +1,9 @@
-find "zebra unicorn" · kind notes · no hits you may read
-words: in nothing you may read: zebra, unicorn
+find "zebra unicorn" · kind notes · no hits
+words: in nothing: zebra, unicorn (not searchable: 1 doc with little or no text)
+blind spots: 1 doc with little or no text to search, so a word in them is not found: finance/whitepaper.pdf
 how find reads words: a word matches itself and its endings (invoice, invoices, invoiced); rarer words count more; "quotes" match a phrase exactly; ab* matches words that begin ab; fewer, plainer words find more
-no library/search-synonyms Convention yet: the librarian writes it; a desk request asks for it
-searched: 4 notes · 2 docs · 3 tables (7 rows) · 1 pointer · 3 bots · 2 groups · 2 comments · 2 desk requests (what you may read of them)
+no library/search-synonyms Convention yet: one line per set (refund = money back, chargeback) teaches find this workspace's other words
+searched: 4 notes · 2 docs · 3 tables (7 rows) · 1 pointer · 2 comments
 
-next:   desk op=file ask="Please start library/search-synonyms: find has no other words for zebra" · look
+next:   look
+fill in: note op=write path=library/search-synonyms body="zebra = …"  (replace each … or <…> first)

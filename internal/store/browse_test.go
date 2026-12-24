@@ -19,12 +19,8 @@ func TestBrowsingReads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(InsertPrincipal(ctx, conn, Principal{ID: "b", Name: "bee", Kind: KindBot, Rank: RankWorking, CreatedAt: now}))
-	must(InsertPrincipal(ctx, conn, Principal{ID: "a", Name: "ant", Kind: KindBot, Rank: RankWorking, CreatedAt: now}))
-	must(InsertGroup(ctx, conn, "sales", "selling", now))
-	must(AddMember(ctx, conn, "sales", "b", now))
-	must(SetCustodian(ctx, conn, "folder", "sales/", "b", now))
-	must(SetCustodian(ctx, conn, "table", "leads", "b", now))
+	must(InsertPrincipal(ctx, conn, Principal{ID: "b", Name: "bee", Kind: KindAgent, CreatedAt: now}))
+	must(InsertPrincipal(ctx, conn, Principal{ID: "a", Name: "ant", Kind: KindAgent, CreatedAt: now}))
 
 	n, err := InsertNote(ctx, conn, "general/a", "A", "one\ntwo\n", "a", now)
 	must(err)
@@ -71,22 +67,6 @@ func TestBrowsingReads(t *testing.T) {
 	}
 	if vs, _ := NoteVersions(ctx, conn, n.ID, 1, 10); len(vs) != 1 || vs[0].Version != 2 {
 		t.Fatalf("after 1: %+v", vs)
-	}
-
-	gs, err := Groups(ctx, conn)
-	must(err)
-	if len(gs) != 2 || gs[0].Name != "everyone" || !gs[0].Builtin || gs[1].Name != "sales" {
-		t.Fatalf("%+v", gs)
-	}
-	members, err := GroupMembers(ctx, conn, "sales")
-	must(err)
-	if len(members) != 1 || members[0] != "b" {
-		t.Fatalf("%v", members)
-	}
-	held, err := CustodyHeldBy(ctx, conn, "b")
-	must(err)
-	if len(held) != 2 || held[0].Kind != "folder" || held[1].Target != "leads" {
-		t.Fatalf("%+v", held)
 	}
 
 	_, err = conn.ExecContext(ctx, `CREATE TABLE leads (id INTEGER PRIMARY KEY)`)

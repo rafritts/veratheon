@@ -52,7 +52,7 @@ func readKinds(s string) (map[string]bool, error) {
 			}
 		}
 		if !known(k) {
-			return nil, obs.E(obs.BadRequest, "argument kind must be note, convention, doc, table, row, pointer, bot, guest, group, comment, desk, issue or item (several may be sent, split by commas)", nil)
+			return nil, obs.E(obs.BadRequest, "argument kind must be note, convention, doc, table, row, pointer, comment, issue or item (several may be sent, split by commas)", nil)
 		}
 		out[k] = true
 	}

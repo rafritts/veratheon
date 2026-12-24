@@ -1,7 +1,0 @@
-watch op=can: yes · @runner may note op=write path=ops/new
-  decided by: write, through a Grant to it by name
-  where:     area ops · custodian you
-  Rules a write there must meet (1): Rule 1 (title): "Every ops note has a title." · a write that breaks one is refused unless it declares a reason
-  nothing was run
-
-next:   watch op=grants at=ops/new · watch op=bot bot=@runner

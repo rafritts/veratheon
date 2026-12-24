@@ -39,7 +39,7 @@ func TestATableRenameKeepsEverythingAttached(t *testing.T) {
 	e.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		for _, q := range []string{
 			`CREATE TABLE leads (id INTEGER PRIMARY KEY)`,
-			`INSERT INTO v_handles (name, kind, target, row_id, made_by, made_at) VALUES ('big', 'row', 'leads', '42', 'p_sales-bot', '2026-01-01T00:00:00.000Z')`,
+			`INSERT INTO v_handles (name, kind, target, row_id, made_by, made_at) VALUES ('big', 'row', 'leads', '42', 'tyrant', '2026-01-01T00:00:00.000Z')`,
 			`INSERT INTO v_links (from_kind, from_key, to_kind, to_key, declared_at) VALUES ('table', 'leads', 'text', 'a call', '2026-01-01T00:00:00.000Z'),
 			   ('note', '9', 'row', 'leads/42', '2026-01-01T00:00:00.000Z')`,
 		} {
@@ -47,13 +47,13 @@ func TestATableRenameKeepsEverythingAttached(t *testing.T) {
 				return err
 			}
 		}
-		_, err := store.OpenThread(ctx, conn, store.Thread{AnchorKind: "row", Anchor: "leads/42", OpenedBy: "p_sales-bot", OpenedAt: now, ChangedAt: now},
-			store.Comment{Kind: "bot_comment", Author: "p_sales-bot", Body: "x", CreatedAt: now})
+		_, err := store.OpenThread(ctx, conn, store.Thread{AnchorKind: "row", Anchor: "leads/42", OpenedBy: store.TyrantID, OpenedAt: now, ChangedAt: now},
+			store.Comment{Kind: store.AgentComment, Author: store.TyrantID, Body: "x", CreatedAt: now})
 		return err
 	})
-	e.ok(e.sales, "write", verb.Args{"path": "general/plan", "body": "See #leads, #leads/42 and #big; `#leads` in code stays.\n"})
+	e.ok(e.tyrant, "write", verb.Args{"path": "general/plan", "body": "See #leads, #leads/42 and #big; `#leads` in code stays.\n"})
 
-	got := e.Do(e.A, e.sales, renameVerb, "rename", nil)
+	got := e.Do(e.A, e.tyrant, renameVerb, "rename", nil)
 	verbtest.Want(t, got, obs.OK)
 	if !strings.Contains(got.Body, "1 note rewritten to #deals (general/plan)") {
 		t.Fatalf("finding: %s", got.Body)

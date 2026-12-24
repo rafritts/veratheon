@@ -16,10 +16,9 @@ import (
 
 var refusalsOp = verb.Op{
 	Name: "refusals",
-	Summary: "Who is refused what by a Grant, a rank, a Rule or a cap, clustered, most first: what was missing and the call that would fix it. " +
+	Summary: "What was refused by a Rule or a cap, clustered, most first: what was missing and the call that inspects it. " +
 		"A call refused because it could not run as sent (bad_request, not_found, conflict: bad arguments, rows that would not go in) is outcome=invalid, counted here and listed by watch op=log outcome=invalid. Default since=24h.",
-	Args: []verb.Arg{argBot, argGroup, argVerb, argTarget, argSince, argUntil},
-	Rank: rank,
+	Args: []verb.Arg{argWho, argVerb, argTarget, argSince, argUntil},
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -46,16 +45,16 @@ func refusals(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.An
 		return answer.Answer{}, err
 	}
 	var total int64
-	bots := map[string]bool{}
+	callers := map[string]bool{}
 	for _, c := range cs {
 		total += c.n
-		bots[c.who] = true
+		callers[c.who] = true
 	}
 	tx.Count(obs.Counts{RowsReturned: int64(min(len(cs), MaxList))})
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "watch op=refusals: %s in %s, %s · %s", count(total, "refusal"), count(int64(len(cs)), "cluster"),
-		count(int64(len(bots)), "caller"), f.window(tx.Now))
+		count(int64(len(callers)), "caller"), f.window(tx.Now))
 	shown := f
 	shown.spec.outcome = ""
 	if n := shown.narrowed(); n != "" {
@@ -66,11 +65,11 @@ func refusals(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.An
 		return answer.Answer{}, err
 	}
 	if len(cs) == 0 {
-		b.WriteString("\n  no call was refused by a Grant, a rank, a Rule or a cap in this window")
+		b.WriteString("\n  no call was refused by a Rule or a cap in this window")
 		if invalid != "" {
 			b.WriteString("\n  " + invalid)
 		}
-		return answer.Answer{Body: b.String(), Next: []answer.Call{answer.C("watch", "digest"), answer.C("desk", "list")}}, nil
+		return answer.Answer{Body: b.String(), Next: []answer.Call{answer.C("watch", "digest"), answer.C("watch", "log", f.pairs()...)}}, nil
 	}
 	fmt.Fprintf(&b, "\n  clusters (%s), most refused first:", ofTotal(min(len(cs), MaxList), len(cs)))
 	var next []answer.Call
@@ -78,7 +77,7 @@ func refusals(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.An
 		if i == MaxList {
 			break
 		}
-		fx, err := c.explain(ctx, tx, people)
+		fx, err := c.explain(ctx, tx)
 		if err != nil {
 			return answer.Answer{}, err
 		}
@@ -91,15 +90,12 @@ func refusals(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.An
 		}
 	}
 	if len(cs) > MaxList {
-		fmt.Fprintf(&b, "\n  … %d smaller clusters: narrow with bot= or target=, or watch op=log outcome=refused", len(cs)-MaxList)
+		fmt.Fprintf(&b, "\n  … %d smaller clusters: narrow with who= or target=, or watch op=log outcome=refused", len(cs)-MaxList)
 	}
 	if invalid != "" {
 		b.WriteString("\n  " + invalid)
 	}
-	if top := cs[0]; top.who != "" {
-		next = append(next, answer.C("watch", "bot", "bot", "@"+people.Name(top.who)))
-	}
-	next = append(next, answer.C("watch", "log", f.pairs()...), answer.C("desk", "list"))
+	next = append(next, answer.C("watch", "log", f.pairs()...), answer.C("watch", "declarations"))
 	return answer.Answer{Body: b.String(), Next: next}, nil
 }
 
@@ -136,7 +132,7 @@ func clustersOf(ctx context.Context, tx *workspace.Tx, c cond) ([]cluster, error
 	return out, rows.Err()
 }
 
-// line is "14× sales-bot refused write on finance/ (no_write_grant) · last
+// line is "14× tyrant refused Rule 1 on folder ops/ (rule_broken) · last
 // 2 hours ago, first 20 hours ago".
 func (c cluster) line(people *roster.People, now time.Time) string {
 	what := c.missing
@@ -145,7 +141,7 @@ func (c cluster) line(people *roster.People, now time.Time) string {
 	}
 	s := fmt.Sprintf("%s× %s refused %s (%s)", num(c.n), nameOf(people, c.who), answer.Clip(what, 70), c.code)
 	if c.who == "" {
-		s = fmt.Sprintf("%s× a call with no valid PAT refused (%s)", num(c.n), c.code)
+		s = fmt.Sprintf("%s× an unauthenticated call refused (%s)", num(c.n), c.code)
 	}
 	if c.n == 1 || ago(now, c.first) == ago(now, c.last) {
 		return s + " · " + ago(now, c.last)
@@ -154,8 +150,8 @@ func (c cluster) line(people *roster.People, now time.Time) string {
 }
 
 // invalidLine counts, in the same window and filters, the calls refused
-// because they could not run as sent, which are not clusters of missing
-// Grants or broken Rules but are refusals all the same; "" when none.
+// because they could not run as sent, which are not clusters of broken
+// Rules or caps but are refusals all the same; "" when none.
 func invalidLine(ctx context.Context, tx *workspace.Tx, f filter) (string, error) {
 	g := f
 	g.spec.outcome = "invalid"

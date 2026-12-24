@@ -6,9 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -20,7 +18,7 @@ import (
 
 var nameOp = verb.Op{
 	Name:    "name",
-	Summary: "Give a name to what you found (a note or doc, lines or a version of it, a table, a row), so you and others can write #name anywhere a reference goes.",
+	Summary: "Give a name to what you found (a note or doc, lines or a version of it, a table, a row), so you can write #name anywhere a reference goes.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "handle", Type: verb.String, Required: true, Summary: "A name such as q3_figures: a letter, then letters, digits, - and _, at most 40."},
@@ -60,16 +58,14 @@ func runName(ctx context.Context, tx *workspace.Tx, name string, r refs.Ref) (an
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
 	if refused, err := shadows(ctx, tx, people, name); err != nil || refused != nil {
 		return deref(refused), err
 	}
-	t, err := (&refs.Resolver{Conn: tx.Conn, Readable: gate.Readable}).Resolve(ctx, r)
+	t, err := (&refs.Resolver{Conn: tx.Conn}).Resolve(ctx, r)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	h := store.Handle{Name: name, MadeBy: tx.Caller.ID, MadeAt: tx.Now}
-	var target grants.Target
 	var what, where string
 	switch {
 	case t.Handle != nil:
@@ -82,18 +78,16 @@ func runName(ctx context.Context, tx *workspace.Tx, name string, r refs.Ref) (an
 			Why: "A handle names one version, not a change between two. Name the later version, or pass " + r.String() + " itself."}}, nil
 	case t.What == refs.Doc:
 		h.Kind, h.Target, h.LineFrom, h.LineTo, h.Version = "doc", strconv.FormatInt(t.Doc.ID, 10), r.From, r.To, r.Version
-		target = grants.Item(t.Doc.Path)
 		what = docWhat(r, t.Doc.Path)
-		pl, err := locate.Path(ctx, tx, people, t.Doc.Path)
+		pl, err := locate.Path(ctx, tx, t.Doc.Path)
 		if err != nil {
 			return answer.Answer{}, err
 		}
 		where = pl.String()
 	case t.What == refs.Note:
 		h.Kind, h.Target, h.LineFrom, h.LineTo, h.Version = "note", strconv.FormatInt(t.Note.ID, 10), r.From, r.To, r.Version
-		target = grants.Item(t.Note.Path)
 		what = noteWhat(r, t.Note)
-		pl, err := locate.Path(ctx, tx, people, t.Note.Path)
+		pl, err := locate.Path(ctx, tx, t.Note.Path)
 		if err != nil {
 			return answer.Answer{}, err
 		}
@@ -104,11 +98,10 @@ func runName(ctx context.Context, tx *workspace.Tx, name string, r refs.Ref) (an
 		if t.What == refs.Row {
 			h.Kind, what = "row", fmt.Sprintf("the row of table %s whose id is %s", t.Table, t.RowID)
 		}
-		target = grants.Table(t.Table)
 		where = "table " + t.Table
-	case t.What == refs.Principal || t.What == refs.Group:
+	case t.What == refs.Principal:
 		return answer.Answer{Refusal: &answer.Refusal{Code: obs.BadRequest,
-			Why: "A handle names data: a note or doc, lines or a version of it, a table or a row. A bot or a group already has its name."}}, nil
+			Why: "A handle names data: a note or doc, lines or a version of it, a table or a row. A principal already has its name."}}, nil
 	default:
 		ref := &answer.Refusal{Code: obs.NotFound, Why: r.String() + " names nothing in this workspace, so there is nothing to name.", Closest: t.Nearest}
 		if len(t.Nearest) > 0 {
@@ -117,16 +110,12 @@ func runName(ctx context.Context, tx *workspace.Tx, name string, r refs.Ref) (an
 		}
 		return answer.Answer{Refusal: ref}, nil
 	}
-	if refusal, err := grantcheck.Allow(ctx, tx, people, grants.Read, target); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
-	}
 	if err := store.InsertHandle(ctx, tx.Conn, h); err != nil {
 		return answer.Answer{}, err
 	}
 	tx.Count(obs.Counts{RowsChanged: 1})
 	var checks answer.Checks
 	checks.Add("shadowing", "no note or table is called "+name)
-	checks.Add("Grants", "anyone who may read "+what+" can use #"+name)
 	undo := answer.C("look", "unname", "handle", name)
 	st := &answer.Status{
 		Did:     "look name  #" + name,

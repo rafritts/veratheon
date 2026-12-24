@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -24,21 +22,15 @@ type session struct {
 	q      store.Queue
 }
 
-// open finds a queue for an op that needs level on it. A refusal comes
-// back for a name that is no queue, a removed queue, or a missing Grant.
-func open(ctx context.Context, tx *workspace.Tx, name string, level grants.Level) (*session, *answer.Refusal, error) {
+// open finds a queue by name. A refusal comes back for a name that is no
+// queue or a removed queue.
+func open(ctx context.Context, tx *workspace.Tx, name string) (*session, *answer.Refusal, error) {
 	people, err := roster.Load(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
 	q, ref, err := find(ctx, tx, name)
 	if err != nil || ref != nil {
-		return nil, ref, err
-	}
-	if ref, err := grantcheck.Allow(ctx, tx, people, level, folder(q.Name)); err != nil || ref != nil {
-		if ref != nil && ref.Why == "" {
-			ref.Why = refusalWhy(q.Name, level)
-		}
 		return nil, ref, err
 	}
 	return &session{tx: tx, people: people, q: q}, nil, nil
@@ -67,26 +59,8 @@ func find(ctx context.Context, tx *workspace.Tx, name string) (store.Queue, *ans
 	return q, nil, err
 }
 
-// refusalWhy is the sentence of a missing Grant on a queue, in what the
-// level lets a bot do there.
-func refusalWhy(name string, level grants.Level) string {
-	what := map[grants.Level]string{
-		grants.Read:   "Adding to or reading queue %s needs %s, and no Grant gives you that. Nothing was changed.",
-		grants.Write:  "Taking from queue %s needs %s, and no Grant gives you that. Nothing was taken.",
-		grants.Manage: "Changing queue %s, or acting on items another bot holds, needs %s. Nothing was changed.",
-	}[level]
-	return fmt.Sprintf(what, name, queueGrant(level, name))
-}
-
-// queueGrant is the Grant an act on queue name needs, in queue words:
-// "write on queues/vetting/ (take, finish, fail)".
-func queueGrant(level grants.Level, name string) string {
-	return grants.Described(level, grants.On{Kind: "folder", Name: store.FolderQueue + name + "/"})
-}
-
-// loadItem finds an item and its queue for an op that needs level on the
-// queue.
-func loadItem(ctx context.Context, tx *workspace.Tx, id int64, level grants.Level) (*session, store.QueueItem, *answer.Refusal, error) {
+// loadItem finds an item and its queue.
+func loadItem(ctx context.Context, tx *workspace.Tx, id int64) (*session, store.QueueItem, *answer.Refusal, error) {
 	it, err := store.QueueItemByID(ctx, tx.Conn, id)
 	if obs.CodeOf(err) == obs.NotFound {
 		ref, err := missingItem(ctx, tx, id)
@@ -95,10 +69,7 @@ func loadItem(ctx context.Context, tx *workspace.Tx, id int64, level grants.Leve
 	if err != nil {
 		return nil, store.QueueItem{}, nil, err
 	}
-	s, ref, err := open(ctx, tx, it.Queue, level)
-	if err == nil && ref != nil && level == grants.Write {
-		ref, err = rowIDMixup(ctx, tx, it, ref)
-	}
+	s, ref, err := open(ctx, tx, it.Queue)
 	if err != nil || ref != nil {
 		return nil, store.QueueItem{}, ref, err
 	}
@@ -123,44 +94,10 @@ func missingItem(ctx context.Context, tx *workspace.Tx, id int64) (*answer.Refus
 	return &answer.Refusal{Code: obs.NotFound, Why: why, Fix: &fix}, nil
 }
 
-// manages says, recording nothing, whether the caller may manage the
-// queue: for next: lines.
-func (s *session) manages() bool { return s.tx.May(grants.Manage, folder(s.q.Name)) }
-
-// takes says, recording nothing, whether the caller may take from it.
-func (s *session) takes() bool { return s.tx.May(grants.Write, folder(s.q.Name)) }
-
-// mayManage checks manage on the queue and records what gave it. The
-// librarian and the human manage every queue by rank, which is not an
-// override; the Chief of Staff's is recorded as one.
-func (s *session) mayManage(ctx context.Context, what string) (string, *answer.Refusal, error) {
-	tx, t := s.tx, folder(s.q.Name)
-	d, err := tx.Decide(grants.Manage, t)
-	if err != nil {
-		return "", nil, err
-	}
-	switch {
-	case d.Allowed && !d.Override:
-		return "manage on " + s.q.Folder() + ", through " + d.Via, nil, tx.Allow(grants.Manage, t)
-	case tx.Caller.Rank == store.RankLibrarian:
-		tx.Via("librarian")
-		return "the librarian manages every queue", nil, nil
-	case tx.Caller.Rank == store.RankHuman:
-		tx.Via("human")
-		return "the human manages every queue", nil, nil
-	case tx.Caller.Rank == store.RankChiefOfStaff:
-		return "the Chief of Staff manages every queue, as an override", nil, tx.Allow(grants.Manage, t)
-	}
-	fix := answer.AskForGrant(d.Missing)
-	return "", &answer.Refusal{Code: obs.NoManageGrant,
-		Why:     fmt.Sprintf("%s needs %s. Nothing was changed.", what, queueGrant(grants.Manage, s.q.Name)),
-		Missing: d.Missing, Have: grantcheck.Have(d), Fix: &fix, Custodian: s.custodian(ctx)}, nil
-}
-
-// mayAct checks the caller may finish, extend or fail an item: it holds
-// the item (its lease is live, or lapsed with nobody taking the item
-// since), or it manages the queue. A bot whose lease lapsed and was taken
-// over is told lease_lost.
+// mayAct checks the caller may finish, extend, fail or release an item:
+// it holds the item (its lease is live, or lapsed with nobody taking the
+// item since), or the caller is the human overriding a live lease. A
+// caller whose lease lapsed and was taken over is told lease_lost.
 func (s *session) mayAct(ctx context.Context, it store.QueueItem, verbWord string) (string, *answer.Refusal, error) {
 	tx := s.tx
 	w := itemOf(it)
@@ -181,35 +118,34 @@ func (s *session) mayAct(ctx context.Context, it store.QueueItem, verbWord strin
 	if held && it.TakenBy != "" {
 		return "", s.leaseLost(it), nil
 	}
-	if d, err := tx.Decide(grants.Manage, folder(s.q.Name)); err != nil {
-		return "", nil, err
-	} else if d.Allowed {
-		standing, ref, err := s.mayManage(ctx, "")
-		if err != nil || ref != nil {
-			return "", ref, err
-		}
+	if tx.Caller.Kind == store.KindHuman && work.Open(it.State) && it.State != work.Stuck {
+		tx.Via("human")
+		standing := "human"
 		if it.TakenBy != "" {
 			standing += ", acting on " + s.people.Who(tx, it.TakenBy) + "'s item"
 		}
 		return standing, nil, nil
 	}
 	fix := answer.C("queue", "take", "queue", s.q.Name, "request_id", "<new>")
-	why := fmt.Sprintf("You do not hold %s, so you cannot %s it: take it first.", Short(it.ID), verbWord)
+	why := fmt.Sprintf("You do not hold %s, so you cannot %s it: take it first. Nothing was changed.", Short(it.ID), verbWord)
 	switch {
 	case work.HeldByOther(w, tx.Caller.ID, tx.Now):
-		why = fmt.Sprintf("%s is held by %s until %s; %s another bot's item needs %s. Nothing was changed.",
-			Short(it.ID), s.people.Who(tx, it.TakenBy), leaseEnd(tx.Now, it.LeaseUntil), gerund(verbWord), queueGrant(grants.Manage, s.q.Name))
+		why = fmt.Sprintf("%s is held by %s until %s. Nothing was changed.",
+			Short(it.ID), s.people.Who(tx, it.TakenBy), leaseEnd(tx.Now, it.LeaseUntil))
 		fix = answer.C("queue", "read", "id", ID(it.ID))
 	case !work.Open(it.State):
 		why = fmt.Sprintf("%s is already %s. Nothing was changed.", Short(it.ID), it.State)
 		fix = answer.C("queue", "read", "id", ID(it.ID))
 	case it.State == work.Stuck:
-		why = fmt.Sprintf("%s is stuck and does not come back by itself: only a manager's queue op=requeue id=%s returns it (manage on %s). Nothing was changed.",
-			Short(it.ID), ID(it.ID), s.q.Folder())
-		fix = answer.C("queue", "read", "id", ID(it.ID))
-		return "", &answer.Refusal{Code: obs.Conflict, Why: why, Fix: &fix, Custodian: s.custodian(ctx)}, nil
+		why = fmt.Sprintf("%s is stuck and does not come back by itself: queue op=requeue id=%s why=… returns it. Nothing was changed.",
+			Short(it.ID), ID(it.ID))
+		fix = answer.C("queue", "requeue", "id", ID(it.ID), "why", "…")
+	default:
+		ref := &answer.Refusal{Code: obs.Conflict, Why: why, Fix: &fix}
+		ref, err = rowIDMixup(ctx, tx, it, ref)
+		return "", ref, err
 	}
-	return "", &answer.Refusal{Code: obs.NoManageGrant, Why: why, Missing: "holding " + Short(it.ID) + ", or manage on " + s.q.Folder(), Fix: &fix}, nil
+	return "", &answer.Refusal{Code: obs.Conflict, Why: why, Fix: &fix}, nil
 }
 
 // heldBefore says whether the caller ever took the item.
@@ -230,38 +166,15 @@ func (s *session) leaseLost(it store.QueueItem) *answer.Refusal {
 	return &answer.Refusal{Code: obs.LeaseLost, Why: why, Have: have, Fix: &fix}
 }
 
-// custodian is who answers for the queue's folder.
-func (s *session) custodian(ctx context.Context) string {
-	pl, err := locate.Path(ctx, s.tx, s.people, s.q.Folder())
-	if err != nil {
-		return ""
-	}
-	return pl.Custodian
-}
-
 // where is the where: line of an answer about the queue.
 func (s *session) where(ctx context.Context) (string, error) {
-	pl, err := locate.Path(ctx, s.tx, s.people, s.q.Folder())
+	pl, err := locate.Path(ctx, s.tx, s.q.Folder())
 	if err != nil {
 		return "", err
 	}
-	return "queue " + s.q.Name + " · custodian " + pl.Custodian, nil
+	return "queue " + s.q.Name + " · " + pl.String(), nil
 }
 
 func itemOf(it store.QueueItem) work.Item {
 	return work.Item{State: it.State, Attempts: it.Attempts, TakenBy: it.TakenBy, LeaseUntil: it.LeaseUntil, ReadyAt: it.ReadyAt}
-}
-
-func gerund(v string) string {
-	switch v {
-	case "finish":
-		return "finishing"
-	case "extend":
-		return "extending"
-	case "fail":
-		return "failing"
-	case "release":
-		return "releasing"
-	}
-	return v
 }

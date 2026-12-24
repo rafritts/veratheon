@@ -1,9 +1,8 @@
 // Package batch is the batch verb: several changes sent as one call and
 // applied as one change, all or none by default, with one upload and one
 // status block. Each step is checked and built by the MCP door exactly as
-// it would be on its own (op, arguments, rank) and runs the same Grant and
-// Rule checks, inside the batch's transaction. See VERATHEON_APP.md section
-// 5, "Working on the whole workspace".
+// it would be on its own (op, arguments) and runs the same Rule checks,
+// inside the batch's transaction.
 package batch
 
 import (

@@ -20,9 +20,9 @@ type TableRecord struct {
 	CreatedAt   time.Time
 }
 
-// RegisterTable records a new table and makes its creator the custodian.
-// A table of that name recorded earlier (dropped outside a verb, say) is
-// replaced: the table that exists now is the one that counts.
+// RegisterTable records a new table. A table of that name recorded earlier
+// (dropped outside a verb, say) is replaced: the table that exists now is
+// the one that counts.
 func RegisterTable(ctx context.Context, conn *sql.Conn, t TableRecord) error {
 	_, err := conn.ExecContext(ctx,
 		`INSERT INTO v_tables (name, area, description, created_by, created_at) VALUES (?, ?, ?, ?, ?)
@@ -32,41 +32,27 @@ func RegisterTable(ctx context.Context, conn *sql.Conn, t TableRecord) error {
 	if err != nil {
 		return obs.E(obs.Internal, "register table", err)
 	}
-	return SetCustodian(ctx, conn, "table", t.Name, t.CreatedBy, t.CreatedAt)
+	return nil
 }
 
-// ForgetTable removes a dropped table's record and custody. Grants made on
-// the table by name go too: a table made later under the same name is a
-// different table and must not inherit them.
+// ForgetTable removes a dropped table's record.
 func ForgetTable(ctx context.Context, conn *sql.Conn, name string) error {
-	for _, q := range []string{
-		`DELETE FROM v_tables WHERE name = ?`,
-		`DELETE FROM v_custody WHERE kind = 'table' AND target = ?`,
-		`DELETE FROM v_grants WHERE on_kind = 'table' AND target = ?`,
-	} {
-		if _, err := conn.ExecContext(ctx, q, name); err != nil {
-			return obs.E(obs.Internal, "forget table", err)
-		}
+	if _, err := conn.ExecContext(ctx, `DELETE FROM v_tables WHERE name = ?`, name); err != nil {
+		return obs.E(obs.Internal, "forget table", err)
 	}
 	return nil
 }
 
-// RenameTable carries a table's record, custody, Grants and history to its
-// new name, and everything else that names it: lineage, handles, stored
-// references (the table's and its rows') and comment threads. area is the
-// area the new name falls under. Call it before recording the rename
-// itself, which keeps the old name. The text of notes that refer to the
-// old name is rewritten by note.RewriteTableReferences, which needs the
-// reference parser.
+// RenameTable carries a table's record and history to its new name, and
+// everything else that names it: lineage, handles, stored references (the
+// table's and its rows') and comment threads. area is the area the new
+// name falls under.
 func RenameTable(ctx context.Context, conn *sql.Conn, from, to, area string) error {
 	for _, s := range []struct {
 		q    string
 		args []any
 	}{
 		{`UPDATE v_tables SET name = ?, area = ? WHERE name = ?`, []any{to, area, from}},
-		{`UPDATE v_custody SET target = ? WHERE kind = 'table' AND target = ?`, []any{to, from}},
-		{`UPDATE OR IGNORE v_grants SET target = ? WHERE on_kind = 'table' AND target = ?`, []any{to, from}},
-		{`DELETE FROM v_grants WHERE on_kind = 'table' AND target = ?`, []any{from}},
 		{`UPDATE v_row_changes SET tbl = ? WHERE tbl = ?`, []any{to, from}},
 		{`UPDATE v_schema_changes SET tbl = ? WHERE tbl = ?`, []any{to, from}},
 	} {
@@ -160,69 +146,15 @@ func BotTables(ctx context.Context, conn *sql.Conn) ([]string, error) {
 	return out, nil
 }
 
-// GrantHoldersOfTable names who holds a Grant that reaches the table: on
-// the table itself, or on an area whose prefix covers it. Groups are
-// written "group <name>"; bots by name. Sorted, without repeats.
-func GrantHoldersOfTable(ctx context.Context, conn *sql.Conn, table string) ([]string, error) {
-	rows, err := conn.QueryContext(ctx,
-		`SELECT DISTINCT CASE WHEN g.group_name IS NOT NULL THEN 'group ' || g.group_name ELSE coalesce(p.name, g.principal_id) END AS who
-		 FROM v_grants g
-		 LEFT JOIN v_principals p ON p.id = g.principal_id
-		 LEFT JOIN v_areas a ON g.on_kind = 'area' AND a.name = g.target
-		 WHERE (g.on_kind = 'table' AND g.target = ?)
-		    OR (g.on_kind = 'area' AND a.state = 'active' AND a.table_prefix IS NOT NULL AND substr(?, 1, length(a.table_prefix)) = a.table_prefix)
-		 ORDER BY who`, table, table)
+// TableExists reports whether a workspace table or view of that name is in
+// the file. Veratheon's own tables and SQLite's are never user tables.
+func TableExists(ctx context.Context, conn *sql.Conn, name string) (bool, error) {
+	var n int
+	err := conn.QueryRowContext(ctx,
+		`SELECT count(*) FROM sqlite_schema WHERE type IN ('table', 'view') AND name = ?
+		 AND name NOT LIKE 'v\_%' ESCAPE '\' AND name NOT LIKE 'sqlite\_%' ESCAPE '\'`, name).Scan(&n)
 	if err != nil {
-		return nil, obs.E(obs.Internal, "list Grant holders of a table", err)
+		return false, obs.E(obs.Internal, "look for a table", err)
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var w string
-		if err := rows.Scan(&w); err != nil {
-			return nil, obs.E(obs.Internal, "read Grant holder", err)
-		}
-		out = append(out, w)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, obs.E(obs.Internal, "list Grant holders of a table", err)
-	}
-	return out, nil
-}
-
-// TableReach is one Grant that reaches a table, and how: who holds it
-// ("group sales" or a bot's name), its level, and what it is on.
-type TableReach struct {
-	Who, Level, OnKind, Target string
-}
-
-// GrantsReachingTable is every Grant that reaches the table: on the table
-// itself, or on an area whose prefix covers it. The name need not exist
-// yet, so a dry run can say who a new table would reach.
-func GrantsReachingTable(ctx context.Context, conn *sql.Conn, table string) ([]TableReach, error) {
-	rows, err := conn.QueryContext(ctx,
-		`SELECT CASE WHEN g.group_name IS NOT NULL THEN 'group ' || g.group_name ELSE coalesce(p.name, g.principal_id) END AS who,
-		        g.level, g.on_kind, g.target
-		 FROM v_grants g
-		 LEFT JOIN v_principals p ON p.id = g.principal_id
-		 LEFT JOIN v_areas a ON g.on_kind = 'area' AND a.name = g.target
-		 WHERE (g.on_kind = 'table' AND g.target = ?)
-		    OR (g.on_kind = 'area' AND a.state = 'active' AND a.table_prefix IS NOT NULL AND substr(?, 1, length(a.table_prefix)) = a.table_prefix)
-		 ORDER BY who, g.on_kind, g.level`, table, table)
-	if err != nil {
-		return nil, obs.E(obs.Internal, "list Grants reaching a table", err)
-	}
-	defer rows.Close()
-	var out []TableReach
-	for rows.Next() {
-		var r TableReach
-		if err := rows.Scan(&r.Who, &r.Level, &r.OnKind, &r.Target); err != nil {
-			return nil, obs.E(obs.Internal, "read a Grant reaching a table", err)
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, obs.E(obs.Internal, "list Grants reaching a table", err)
-	}
-	return out, nil
+	return n > 0, nil
 }

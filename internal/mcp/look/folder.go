@@ -9,9 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -58,10 +56,10 @@ func (v *viewer) folder(ctx context.Context, folder string, from int) (answer.An
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if len(c.things) == 0 && c.hidden == 0 && !isArea && folder != tx.Caller.HomeFolder() && folder != "" {
+	if len(c.things) == 0 && !isArea && folder != "" {
 		return v.nothingAt(ctx, strings.TrimSuffix(folder, "/"))
 	}
-	pl, err := locate.Path(ctx, tx, v.people, folder)
+	pl, err := locate.Path(ctx, tx, folder)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -75,18 +73,20 @@ func (v *viewer) folder(ctx context.Context, folder string, from int) (answer.An
 	fmt.Fprintf(&b, "look: %s", folder)
 	if isArea {
 		fmt.Fprintf(&b, "\n  area %s: %s", area.Name, answer.Clip(area.Purpose, 100))
-		fmt.Fprintf(&b, "\n  custodian %s · %s you can read", pl.Custodian, c.words())
+		fmt.Fprintf(&b, "\n  %s", c.words())
+		if last := latestThing(c.things); last != nil {
+			fmt.Fprintf(&b, " · last change %s by %s", answer.Ago(tx.Now, last.updated), v.people.Who(tx, last.author))
+		}
 		if area.TablePrefix != "" {
 			fmt.Fprintf(&b, "\n  tables here are named %s…: a table belongs to the area whose prefix starts its name (CREATE TABLE %sleads)", area.TablePrefix, area.TablePrefix)
 		}
 	} else {
-		fmt.Fprintf(&b, "\n  %s · %s you can read", pl, c.words())
+		fmt.Fprintf(&b, "\n  %s · %s", pl, c.words())
+		if last := latestThing(c.things); last != nil {
+			fmt.Fprintf(&b, " · last change %s by %s", answer.Ago(tx.Now, last.updated), v.people.Who(tx, last.author))
+		}
 	}
-	if last := latestThing(c.things); last != nil {
-		fmt.Fprintf(&b, " · last change %s by %s", answer.Ago(tx.Now, last.updated), v.people.Who(tx, last.author))
-	}
-	closed, ask, isClosed := grantcheck.Closed(ctx, tx, folder, len(entries), c.hidden, c.hiddenWords())
-	if len(entries) == 0 && !isClosed {
+	if len(entries) == 0 {
 		b.WriteString("\n  nothing filed here yet")
 	}
 	page := entries[min(from, len(entries)):min(len(entries), from+FolderItems)]
@@ -102,12 +102,6 @@ func (v *viewer) folder(ctx context.Context, folder string, from int) (answer.An
 		if rest := len(entries) - from - len(page); rest > 0 {
 			fmt.Fprintf(&b, " · %d more: look at=%s from=%d", rest, folder, from+len(page))
 		}
-	}
-	switch {
-	case ask != nil:
-		fmt.Fprintf(&b, "\n  %s", closed)
-	case c.hidden > 0:
-		fmt.Fprintf(&b, "\n  not shown: %s under here you hold no Grant to read", c.hiddenWords())
 	}
 	open, err := store.OpenThreadsUnder(ctx, tx.Conn, folder)
 	if err != nil {
@@ -127,19 +121,9 @@ func (v *viewer) folder(ctx context.Context, folder string, from int) (answer.An
 		}
 		fmt.Fprintf(&b, "\n  comments: %d open · comment op=list on=%s", open, on)
 	}
-	if folder == store.AreaGuests+"/" {
-		roster, err := v.guestRoster(ctx)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		b.WriteString(roster)
-	}
 	tx.Count(obs.Counts{RowsReturned: int64(len(page))})
 
 	a := answer.Answer{Body: b.String(), Where: pl.String()}
-	if ask != nil {
-		a.Next = append(a.Next, *ask)
-	}
 	for i := 0; i < len(page) && i < 2; i++ {
 		a.Next = append(a.Next, answer.C("look", "", "at", page[i].name))
 	}
@@ -149,7 +133,7 @@ func (v *viewer) folder(ctx context.Context, folder string, from int) (answer.An
 	if c.docs > 0 {
 		a.Next = append(a.Next, answer.C("doc", "list", "folder", folderArg(folder)))
 	}
-	if folder != "" && tx.May(grants.Write, grants.Item(folder+"x")) {
+	if folder != "" {
 		a.Next = append(a.Next, answer.C("note", "write", "path", folder+"…", "body", "…"))
 	}
 	return a, nil

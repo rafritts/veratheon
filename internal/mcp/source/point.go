@@ -6,9 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -24,7 +22,7 @@ const (
 
 var pointOp = verb.Op{
 	Name:    "point",
-	Summary: "Put a thing that lives elsewhere on the map: a pull request, an email, a ticket. Veratheon never fetches it. Needs write on the area.",
+	Summary: "Put a thing that lives elsewhere on the map: a pull request, an email, a ticket. Veratheon never fetches it.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "name", Type: verb.String, Required: true, Summary: "Its name, such as pr-1042: a letter, then letters, digits, -, _ or ., at most 60."},
@@ -94,9 +92,6 @@ func runPoint(ctx context.Context, tx *workspace.Tx, p store.Pointer) (answer.An
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Write, grants.Area(p.Area)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	if clash, err := nameTaken(ctx, tx, people, p.Name); err != nil || clash != nil {
 		return deref(clash), err
 	}
@@ -112,7 +107,7 @@ func runPoint(ctx context.Context, tx *workspace.Tx, p store.Pointer) (answer.An
 		return answer.Answer{}, err
 	}
 	tx.Count(obs.Counts{RowsChanged: 1})
-	at, err := areaWhere(ctx, tx, people, p.Area)
+	at, err := areaWhere(ctx, tx, p.Area)
 	if err != nil {
 		return answer.Answer{}, err
 	}

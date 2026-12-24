@@ -1,36 +1,77 @@
-// Package issue is the issue verb: the team's tickets. Any bot on the team
-// opens, assigns and closes them; each has a number that is never reused
-// (#issues/14), a status, at most one assignee (a bot, the human or a
-// group), labels, and a timeline that holds every change and the whole
-// discussion. Nobody is woken: an issue reaches a bot through its
-// briefing's plate and issue op=list for=me. See VERATHEON_APP.md section
-// 5, "Issues".
+// Package issue is the issue verb: tracked tickets. Each has a number that
+// is never reused (#issues/14), a status, at most one assignee (@tyrant,
+// @human, or nobody), labels, and a timeline that holds every change and
+// the whole discussion. Nobody is woken: an issue surfaces through the
+// briefing's plate and issue op=list for=me.
 //
-// The human API works through the same functions, so the website and a
-// bot always see the same issue.
+// The human API works through the same functions, so the website and
+// Tyrant always see the same issue.
 package issue
 
 import (
+	"context"
+	"fmt"
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/locate"
+	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // Verb is the issue tool.
 var Verb = verb.Verb{
 	Name:    "issue",
-	Summary: "Issues: tickets anyone on the team opens, assigns and closes; op=list for=me is your plate.",
+	Summary: "Issues: tickets opened, assigned, and closed; op=list for=me is your plate.",
 	Ops:     []verb.Op{listOp, readOp, openOp, changeOp, commentOp, closeOp},
-	Forms:   "id= takes 14, #14, issues/14 or #issues/14. assign= takes @bot, @group, human or none. Anywhere you write, #issues/14 references an issue.",
+	Forms:   "id= takes 14, #14, issues/14 or #issues/14. assign= takes @tyrant, @human, me or none. Anywhere you write, #issues/14 references an issue.",
 }
 
-// folder is what every Grant decision on issues is made on: a Grant on
-// area issues or on the folder issues/ covers it.
-var folder = grants.Folder(store.FolderIssue)
+// session is what an op on one issue carries: the issue and who is named how.
+type session struct {
+	tx     *workspace.Tx
+	people *roster.People
+	issue  store.Issue
+}
+
+// load finds an issue by number. A refusal comes back for a number that is
+// no issue.
+func load(ctx context.Context, tx *workspace.Tx, id int64) (*session, *answer.Refusal, error) {
+	people, err := roster.Load(ctx, tx)
+	if err != nil {
+		return nil, nil, err
+	}
+	i, err := store.IssueByID(ctx, tx.Conn, id)
+	if obs.CodeOf(err) == obs.NotFound {
+		last, err := store.LastIssueID(ctx, tx.Conn)
+		if err != nil {
+			return nil, nil, err
+		}
+		fix := answer.C("issue", "list", "status", "all")
+		why := fmt.Sprintf("There is no issue %s; the last opened is %s.", Ref(id), Ref(last))
+		if last == 0 {
+			why = fmt.Sprintf("There is no issue %s; none has been opened yet.", Ref(id))
+		}
+		return nil, &answer.Refusal{Code: obs.NotFound, Why: why, Fix: &fix}, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return &session{tx: tx, people: people, issue: i}, nil, nil
+}
+
+// where is the where: line of every answer about issues.
+func where(ctx context.Context, tx *workspace.Tx) (string, error) {
+	pl, err := locate.Path(ctx, tx, store.FolderIssue)
+	if err != nil {
+		return "", err
+	}
+	return pl.String(), nil
+}
 
 // Ref is how an issue is named in text and answers: #issues/14.
 func Ref(id int64) string { return "#" + Path(id) }

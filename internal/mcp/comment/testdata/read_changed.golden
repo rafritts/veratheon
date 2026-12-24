@@ -10,17 +10,17 @@ on: lines 4-5 of note general/q3, written by you
     call: note op=read path=general/q3 lines=4-5
 
 c1  the human, 1 hour ago:
-  This figure is wrong. Ask @fin-bot to check #general/q3 L3 against the ledger.
+  This figure is wrong. Ask @tyrant to check #general/q3 L3 against the ledger.
 
 references:
-  @fin-bot            working bot, in everyone, finance
-      call: look at=@fin-bot
+  @tyrant             agent
+      call: look at=@tyrant
   #general/q3 L3      line 3 of note general/q3, read now from version 2 (current)
       | Revenue was up.
       call: note op=read path=general/q3 lines=3
 
 When you change something for this thread, put c1 in why= (why="c1: …"): the answer then offers comment op=done for it.
 
-where:  area general · custodian keeper (the librarian)
+where:  area general
 next:   note op=read path=general/q3 lines=4-5
-fill in: note op=edit path=general/q3 edits=… why="c1: …" · comment op=reply id=c1 body=… · comment op=done id=c1 note=…  (replace each … or <…> first)
+fill in: note op=edit path=general/q3 edits=… why="c1: …" · comment op=reply id=c1 body=… · comment op=done id=c1 note=… · comment op=assign id=c1 to=@…  (replace each … or <…> first)

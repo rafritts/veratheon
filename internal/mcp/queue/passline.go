@@ -5,26 +5,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// routes are where taken items may go with pass=: on to any queue the
-// caller can add to, and back to the queue each came from, which the adders
-// Rule never stops. A closer did not see that it could send a thin lead
-// back, and once it could not add to vetting it could not see the way back
-// at all. The finish call beside them carried a pass for each item,
-// alternating, which copied as it was would have misrouted real work, so
-// the call carries no decision and the routes say how to make one.
+// routes are where taken items may go with pass=: on to any other queue,
+// and back to the queue each came from. The finish call beside them
+// carries no decision and the routes say how to make one.
 type routes struct{ on, back []string }
 
 func passRoutes(ctx context.Context, tx *workspace.Tx, taken []store.QueueItem, from string) (routes, error) {
 	all, err := store.Queues(ctx, tx.Conn)
-	if err != nil {
-		return routes{}, err
-	}
-	adders, err := addersRules(ctx, tx)
 	if err != nil {
 		return routes{}, err
 	}
@@ -43,12 +34,7 @@ func passRoutes(ctx context.Context, tx *workspace.Tx, taken []store.QueueItem, 
 	}
 	var on []string
 	for _, q := range all {
-		t := folder(q.Name)
-		if strings.EqualFold(q.Name, from) || slices.Contains(back, q.Name) || !tx.May(grants.Read, t) {
-			continue
-		}
-		if r := adders[q.Name]; r != nil && !names(r, tx.Caller) && !tx.May(grants.Write, t) &&
-			tx.Caller.Rank != store.RankLibrarian && tx.Caller.Rank != store.RankHuman {
+		if strings.EqualFold(q.Name, from) || slices.Contains(back, q.Name) {
 			continue
 		}
 		on = append(on, q.Name)

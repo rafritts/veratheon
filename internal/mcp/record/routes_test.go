@@ -16,6 +16,7 @@ import (
 	"github.com/rafritts/veratheon/internal/blobs/memblobs"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/obs"
 )
 
@@ -49,13 +50,13 @@ func TestExportThenLoadIntoANewTable(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			e := newEnv(t)
 			b := e.withFiles()
-			e.ok(e.sql(e.fin, `CREATE TABLE fin_src (id INTEGER PRIMARY KEY, name TEXT, amount REAL, raw BLOB, note TEXT)`, "request_id", "c"))
+			e.ok(e.sql(e.tyrant, `CREATE TABLE fin_src (id INTEGER PRIMARY KEY, name TEXT, amount REAL, raw BLOB, note TEXT)`, "request_id", "c"))
 			e.setup(`INSERT INTO fin_src WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 1500)
 				SELECT i, 'name, "quoted" ' || i, i * 1.5, CASE i % 7 WHEN 0 THEN x'00ff' END, CASE i % 3 WHEN 0 THEN NULL ELSE 'line one
 line two' END FROM k`)
 			// A large select offers export.
-			has(t, e.sql(e.fin, `SELECT * FROM fin_src`), `record op=export sql="SELECT * FROM fin_src"`)
-			ex := e.ok(e.do(e.a, e.fin, "export", verb.Args{"sql": "SELECT * FROM fin_src", "format": format}))
+			has(t, e.sql(e.tyrant, `SELECT * FROM fin_src`), `record op=export sql="SELECT * FROM fin_src"`)
+			ex := e.ok(e.do(e.a, e.tyrant, "export", verb.Args{"sql": "SELECT * FROM fin_src", "format": format}))
 			if format == "csv" {
 				golden(t, "export", scrubFiles(ex))
 			}
@@ -65,12 +66,12 @@ line two' END FROM k`)
 			}
 			data := e.exported(b)
 
-			e.ok(e.sql(e.fin, `CREATE TABLE fin_dst (id INTEGER PRIMARY KEY, name TEXT, amount REAL, raw BLOB, note TEXT)`, "request_id", "d"))
-			addr := e.ok(e.do(e.a, e.fin, "load", verb.Args{"table": "fin_dst", "size": len(data), "format": format}))
+			e.ok(e.sql(e.tyrant, `CREATE TABLE fin_dst (id INTEGER PRIMARY KEY, name TEXT, amount REAL, raw BLOB, note TEXT)`, "request_id", "d"))
+			addr := e.ok(e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_dst", "size": len(data), "format": format}))
 			file := e.upload(b, addr, data)
-			dry := e.ok(e.do(e.a, e.fin, "load", verb.Args{"table": "fin_dst", "file": file, "dry_run": true}))
+			dry := e.ok(e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_dst", "file": file, "dry_run": true}))
 			has(t, dry, "dry run: nothing was loaded. All 1,500 rows")
-			ld := e.ok(e.do(e.a, e.fin, "load", verb.Args{"table": "fin_dst", "file": file, "request_id": "l"}))
+			ld := e.ok(e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_dst", "file": file, "request_id": "l"}))
 			if format == "csv" {
 				golden(t, "load", scrubFiles(ld))
 			}
@@ -93,7 +94,7 @@ line two' END FROM k`)
 func TestALoadOfBadRowsChangesNothing(t *testing.T) {
 	e := newEnv(t)
 	b := e.withFiles()
-	e.ok(e.sql(e.fin, `CREATE TABLE fin_t (id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount REAL, n INT)`, "request_id", "c"))
+	e.ok(e.sql(e.tyrant, `CREATE TABLE fin_t (id INTEGER PRIMARY KEY, name TEXT NOT NULL, amount REAL, n INT)`, "request_id", "c"))
 	for _, c := range []struct {
 		name, file, want string
 		golden           bool
@@ -105,9 +106,9 @@ func TestALoadOfBadRowsChangesNothing(t *testing.T) {
 		{"not json", "[{\"id\": 1, \"name\": ", "The file cannot be read", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			addr := e.ok(e.do(e.a, e.fin, "load", verb.Args{"table": "fin_t", "size": len(c.file)}))
+			addr := e.ok(e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_t", "size": len(c.file)}))
 			file := e.upload(b, addr, []byte(c.file))
-			r := e.do(e.a, e.fin, "load", verb.Args{"table": "fin_t", "file": file, "request_id": c.name})
+			r := e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_t", "file": file, "request_id": c.name})
 			want(t, r, obs.BadRequest)
 			has(t, r, c.want)
 			if c.golden {
@@ -127,9 +128,9 @@ func TestALoadOfBadRowsChangesNothing(t *testing.T) {
 func TestAForeignKeyRefusalNamesTheValue(t *testing.T) {
 	e := newEnv(t)
 	b := e.withFiles()
-	e.ok(e.sql(e.fin, `CREATE TABLE fin_customers (id INTEGER PRIMARY KEY, name TEXT)`, "request_id", "c1"))
-	e.ok(e.sql(e.fin, `CREATE TABLE fin_tickets (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES fin_customers(id), note TEXT)`, "request_id", "c2"))
-	e.ok(e.sql(e.fin, `INSERT INTO fin_customers (id, name) VALUES (1, 'a'), (2, 'b')`, "request_id", "c3"))
+	e.ok(e.sql(e.tyrant, `CREATE TABLE fin_customers (id INTEGER PRIMARY KEY, name TEXT)`, "request_id", "c1"))
+	e.ok(e.sql(e.tyrant, `CREATE TABLE fin_tickets (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES fin_customers(id), note TEXT)`, "request_id", "c2"))
+	e.ok(e.sql(e.tyrant, `INSERT INTO fin_customers (id, name) VALUES (1, 'a'), (2, 'b')`, "request_id", "c3"))
 
 	var file strings.Builder
 	file.WriteString("id,customer_id,note\n")
@@ -141,9 +142,9 @@ func TestAForeignKeyRefusalNamesTheValue(t *testing.T) {
 		fmt.Fprintf(&file, "%d,%d,\"n %d\"\n", i, c, i)
 	}
 	file.WriteString("31,,\"no customer\"\n")
-	addr := e.ok(e.do(e.a, e.fin, "load", verb.Args{"table": "fin_tickets", "size": file.Len()}))
+	addr := e.ok(e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_tickets", "size": file.Len()}))
 	id := e.upload(b, addr, []byte(file.String()))
-	r := e.do(e.a, e.fin, "load", verb.Args{"table": "fin_tickets", "file": id, "request_id": "l1"})
+	r := e.do(e.a, e.tyrant, "load", verb.Args{"table": "fin_tickets", "file": id, "request_id": "l1"})
 	want(t, r, obs.BadRequest)
 	has(t, r, "20 of the file's 31 rows cannot go into fin_tickets",
 		"rows refused: 20 (20 pointing at a row that is not there), the first 5:",
@@ -151,19 +152,19 @@ func TestAForeignKeyRefusalNamesTheValue(t *testing.T) {
 		"fin_tickets.customer_id values with no row in fin_customers: 411, 412, 413, 414, 415, 416, 417, 418, 419, 420 (20 distinct; the first 10 shown)",
 		"load the parent table's rows first", "Row N is the Nth row of data")
 
-	r = e.sql(e.fin, `INSERT INTO fin_tickets (customer_id, note) VALUES (7, 'x'), (9, 'y')`, "request_id", "s1")
+	r = e.sql(e.tyrant, `INSERT INTO fin_tickets (customer_id, note) VALUES (7, 'x'), (9, 'y')`, "request_id", "s1")
 	want(t, r, obs.BadRequest)
 	has(t, r, "FOREIGN KEY constraint failed", "fin_tickets.customer_id values with no row in fin_customers: 7, 9 (2 distinct values)")
 
-	e.ok(e.sql(e.fin, `INSERT INTO fin_tickets (customer_id, note) VALUES (2, 'x')`, "request_id", "s2"))
-	r = e.sql(e.fin, `DELETE FROM fin_customers WHERE id = 2`, "request_id", "s3")
+	e.ok(e.sql(e.tyrant, `INSERT INTO fin_tickets (customer_id, note) VALUES (2, 'x')`, "request_id", "s2"))
+	r = e.sql(e.tyrant, `DELETE FROM fin_customers WHERE id = 2`, "request_id", "s3")
 	want(t, r, obs.BadRequest)
 	has(t, r, "fin_tickets.customer_id values with no row in fin_customers: 2 (1 distinct value)", "cannot be removed while they do")
 
 	bad := "INSERT INTO fin_customers (id) VALUES (5);\nUPDATE fin_tickets SET customer_id = 6;\n"
-	addr = e.ok(e.do(e.a, e.fin, "sql", verb.Args{"size": len(bad)}))
+	addr = e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"size": len(bad)}))
 	id = e.upload(b, addr, []byte(bad))
-	r = e.do(e.a, e.fin, "sql", verb.Args{"file": id, "request_id": "f1"})
+	r = e.do(e.a, e.tyrant, "sql", verb.Args{"file": id, "request_id": "f1"})
 	want(t, r, obs.BadRequest)
 	has(t, r, "statement 2 of the file", "fin_tickets.customer_id values with no row in fin_customers: 6 (1 distinct value)")
 	if n := e.one(`SELECT count(*) FROM fin_tickets WHERE customer_id = 2`); n != 1 {
@@ -183,9 +184,9 @@ func TestASQLFileRunsAsOneTransaction(t *testing.T) {
 		file.WriteString("INSERT INTO fin_f (v) VALUES ('semi;colon -- not a comment " + strings.Repeat("x", i%50) + "');\n")
 	}
 	file.WriteString("/* a comment; with a semicolon */ UPDATE fin_f SET v = 'z' WHERE id = 1;\nCOMMIT;\n")
-	addr := e.ok(e.do(e.a, e.fin, "sql", verb.Args{"size": file.Len()}))
+	addr := e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"size": file.Len()}))
 	id := e.upload(b, addr, []byte(file.String()))
-	a := e.ok(e.do(e.a, e.fin, "sql", verb.Args{"file": id, "request_id": "f"}))
+	a := e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"file": id, "request_id": "f"}))
 	has(t, a, "file "+id+": 3,002 statements, applied as one", "fin_f: 1 updated, 3,000 added", "record op=undo change=")
 	if n := e.one(`SELECT count(*) FROM fin_f WHERE v LIKE 'semi;colon%'`); n != 2999 {
 		t.Fatalf("%d rows", n)
@@ -196,9 +197,9 @@ func TestASQLFileRunsAsOneTransaction(t *testing.T) {
 
 	// A failing statement anywhere changes nothing.
 	bad := "INSERT INTO fin_f (v) VALUES ('a');\nINSERT INTO fin_f (id, v) VALUES (1, 'dup');\n"
-	addr = e.ok(e.do(e.a, e.fin, "sql", verb.Args{"size": len(bad)}))
+	addr = e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"size": len(bad)}))
 	id = e.upload(b, addr, []byte(bad))
-	r := e.do(e.a, e.fin, "sql", verb.Args{"file": id, "request_id": "g"})
+	r := e.do(e.a, e.tyrant, "sql", verb.Args{"file": id, "request_id": "g"})
 	want(t, r, obs.BadRequest)
 	has(t, r, "statement 2 of the file", "None of the statements were applied")
 	if n := e.one(`SELECT count(*) FROM fin_f`); n != 3000 {
@@ -206,12 +207,12 @@ func TestASQLFileRunsAsOneTransaction(t *testing.T) {
 	}
 	// A risky statement in a file is previewed and confirmed like any.
 	risky := "DELETE FROM fin_f;"
-	addr = e.ok(e.do(e.a, e.fin, "sql", verb.Args{"size": len(risky)}))
+	addr = e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"size": len(risky)}))
 	id = e.upload(b, addr, []byte(risky))
-	r = e.do(e.a, e.fin, "sql", verb.Args{"file": id, "request_id": "h"})
+	r = e.do(e.a, e.tyrant, "sql", verb.Args{"file": id, "request_id": "h"})
 	want(t, r, obs.NeedsConfirm)
 	has(t, r, "statement 1 of the file (DELETE) has no WHERE", "record op=sql file="+id+" confirm=")
-	e.ok(e.do(e.a, e.fin, "sql", verb.Args{"file": id, "request_id": "h2", "confirm": codeOf(t, r)}))
+	e.ok(e.do(e.a, e.tyrant, "sql", verb.Args{"file": id, "request_id": "h2", "confirm": codeOf(t, r)}))
 	if n := e.one(`SELECT count(*) FROM fin_f`); n != 0 {
 		t.Fatalf("%d rows after the confirmed delete", n)
 	}
@@ -220,7 +221,7 @@ func TestASQLFileRunsAsOneTransaction(t *testing.T) {
 func TestTheFileRoutesNeedBlobStorage(t *testing.T) {
 	e := newEnv(t)
 	leads(e, 2)
-	r := e.do(e.a, e.fin, "export", verb.Args{"sql": "SELECT * FROM fin_leads"})
+	r := e.do(e.a, e.tyrant, "export", verb.Args{"sql": "SELECT * FROM fin_leads"})
 	want(t, r, obs.BadRequest)
 	has(t, r, "Files cannot be sent or fetched through this door")
 }
@@ -248,8 +249,8 @@ func (d *discarding) Put(ctx context.Context, key string, r io.Reader, size int6
 func TestExportStreamsWithoutHoldingTheResult(t *testing.T) {
 	e := newEnv(t)
 	d := &discarding{Store: memblobs.New()}
-	e.verb = NewWithFiles(signer, d)
-	e.ok(e.sql(e.fin, `CREATE TABLE fin_big (id INTEGER PRIMARY KEY, a TEXT, b TEXT)`, "request_id", "c"))
+	e.verb = NewWithFiles(verbtest.ConfirmKey, d)
+	e.ok(e.sql(e.tyrant, `CREATE TABLE fin_big (id INTEGER PRIMARY KEY, a TEXT, b TEXT)`, "request_id", "c"))
 	e.setup(`INSERT INTO fin_big WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 200000)
 		SELECT i, printf('%0150d', i), printf('%0150d', i * 7) FROM k`)
 	// Collect garbage early, so the heap measured is what is held, not what
@@ -282,7 +283,7 @@ func TestExportStreamsWithoutHoldingTheResult(t *testing.T) {
 			}
 		}
 	}()
-	a := e.ok(e.do(e.a, e.fin, "export", verb.Args{"sql": "SELECT * FROM fin_big"}))
+	a := e.ok(e.do(e.a, e.tyrant, "export", verb.Args{"sql": "SELECT * FROM fin_big"}))
 	wg.Wait()
 	has(t, a, "exported 200,000 rows")
 	size := d.put.Load()

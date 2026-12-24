@@ -38,11 +38,10 @@ func digest(parts ...string) string {
 // wholeCall is the call that shows a queue's unchanging text whole.
 func wholeCall(queue string) string { return "queue op=read queue=" + queue + " whole=true" }
 
-// finalLine is said once with what done means: takers did not know a
-// finish could not be taken back, nor how to tie an issue to an item they
-// could not finish.
+// finalLine is said once with what done means: a finish is final (requeue
+// puts it back), and issue op=open ties an issue to an item.
 func finalLine(queue string) string {
-	return fmt.Sprintf("A finish is final for you; dry_run=true previews one. Could not finish one? issue op=open from=#queues/%s/<id> ties an issue to it.", queue)
+	return fmt.Sprintf("A finish is final; dry_run=true previews one. Could not finish one? issue op=open from=#queues/%s/<id> ties an issue to it.", queue)
 }
 
 // takeSeen is when a take last showed the caller this queue's guide whole

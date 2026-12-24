@@ -17,8 +17,7 @@ type Call struct {
 	RequestID  string
 	Workspace  string // opaque workspace id
 	Door       string // "mcp", "api", "job"
-	CallerKind string // "bot", "guest", "human", "developer", "support", "service"
-	Rank       string // "chief_of_staff", "librarian", "" for none
+	CallerKind string // "agent", "human"
 	Verb       string
 	Op         string
 
@@ -196,7 +195,6 @@ func (c *Call) line(ctx context.Context, code Code) {
 		slog.String("workspace", c.Workspace),
 		slog.String("door", c.Door),
 		slog.String("caller_kind", c.CallerKind),
-		slog.String("rank", c.Rank),
 		slog.String("verb", c.Verb),
 		slog.String("op", c.Op),
 		slog.String("outcome", Outcome(code)),
@@ -243,10 +241,8 @@ func Outcome(code Code) string {
 		return "failed"
 	}
 	switch code {
-	case NoReadGrant, NoWriteGrant, NoManageGrant, RankRequired, RuleBroken,
-		NoCredential, BadCredential, CodeExpired, CodeUsed, Evicted, DeveloperReadOnly, WhyRequired, NotForSupport, SupportUnavailable,
-		PaymentOverdue, WorkspaceCancelled, WorkspaceDeleting, WorkspaceArchived, SizeCap, PlanCap, HumansCap,
-		DemoEnded, DemoLive, DemoDailyLimit:
+	case NoWriteGrant, RuleBroken, NoCredential, BadCredential,
+		WorkspaceDeleting, WorkspaceArchived, SizeCap:
 		return "refused"
 	}
 	return "invalid"

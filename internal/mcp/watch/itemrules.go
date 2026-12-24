@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
@@ -22,11 +21,9 @@ func rulesAndDeclarations(ctx context.Context, tx *workspace.Tx, people *roster.
 	}
 	var applying []string
 	var dc cond
-	switch pl.target.Kind {
-	case grants.KindItem:
-		dc.add("item = ?", pl.target.Name)
-	case grants.KindTable:
-		dc.add("item = ?", pl.target.Name)
+	switch pl.kind {
+	case placeItem, placeTable:
+		dc.add("item = ?", pl.name)
 	default:
 		folder, err := folderOfPlace(ctx, tx, pl)
 		if err != nil {
@@ -66,20 +63,20 @@ func rulesAndDeclarations(ctx context.Context, tx *workspace.Tx, people *roster.
 // appliesTo reports whether a Rule is checked on writes to the place, or,
 // for a folder, on writes to anything under it.
 func appliesTo(r rules.Rule, pl place, areas []rules.Area) bool {
-	switch pl.target.Kind {
-	case grants.KindItem:
-		return rules.Applies(r, pl.target.Name, areas)
-	case grants.KindTable:
-		return r.On.Kind == rules.OnTable && r.On.Name == pl.target.Name
-	case grants.KindArea:
-		if r.On.Kind == rules.OnArea && r.On.Name == pl.target.Name {
+	switch pl.kind {
+	case placeItem:
+		return rules.Applies(r, pl.name, areas)
+	case placeTable:
+		return r.On.Kind == rules.OnTable && r.On.Name == pl.name
+	case placeArea:
+		if r.On.Kind == rules.OnArea && r.On.Name == pl.name {
 			return true
 		}
 	}
-	folder := pl.target.Name
-	if pl.target.Kind == grants.KindArea {
+	folder := pl.name
+	if pl.kind == placeArea {
 		for _, a := range areas {
-			if a.Name == pl.target.Name {
+			if a.Name == pl.name {
 				folder = a.Folder
 			}
 		}

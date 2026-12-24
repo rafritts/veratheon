@@ -14,9 +14,8 @@ import (
 // SQLite also says on whose behalf it is acting: the name of a view, a
 // trigger, or a WITH expression. That name is chosen by whoever wrote the
 // statement, so it decides nothing here. Every read and write is judged by
-// the table it actually touches. A view therefore gives no reach beyond the
-// caller's Grants on the tables beneath it, and Veratheon's own tables stay
-// closed whatever a statement calls its parts.
+// the table it actually touches, so Veratheon's own tables stay closed
+// whatever a statement calls its parts.
 func (g *Guard) authorize(action sqlite.AuthorizerActionCode, arg1, arg2, database, inside string) sqlite.AuthorizerReturnCode {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -51,9 +50,6 @@ func (g *Guard) authorize(action sqlite.AuthorizerActionCode, arg1, arg2, databa
 		if reserved(arg1) {
 			return g.notAllowed(arg1, "names starting with v_, sqlite_ or pragma_ are reserved")
 		}
-		if !g.access.CanCreate(arg1) {
-			return g.deny(obs.NoWriteGrant, arg1, "")
-		}
 		g.seen.change(CreateTable, arg1, "")
 		return sqlite.AuthorizerOK
 
@@ -68,18 +64,14 @@ func (g *Guard) authorize(action sqlite.AuthorizerActionCode, arg1, arg2, databa
 		return g.manage(arg1, DropTable, "")
 
 	case sqlite.AuthCreateIndex:
-		// arg1 is the index, arg2 the table. An index belongs to its table,
-		// so it is created under the table's area. SQLite names the indexes
-		// it makes itself for UNIQUE and PRIMARY KEY sqlite_autoindex_…;
-		// those are allowed, on the same check of the table.
+		// arg1 is the index, arg2 the table. SQLite names the indexes it
+		// makes itself for UNIQUE and PRIMARY KEY sqlite_autoindex_…; those
+		// are allowed on any user table.
 		if reserved(arg1) && !strings.HasPrefix(strings.ToLower(arg1), "sqlite_autoindex_") {
 			return g.notAllowed(arg1, "names starting with v_, sqlite_ or pragma_ are reserved")
 		}
 		if reserved(arg2) {
 			return g.notAllowed(arg2, "this table is not reachable with SQL")
-		}
-		if !g.access.CanCreate(arg2) {
-			return g.deny(obs.NoWriteGrant, arg2, "")
 		}
 		g.seen.change(CreateIndex, arg2, arg1)
 		return sqlite.AuthorizerOK
@@ -90,9 +82,6 @@ func (g *Guard) authorize(action sqlite.AuthorizerActionCode, arg1, arg2, databa
 	case sqlite.AuthCreateView, sqlite.AuthDropView:
 		if reserved(arg1) {
 			return g.notAllowed(arg1, "names starting with v_, sqlite_ or pragma_ are reserved")
-		}
-		if !g.access.CanMakeViews() {
-			return g.deny(obs.RankRequired, arg1, "views are made and removed by the librarian")
 		}
 		kind := CreateView
 		if action == sqlite.AuthDropView {
@@ -140,13 +129,12 @@ func (g *Guard) authorize(action sqlite.AuthorizerActionCode, arg1, arg2, databa
 	return g.notAllowed("", "this kind of statement is not available")
 }
 
-// readCatalogue judges a read of SQLite's catalogue, which names every table,
-// Veratheon's and those of areas the caller holds nothing on. A bot's read
-// is handed the catalogue it may see by the caller (record puts the
-// tables it may read in place of the name) and closes the real one with
-// CloseCatalogue; what is left are SQLite's own reads while it creates,
-// alters or drops something the guard already allowed. A view or trigger
-// never reads it: one over the catalogue would hand it to every reader.
+// readCatalogue judges a read of SQLite's catalogue, which names every table
+// including Veratheon's own. A read is handed the user catalogue by the
+// caller (record puts the user tables in place of the name) and closes the
+// real one with CloseCatalogue; what is left are SQLite's own reads while it
+// creates, alters or drops something the guard already allowed. A view or
+// trigger never reads it.
 func (g *Guard) readCatalogue(inside string) sqlite.AuthorizerReturnCode {
 	if g.closed || inside != "" {
 		return g.notAllowed("sqlite_master", CatalogueReason)
@@ -155,7 +143,7 @@ func (g *Guard) readCatalogue(inside string) sqlite.AuthorizerReturnCode {
 }
 
 // CatalogueReason is why the real catalogue was not read.
-const CatalogueReason = "the catalogue shows only the tables you may read, and only in a select of its own; record op=tables lists them"
+const CatalogueReason = "the catalogue shows only user tables, and only in a select of its own; record op=tables lists them"
 
 func (g *Guard) read(table string) sqlite.AuthorizerReturnCode {
 	if g.ownHousekeeping(table) {
@@ -189,9 +177,6 @@ func (g *Guard) read(table string) sqlite.AuthorizerReturnCode {
 		// behind UNIQUE and PRIMARY KEY.
 		return sqlite.AuthorizerOK
 	}
-	if !g.access.CanRead(table) {
-		return g.deny(obs.NoReadGrant, table, "")
-	}
 	g.seen.read(table)
 	return sqlite.AuthorizerOK
 }
@@ -208,9 +193,6 @@ func (g *Guard) write(table string) sqlite.AuthorizerReturnCode {
 	}
 	if reserved(table) {
 		return g.notAllowed(table, "this table is not reachable with SQL")
-	}
-	if !g.access.CanWrite(table) {
-		return g.deny(obs.NoWriteGrant, table, "")
 	}
 	g.seen.write(table)
 	return sqlite.AuthorizerOK
@@ -248,23 +230,20 @@ func (g *Guard) manage(table string, kind SchemaChangeKind, name string) sqlite.
 	if reserved(table) || (name != "" && reserved(name)) {
 		return g.notAllowed(table, "this table is not reachable with SQL")
 	}
-	if !g.access.CanManage(table) {
-		return g.deny(obs.NoManageGrant, table, "")
-	}
 	g.seen.change(kind, table, name)
 	return sqlite.AuthorizerOK
 }
 
-// shapePragmas are the pragmas a bot may use, each only on a table it can
-// read: they describe a shape and change nothing.
+// shapePragmas are the pragmas SQL may use on user tables: they describe a
+// shape and change nothing.
 var shapePragmas = map[string]bool{
 	"table_info": true, "table_xinfo": true, "index_list": true, "foreign_key_list": true,
 	"index_info": true, "index_xinfo": true,
 }
 
 // TableListReason is why a pragma that lists every table was refused: it
-// would name Veratheon's own and those the caller holds nothing on.
-const TableListReason = "this pragma lists every table in the file; record op=tables lists the ones you may read"
+// would name Veratheon's own tables.
+const TableListReason = "this pragma lists every table in the file; record op=tables lists the workspace tables"
 
 func unavailable(pragma string) string {
 	if pragma == "table_list" {
@@ -273,13 +252,12 @@ func unavailable(pragma string) string {
 	return pragmaUnavailable
 }
 
-const pragmaUnavailable = "this pragma is not available; the ones that describe a table you can read are " +
+const pragmaUnavailable = "this pragma is not available; the ones that describe a table are " +
 	"table_info, table_xinfo, index_list, index_info, index_xinfo and foreign_key_list, as PRAGMA table_info(t) or pragma_table_info('t')"
 
-// pragma allows a short list that only describes shapes, and only for
-// tables the caller can read. arg is the pragma's argument: here always the
-// name of a table or an index. It is reached by PRAGMA and by the
-// table-valued pragma_… form alike.
+// pragma allows a short list that only describes shapes, and only for user
+// tables. arg is the pragma's argument: here always the name of a table or an
+// index. It is reached by PRAGMA and by the table-valued pragma_… form alike.
 func (g *Guard) pragma(name, arg string) sqlite.AuthorizerReturnCode {
 	n := strings.ToLower(name)
 	if !shapePragmas[n] {
@@ -287,14 +265,9 @@ func (g *Guard) pragma(name, arg string) sqlite.AuthorizerReturnCode {
 	}
 	switch n {
 	case "index_info", "index_xinfo":
-		// An index tells the shape of its table, so it is read under the
-		// table's Grant.
 		table, known := g.indexTable[strings.ToLower(arg)]
 		if arg == "" || reserved(arg) || !known || reserved(table) {
 			return g.notAllowed("pragma "+name+"("+arg+")", "it names no index of a table you can reach with SQL")
-		}
-		if !g.access.CanRead(table) {
-			return g.deny(obs.NoReadGrant, table, "")
 		}
 		return sqlite.AuthorizerOK
 	}
@@ -303,9 +276,6 @@ func (g *Guard) pragma(name, arg string) sqlite.AuthorizerReturnCode {
 	}
 	if reserved(arg) {
 		return g.notAllowed("pragma "+name+"("+arg+")", "it describes a table SQL cannot reach")
-	}
-	if !g.access.CanRead(arg) {
-		return g.deny(obs.NoReadGrant, arg, "")
 	}
 	return sqlite.AuthorizerOK
 }

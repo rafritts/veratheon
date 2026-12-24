@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -23,7 +22,7 @@ var listOp = verb.Op{
 	Name:    "list",
 	Summary: "The notes under a folder, by path, 20 at a time, each with title, version and last change.",
 	Args: []verb.Arg{
-		{Name: "folder", Type: verb.String, Summary: "Such as finance/reports/. Leave it out for your home folder."},
+		{Name: "folder", Type: verb.String, Summary: "Such as finance/reports/. Leave it out for general/."},
 		{Name: "from", Type: verb.Integer, Summary: "How many to skip, to see the next page."},
 	},
 	Build: buildList,
@@ -48,7 +47,7 @@ func buildList(args verb.Args) (verb.Work, error) {
 	return verb.Work{Target: folder, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		f := folder
 		if !sent {
-			f = tx.Caller.HomeFolder()
+			f = defaultFolder
 		}
 		return runList(ctx, tx, f, from)
 	}}, nil
@@ -59,23 +58,9 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
-	all, err := store.NoteInfosUnder(ctx, tx.Conn, folder)
+	seen, err := store.NoteInfosUnder(ctx, tx.Conn, folder)
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	var seen []store.NoteInfo
-	hidden := 0
-	for _, n := range all {
-		ok, err := gate.Readable(n.Path)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		if ok {
-			seen = append(seen, n)
-		} else {
-			hidden++
-		}
 	}
 	name := folder
 	if name == "" {
@@ -84,7 +69,7 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 	var b strings.Builder
 	switch {
 	case len(seen) == 0:
-		fmt.Fprintf(&b, "no notes you can read under %s", name)
+		fmt.Fprintf(&b, "no notes under %s", name)
 	case from >= len(seen):
 		fmt.Fprintf(&b, "notes under %s: %d in all; from=%d is past the end", name, len(seen), from)
 	default:
@@ -99,19 +84,9 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 				n.Path, title, n.Version, answer.Lines(n.Lines), people.Who(tx, n.Author), answer.Ago(tx.Now, n.UpdatedAt))
 		}
 	}
-	closed, ask, _ := grantcheck.Closed(ctx, tx, folder, len(seen), hidden, "")
-	switch {
-	case ask != nil:
-		fmt.Fprintf(&b, "\n%s", closed)
-	case hidden > 0:
-		fmt.Fprintf(&b, "\n%d more you hold no Grant to read", hidden)
-	}
 	tx.Count(obs.Counts{RowsReturned: int64(min(ListPage, max(0, len(seen)-from)))})
 
 	a := answer.Answer{Body: b.String()}
-	if ask != nil {
-		a.Next = append(a.Next, *ask)
-	}
 	if from+ListPage < len(seen) {
 		a.Next = append(a.Next, answer.C("note", "list", "folder", folderArg(folder), "from", itoa(from+ListPage)))
 	}
@@ -120,7 +95,7 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 	}
 	a.Next = append(a.Next, answer.LookAt(folder))
 	if folder != "" {
-		pl, err := locate.Path(ctx, tx, people, folder)
+		pl, err := locate.Path(ctx, tx, folder)
 		if err != nil {
 			return answer.Answer{}, err
 		}
@@ -130,7 +105,7 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 }
 
 // folderArg is a folder as a call writes it; "/" names the whole workspace,
-// since an empty folder argument means the home folder.
+// since an empty folder argument means general/.
 func folderArg(f string) string {
 	if f == "" {
 		return "/"

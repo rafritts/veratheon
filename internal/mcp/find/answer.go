@@ -13,10 +13,10 @@ import (
 // maxFacets is the most values one facet names.
 const maxFacets = 4
 
-// answer is the result as a bot reads it: what was asked and how it was
-// read, the hits, where the rest lie, and what was hidden. What was
-// searched, and how find reads words, are said only when nothing was
-// found: an answer with hits does not need them.
+// answer is the result as a caller reads it: what was asked and how it was
+// read, the hits, and where the rest lie. What was searched, and how find
+// reads words, are said only when nothing was found: an answer with hits
+// does not need them.
 func (res *result) answer() answer.Answer {
 	var b strings.Builder
 	b.WriteString(res.title())
@@ -48,16 +48,6 @@ func (res *result) answer() answer.Answer {
 	if len(res.hits) == 0 {
 		b.WriteString("\n" + res.searched())
 	}
-	if line := res.guestsLine(&a); line != "" {
-		b.WriteString("\n" + line)
-	}
-	ask, asking := res.askFor()
-	if line := res.hiddenLine(asking); line != "" {
-		b.WriteString("\n" + line)
-		if asking {
-			a.Next = append(a.Next, ask)
-		}
-	}
 	a.Body = b.String()
 	return a
 }
@@ -84,7 +74,7 @@ func (res *result) title() string {
 	}
 	switch {
 	case n == 0:
-		parts = append(parts, "no hits you may read")
+		parts = append(parts, "no hits")
 	case len(res.shown) == len(res.lineup) || len(res.shown) == 0:
 		parts = append(parts, count)
 	default:
@@ -101,7 +91,7 @@ func (res *result) title() string {
 		parts = append(parts, "by "+r.sort)
 	}
 	if k := res.s.leftOut; k > 0 {
-		parts = append(parts, plural(k, "comment or desk request left out (kind=comment lists them)", "comments and desk requests left out (kind=comment lists them)"))
+		parts = append(parts, plural(k, "comment left out (kind=comment lists them)", "comments left out (kind=comment lists them)"))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -157,9 +147,9 @@ func (res *result) scope() []string {
 // wordsLine says how the words were read: how many hits each is in, the
 // words too common to narrow, what was left out, read as another spelling
 // or found inside names. A word no hit holds is said to be in nothing only
-// when nothing the caller may read holds it, filters or not; one the
-// filters left out is said to be outside them; what find cannot search
-// is named beside a word in nothing.
+// when nothing holds it, filters or not; one the filters left out is said
+// to be outside them; what find cannot search is named beside a word in
+// nothing.
 func (res *result) wordsLine() string {
 	q := res.s.r.query
 	if len(res.matches) == 0 && len(q.Ignored) == 0 && len(q.Operators) == 0 {
@@ -198,7 +188,7 @@ func (res *result) wordsLine() string {
 	if len(none) > 0 && res.unsearched != "" {
 		none[len(none)-1] += " (" + res.unsearched + ")"
 	}
-	add("in nothing you may read: ", none, ", ")
+	add("in nothing: ", none, ", ")
 	add("only outside "+res.filterNames()+": ", outside, ", ")
 	add("ignored: ", q.Ignored, ", ")
 	add("", operatorNotes(q.Operators), " · ")

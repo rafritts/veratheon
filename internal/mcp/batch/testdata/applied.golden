@@ -11,9 +11,9 @@ batch: 3 of 3 steps applied as one change
 
 ── veratheon ───────────────────────────────────
   did:        batch  3 steps  (one change, one upload)
-  where:      area general · custodian keeper (the librarian)
+  where:      area general
   changed:    3 of 3 steps applied
-  checked:    each step: its Grants, Rules and arguments, as if sent alone
+  checked:    each step: its Rules and arguments, as if sent alone
   undo:       note op=undo path=general/c · note op=undo path=general/b · note op=undo path=general/a
   next:       note op=status path=general/c since=1 · look at=general/ · note op=status path=general/b since=1 · note op=status path=general/a since=1
 ────────────────────────────────────────────────

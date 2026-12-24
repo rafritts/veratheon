@@ -10,7 +10,6 @@ import (
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
@@ -20,7 +19,7 @@ import (
 // is read: references, @ mentions, and the checked: line's words on them.
 // Naming yourself puts nothing on your plate, as on a comment thread.
 func readText(ctx context.Context, tx *workspace.Tx, text string) (comment.Text, error) {
-	t, err := comment.ReadText(ctx, tx, grantcheck.NewGate(tx), text, limits.CommentRefs)
+	t, err := comment.ReadText(ctx, tx, text, limits.CommentRefs)
 	t.Mentions = unnamed(t.Mentions, tx.Caller.ID)
 	return t, err
 }
@@ -29,13 +28,13 @@ func readText(ctx context.Context, tx *workspace.Tx, text string) (comment.Text,
 // issue is its opener's, so naming the opener in it ("Filed by @me") puts
 // nothing more on their plate, whoever writes the text.
 func mentionsOf(ctx context.Context, tx *workspace.Tx, opener, title, body string) (comment.Text, error) {
-	t, err := comment.ReadText(ctx, tx, grantcheck.NewGate(tx), title+"\n"+body, limits.CommentRefs)
+	t, err := comment.ReadText(ctx, tx, title+"\n"+body, limits.CommentRefs)
 	t.Mentions = unnamed(t.Mentions, opener)
 	return t, err
 }
 
-// unnamed drops a principal from stored mentions (" p:<id> g:<name> "),
-// keeping the form; "" when nobody is left.
+// unnamed drops a principal from stored mentions (" p:<id> "), keeping the
+// form; "" when nobody is left.
 func unnamed(mentions, id string) string {
 	m := strings.Replace(mentions, " p:"+id+" ", " ", 1)
 	if strings.TrimSpace(m) == "" {
@@ -64,8 +63,6 @@ func refKey(t refs.Target) (kind, key string) {
 	switch t.What {
 	case refs.Principal:
 		return "principal", t.Principal.ID
-	case refs.Group:
-		return "group", t.Group.Name
 	case refs.Note:
 		return "note", strconv.FormatInt(t.Note.ID, 10)
 	case refs.Doc:
@@ -152,8 +149,7 @@ func clipTitle(t string, n int) (string, []string) {
 }
 
 // bareInTitle tells a writer that "#2" in its title linked nothing, with
-// the forms that would; "" when the title has none. A Chief of Staff could
-// not tell whether its title linked the row.
+// the forms that would; "" when the title has none.
 func bareInTitle(title string) string {
 	bare := refs.BareNumbers(title)
 	if len(bare) == 0 {

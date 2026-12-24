@@ -21,8 +21,7 @@ const fixValueBytes = 60
 // of a bad argument replaced by a valid one (… when it was not sent). A
 // closer told it could not send text= was once shown an example about
 // another note entirely. A
-// required argument not sent is shown as …, to fill in; pat is never
-// repeated.
+// required argument not sent is shown as …, to fill in.
 func fixFromCall(v verb.Verb, op verb.Op, raw map[string]any, unknown []string, bad string) answer.Call {
 	rename := map[string]string{}
 	declared := make([]string, 0, len(op.Args))
@@ -59,7 +58,7 @@ func fixFromCall(v verb.Verb, op verb.Op, raw map[string]any, unknown []string, 
 		}
 	}
 	for _, a := range verb.Universal {
-		if val, sent := raw[a.Name]; sent && a.Name != "pat" {
+		if val, sent := raw[a.Name]; sent {
 			c.Args = append(c.Args, answer.Arg{Name: a.Name, Value: fixValue(val)})
 		}
 	}

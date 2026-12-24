@@ -61,7 +61,7 @@ func checkTable(r Rule, w TableWrite) (Result, error) {
 		name, ok := columnName(w.Columns, c)
 		if !ok {
 			res.State, res.Wrong = Broken, w.Table+" has no column "+c+", which the Rule names."
-			res.Fix = Fix{Text: "ask the librarian to correct the Rule (library op=rule action=list on=table:" + w.Table + ")."}
+			res.Fix = Fix{Text: "update or remove the Rule (library op=rule action=list on=table:" + w.Table + ")."}
 			return res, nil
 		}
 		actual[c] = name

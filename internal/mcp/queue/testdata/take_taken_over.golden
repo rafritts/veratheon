@@ -1,10 +1,10 @@
 take from research: 1 item is yours until 10:10:00 UTC, in 30 min · nothing else waiting
 done means (queue research):
     One company. Done means a summary note under general/research/.
-    A finish is final for you; dry_run=true previews one. Could not finish one? issue op=open from=#queues/research/<id> ties an issue to it.
+    A finish is final; dry_run=true previews one. Could not finish one? issue op=open from=#queues/research/<id> ties an issue to it.
 
-i1 · attempt 2 of 2 · added by sales-bot 40 minutes ago · key hooli
-  before you: scout took it at 09:00 UTC and its lease lapsed at 09:30 UTC; last progress (09:00 UTC): "half the filings read"
+i1 · attempt 2 of 2 · added by you 40 minutes ago · key hooli
+  before you: tyrant took it at 09:00 UTC and its lease lapsed at 09:30 UTC; last progress (09:00 UTC): "half the filings read"
   payload:
     Hooli
 
@@ -12,7 +12,7 @@ to pass on, add pass=<queue>: writing. payload= beside pass= gives the new item 
 
 ── veratheon ───────────────────────────────────
   did:        queue take research  i1  (yours until 10:10:00 UTC, in 30 min)
-  where:      queue research · custodian keeper
+  where:      queue research · area queues
   changed:    1 item waiting → taken by you · lapsed leases settled first: 1 item
   checked:    request_id: sent; a retry returns these same items · paused: no · lease: 30 minutes, the queue's lease and the most one call may ask for (no lease_max set) · stuck pile: 0 items
   undo:       queue op=release id=1

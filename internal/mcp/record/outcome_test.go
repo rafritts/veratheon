@@ -14,9 +14,9 @@ import (
 // integer whole; a read carries its rows too.
 func TestOutcomeCarriesTheRowsItsBodyShows(t *testing.T) {
 	e := newEnv(t)
-	want(t, e.sql(e.fin, `CREATE TABLE fin_leads (id INTEGER PRIMARY KEY, n INTEGER)`, "request_id", "r1"), obs.OK)
+	want(t, e.sql(e.tyrant, `CREATE TABLE fin_leads (id INTEGER PRIMARY KEY, n INTEGER)`, "request_id", "r1"), obs.OK)
 
-	a := e.sql(e.fin, `INSERT INTO fin_leads (n) VALUES (9007199254740993) RETURNING id, n`, "request_id", "r2")
+	a := e.sql(e.tyrant, `INSERT INTO fin_leads (n) VALUES (9007199254740993) RETURNING id, n`, "request_id", "r2")
 	want(t, a, obs.OK)
 	has(t, a, "9007199254740993")
 	o, ok, err := answer.DataOf[Outcome](a)
@@ -30,7 +30,7 @@ func TestOutcomeCarriesTheRowsItsBodyShows(t *testing.T) {
 		t.Fatalf("Kept %q, Outcome %q", k.Undo, o.Undo)
 	}
 
-	r := e.sql(e.fin, `SELECT n FROM fin_leads`)
+	r := e.sql(e.tyrant, `SELECT n FROM fin_leads`)
 	want(t, r, obs.OK)
 	o, ok, err = answer.DataOf[Outcome](r)
 	if err != nil || !ok || o.Kind != "rows" || len(o.Rows) != 1 || string(o.Rows[0][0]) != "9007199254740993" {
@@ -38,7 +38,7 @@ func TestOutcomeCarriesTheRowsItsBodyShows(t *testing.T) {
 	}
 
 	kept, _, _ := answer.DataOf[Kept](a)
-	u := e.do(e.machine(), e.fin, "undo", verb.Args{"change": kept.Undo, "request_id": "r3"})
+	u := e.do(e.machine(), e.tyrant, "undo", verb.Args{"change": kept.Undo, "request_id": "r3"})
 	want(t, u, obs.OK)
 	if k, ok, _ := answer.DataOf[Kept](u); !ok || k.Undo == "" || k.Undo == kept.Undo {
 		t.Fatalf("undo's change: %+v", k)
@@ -49,8 +49,8 @@ func TestOutcomeCarriesTheRowsItsBodyShows(t *testing.T) {
 // in its Data than the body shows, and says how many there were.
 func TestKeptChangeRowsAreCappedByItsBody(t *testing.T) {
 	e := newEnv(t)
-	want(t, e.sql(e.fin, `CREATE TABLE fin_wide (id INTEGER PRIMARY KEY, v TEXT)`, "request_id", "r1"), obs.OK)
-	a := e.sql(e.fin, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 150) INSERT INTO fin_wide (v) SELECT printf('%0200d', i) FROM n RETURNING id, v`, "request_id", "r2")
+	want(t, e.sql(e.tyrant, `CREATE TABLE fin_wide (id INTEGER PRIMARY KEY, v TEXT)`, "request_id", "r1"), obs.OK)
+	a := e.sql(e.tyrant, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 150) INSERT INTO fin_wide (v) SELECT printf('%0200d', i) FROM n RETURNING id, v`, "request_id", "r2")
 	want(t, a, obs.OK)
 	o, _, err := answer.DataOf[Outcome](a)
 	if err != nil || o.Total != 150 {

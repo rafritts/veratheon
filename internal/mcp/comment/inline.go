@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/refs"
@@ -15,9 +13,9 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// Budgets for what a thread shows inline: the docs' "up to 40 quoted
-// lines", shared by the anchor and every reference, and at most ten
-// references. Past a budget the answer says so and gives the call.
+// Budgets for what a thread shows inline: up to 40 quoted lines, shared by
+// the anchor and every reference, and at most ten references. Past a budget
+// the answer says so and gives the call.
 const (
 	maxQuotedLines = 40
 	maxInlineRefs  = 10
@@ -28,15 +26,14 @@ const (
 // already shown within the budget, and the exact call that fetches it.
 type RefView struct {
 	Ref  string // as written: "#general/plan L2-3"
-	What string // note, doc, lines, version, change, table, row, principal, group, missing
+	What string // note, doc, lines, version, change, table, row, principal, issue, queue, item, missing
 	Is   string // in a few words
 	// Version is the version quoted lines were read from, 0 for others.
 	Version int
 	Data    []string // lines, or a row's columns, or nothing
 	// Cut says the data was held to the budget and how much was left out.
 	Cut string
-	// Call fetches it, or asks for the Grant to read it. Nil when it
-	// names nothing.
+	// Call fetches it. Nil when it names nothing.
 	Call *answer.Call
 }
 
@@ -69,9 +66,9 @@ func threadRefs(cs []store.Comment) (out []string, more int) {
 	return out, more
 }
 
-// resolveRefs resolves each reference for the caller, fresh.
-func resolveRefs(ctx context.Context, tx *workspace.Tx, people *roster.People, gate *grantcheck.Gate, written []string, b *budget) ([]RefView, error) {
-	rs := &refs.Resolver{Conn: tx.Conn, Readable: gate.Readable}
+// resolveRefs resolves each reference fresh.
+func resolveRefs(ctx context.Context, tx *workspace.Tx, people *roster.People, written []string, b *budget) ([]RefView, error) {
+	rs := &refs.Resolver{Conn: tx.Conn}
 	var out []RefView
 	for _, w := range written {
 		r, ok := refs.ParseOne(w)
@@ -98,38 +95,17 @@ func view(ctx context.Context, tx *workspace.Tx, people *roster.People, t refs.T
 	switch t.What {
 	case refs.Principal:
 		p := t.Principal
-		groups, err := store.GroupsOf(ctx, tx.Conn, p)
-		if err != nil {
-			return v, err
-		}
 		v.What, v.Is = "principal", t.Is()
-		if len(groups) > 0 && p.Kind.Agent() {
-			v.Is += ", in " + strings.Join(groups, ", ")
-		}
-		if p.Purpose != "" {
-			v.Is += " · " + answer.Clip(p.Purpose, 80)
-		}
 		v.Call = call(answer.C("look", "", "at", "@"+p.Name))
-		return v, nil
-	case refs.Group:
-		members, err := store.GroupMembers(ctx, tx.Conn, t.Group.Name)
-		if err != nil {
-			return v, err
-		}
-		v.What, v.Is = "group", fmt.Sprintf("group, %s", answer.Count(len(members), "member"))
-		if t.Group.Purpose != "" {
-			v.Is += " · " + answer.Clip(t.Group.Purpose, 80)
-		}
-		v.Call = call(answer.C("look", "", "at", "@"+t.Group.Name))
 		return v, nil
 	case refs.Table, refs.Row:
 		return tableView(ctx, tx, t, v)
 	case refs.Doc:
 		return docView(ctx, tx, people, t, v, b)
 	case refs.Issue:
-		return issueView(tx, t, v)
+		return issueView(t, v)
 	case refs.Queue, refs.Item:
-		return queueView(tx, t, v)
+		return queueView(t, v)
 	case refs.Missing:
 		v.What, v.Is = "missing", "names nothing in this workspace"
 		if h := t.Hint(); h != "" {
@@ -140,21 +116,9 @@ func view(ctx context.Context, tx *workspace.Tx, people *roster.People, t refs.T
 	return noteView(ctx, tx, people, t, v, b)
 }
 
-// noteView is a note, a version of it or lines of it. A note the caller
-// may not read is listed without its data, with the call that asks for
-// the Grant.
+// noteView is a note, a version of it or lines of it.
 func noteView(ctx context.Context, tx *workspace.Tx, people *roster.People, t refs.Target, v RefView, b *budget) (RefView, error) {
 	r, n := t.Ref, t.Note
-	d, err := tx.Decide(grants.Read, grants.Item(n.Path))
-	if err != nil {
-		return v, err
-	}
-	if !d.Allowed {
-		v.What, v.Is = "note", "a note you do not have the Grant to read; its data is not shown"
-		fix := answer.AskForGrant(d.Missing)
-		v.Call = &fix
-		return v, nil
-	}
 	switch {
 	case r.From > 0:
 		v.What, v.Version = "lines", n.Version
@@ -213,16 +177,6 @@ func tableView(ctx context.Context, tx *workspace.Tx, t refs.Target, v RefView) 
 		}
 		v.Call = callPtr(answer.C("record", "sql", "sql", refs.RowSelect(t.Table, key, t.RowID)))
 	}
-	d, err := tx.Decide(grants.Read, grants.Table(t.Table))
-	if err != nil {
-		return v, err
-	}
-	if !d.Allowed {
-		v.Is = "a " + v.What + " of a table you do not have the Grant to read; its data is not shown"
-		fix := answer.AskForGrant(d.Missing)
-		v.Call = &fix
-		return v, nil
-	}
 	shape, err := tableShape(ctx, tx, t.Table)
 	if err != nil {
 		return v, err
@@ -254,47 +208,25 @@ func clipAll(lines []string) []string {
 	return out
 }
 
-// issueView is an issue at a glance: its status, assignee and title, or,
-// for a caller who may not read issues, the Grant to ask for.
-func issueView(tx *workspace.Tx, t refs.Target, v RefView) (RefView, error) {
+// issueView is an issue at a glance: its status and title.
+func issueView(t refs.Target, v RefView) (RefView, error) {
 	i := t.Issue
-	d, err := tx.Decide(grants.Read, grants.Folder(store.FolderIssue))
-	if err != nil {
-		return v, err
-	}
 	v.What = "issue"
-	if !d.Allowed {
-		v.Is = "an issue; you do not have the Grant to read issues"
-		fix := answer.AskForGrant(d.Missing)
-		v.Call = &fix
-		return v, nil
-	}
 	v.Is = fmt.Sprintf("issue, %s: %q", strings.ReplaceAll(i.Status, "_", " "), answer.Clip(i.Title, 80))
 	c := answer.C("issue", "read", "id", fmt.Sprint(i.ID))
 	v.Call = &c
 	return v, nil
 }
 
-// queueView is a queue or an item of one, as the reader's Grant on the
-// queue lets it be seen.
-func queueView(tx *workspace.Tx, t refs.Target, v RefView) (RefView, error) {
+// queueView is a queue or an item of one.
+func queueView(t refs.Target, v RefView) (RefView, error) {
 	q := t.Queue.Name
 	if t.What == refs.Item {
 		q = t.Item.Queue
 	}
-	d, err := tx.Decide(grants.Read, grants.Folder(store.FolderQueue+q+"/"))
-	if err != nil {
-		return v, err
-	}
 	v.What = "queue"
 	if t.What == refs.Item {
 		v.What = "item"
-	}
-	if !d.Allowed {
-		v.Is = v.What + "; you do not have the Grant to read queue " + q
-		fix := answer.AskForGrant(d.Missing)
-		v.Call = &fix
-		return v, nil
 	}
 	c := answer.C("queue", "read", "queue", q)
 	v.Is = "queue " + q

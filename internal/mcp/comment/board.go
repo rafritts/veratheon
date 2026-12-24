@@ -6,9 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -17,8 +15,8 @@ import (
 
 // Filter narrows the board. The zero value is every open thread.
 type Filter struct {
-	// For is "me" or "@name": threads that name that bot or a group it is
-	// in with @, or are assigned to it or such a group.
+	// For is "me" or "@name": threads that name that principal with @, or
+	// are assigned to them.
 	For string
 	// On narrows to threads on a thing, or on anything under a folder or
 	// an area. Nil for every anchor.
@@ -26,7 +24,7 @@ type Filter struct {
 	OnText string // On as written, to repeat it in a call
 	// State is open, done or all; "" is open.
 	State string
-	// By is human, bot, or @name: who started the thread.
+	// By is human, agent, or @name: who started the thread.
 	By   string
 	From int
 }
@@ -43,10 +41,10 @@ func ParseFilter(forArg, on, state, by string, from int) (Filter, error) {
 		return Filter{}, obs.E(obs.BadRequest, "argument state must be open, done or all", nil)
 	}
 	switch b := strings.ToLower(f.By); {
-	case b == "" || b == "human" || b == "bot":
+	case b == "" || b == "human" || b == "agent":
 		f.By = b
 	case !strings.HasPrefix(b, "@"):
-		return Filter{}, obs.E(obs.BadRequest, "argument by must be human, bot or @name", nil)
+		return Filter{}, obs.E(obs.BadRequest, "argument by must be human, agent or @name", nil)
 	}
 	if strings.TrimSpace(on) != "" {
 		s, err := ParseSpec("on", on)
@@ -68,13 +66,10 @@ type Item struct {
 	Anchor   Anchor
 }
 
-// Board is a page of threads, the number that matched in all, and how many
-// more matched on things the caller may not read, which are counted and
-// never shown.
+// Board is a page of threads and the number that matched in all.
 type Board struct {
-	Items  []Item
-	Total  int
-	Hidden int
+	Items []Item
+	Total int
 }
 
 // Query runs a filter for the caller: open threads oldest first, then done
@@ -87,11 +82,10 @@ func Query(ctx context.Context, tx *workspace.Tx, people *roster.People, f Filte
 	if state == "all" {
 		state = ""
 	}
-	gate := grantcheck.NewGate(tx)
 	var on *Anchor
 	areaFolder, areaPrefix := "", ""
 	if f.On != nil {
-		a, ref, err := resolveSpec(ctx, tx, people, gate, *f.On)
+		a, ref, err := resolveSpec(ctx, tx, people, *f.On)
 		if err != nil || ref != nil {
 			return Board{}, ref, err
 		}
@@ -104,9 +98,9 @@ func Query(ctx context.Context, tx *workspace.Tx, people *roster.People, f Filte
 			areaFolder, areaPrefix = ar.Folder, ar.TablePrefix
 		}
 	}
-	forID, forGroups, ref, err := forWhom(ctx, tx, people, f.For)
-	if err != nil || ref != nil {
-		return Board{}, ref, err
+	forID, ref := forWhom(tx, people, f.For)
+	if ref != nil {
+		return Board{}, ref, nil
 	}
 	byID := ""
 	if strings.HasPrefix(f.By, "@") {
@@ -132,17 +126,13 @@ func Query(ctx context.Context, tx *workspace.Tx, people *roster.People, f Filte
 		if on != nil && !within(a, *on, areaFolder, areaPrefix) {
 			continue
 		}
-		if forID != "" && !isFor(t, cs, forID, forGroups) {
+		if forID != "" && !isFor(t, cs, forID) {
 			continue
 		}
 		switch {
 		case f.By == "human" && cs[0].Kind != store.HumanComment,
-			f.By == "bot" && cs[0].Kind != store.BotComment,
+			f.By == "agent" && cs[0].Kind != store.AgentComment,
 			byID != "" && cs[0].Author != byID:
-			continue
-		}
-		if !readable(tx, a) {
-			b.Hidden++
 			continue
 		}
 		shown = append(shown, Item{Thread: t, Comments: cs, Anchor: a})
@@ -170,67 +160,53 @@ func Query(ctx context.Context, tx *workspace.Tx, people *roster.People, f Filte
 	return b, nil, nil
 }
 
-// forWhom is the principal and groups a for= filter means.
-func forWhom(ctx context.Context, tx *workspace.Tx, people *roster.People, f string) (string, []string, *answer.Refusal, error) {
+// forWhom is the principal id a for= filter means.
+func forWhom(tx *workspace.Tx, people *roster.People, f string) (string, *answer.Refusal) {
 	switch {
 	case f == "":
-		return "", nil, nil, nil
+		return "", nil
 	case f == "me":
-		return tx.Caller.ID, tx.Caller.Groups, nil, nil
+		return tx.Caller.ID, nil
 	}
 	p, ok := people.ByName(strings.TrimPrefix(f, "@"))
 	if !ok {
-		return "", nil, &answer.Refusal{Code: obs.NotFound, Why: "No one is named " + f + "."}, nil
+		return "", &answer.Refusal{Code: obs.NotFound, Why: "No one is named " + f + "."}
 	}
-	groups, err := store.GroupsOf(ctx, tx.Conn, p)
-	return p.ID, groups, nil, err
+	return p.ID, nil
 }
 
 // isFor reports whether a thread waits on a principal: it is assigned to
-// it or a group it is in, or a comment in it names one of them with @.
-func isFor(t store.Thread, cs []store.Comment, id string, groups []string) bool {
-	if assignedTo(t, id, groups) {
+// them, or a comment by someone else in it names them with @.
+func isFor(t store.Thread, cs []store.Comment, id string) bool {
+	if assignedTo(t, id) {
 		return true
 	}
 	for _, c := range cs {
-		if c.Author != id && mentions(c.Mentions, id, groups) {
+		if c.Author != id && mentions(c.Mentions, id) {
 			return true
 		}
 	}
 	return false
 }
 
-// Waiting counts the open threads waiting on who that it may read: the
-// briefing's "N comments are waiting for you". It takes a connection, not a
-// Tx, because a briefing is also given to a bot in the call that makes it.
+// Waiting counts the open threads waiting on who: the briefing's
+// "N comments are waiting for you".
 func Waiting(ctx context.Context, conn *sql.Conn, who workspace.Caller) (int, error) {
 	threads, comments, err := store.ThreadsByState(ctx, conn, store.ThreadOpen)
 	if err != nil {
 		return 0, err
 	}
-	gw := grants.Who{ID: who.ID, Name: who.Name, Kind: who.Kind, Rank: who.Rank, Groups: who.Groups}
 	n := 0
 	for _, t := range threads {
-		if !isFor(t, comments[t.ID], who.ID, who.Groups) {
-			continue
+		if isFor(t, comments[t.ID], who.ID) {
+			n++
 		}
-		a := Anchor{Kind: t.AnchorKind, Name: t.Anchor}
-		if target, ok := a.Target(); ok {
-			d, err := grants.Decide(ctx, conn, gw, grants.Read, target)
-			if err != nil {
-				return 0, err
-			}
-			if !d.Allowed {
-				continue
-			}
-		}
-		n++
 	}
 	return n, nil
 }
 
 // OpenOn counts the open threads on a note, any of its lines or versions
-// included, for look. The caller has already been allowed to read it.
+// included, for look.
 func OpenOn(ctx context.Context, conn *sql.Conn, path string) (int, error) {
 	return store.OpenThreadsOn(ctx, conn, OnNote, path)
 }

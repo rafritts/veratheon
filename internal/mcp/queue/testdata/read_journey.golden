@@ -1,15 +1,15 @@
-i4     taken by writer, lease until 09:46:00 UTC, in 30 min · attempt 1 of 3
-queue writing · added by scout 1 minute ago
-passed from i1 in queue research, finished by scout; its result:
+i4     taken by you, lease until 09:46:00 UTC, in 30 min · attempt 1 of 3
+queue writing · added by tyrant 1 minute ago
+passed from i1 in queue research, finished by tyrant; its result:
     Acme: 40 staff, B2B. Summary at #general/research
 payload:
     Acme Corp, acme.example
 journey (6 events):
-  09:00 UTC i1 research · added by sales-bot
-  09:05 UTC i1 research · taken by scout (attempt 1)
-  09:15 UTC i4 writing · added by scout
-  09:15 UTC i1 research · finished by scout: "Acme: 40 staff, B2B. Summary at #general/research"
-  09:15 UTC i1 research · passed by scout → i4 in writing
-  09:16 UTC i4 writing · taken by writer (attempt 1)
+  09:00 UTC i1 research · added by you
+  09:05 UTC i1 research · taken by tyrant (attempt 1)
+  09:15 UTC i4 writing · added by tyrant
+  09:15 UTC i1 research · finished by tyrant: "Acme: 40 staff, B2B. Summary at #general/research"
+  09:15 UTC i1 research · passed by tyrant → i4 in writing
+  09:16 UTC i4 writing · taken by you (attempt 1)
 
-next:   queue op=read queue=writing
+fill in: queue op=finish id=4 result=… · queue op=extend id=4 note=…  (replace each … or <…> first)

@@ -9,10 +9,9 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// SetHistory is library op=describe table=… history=off|on: the librarian
-// turns a table's row history off or back on. The switch is recorded as a
-// change of shape, so history shows the gap and a recovery never rebuilds
-// across it.
+// SetHistory is library op=describe table=… history=off|on: turns a table's
+// row history off or back on. The switch is recorded as a change of shape,
+// so history shows the gap and a recovery never rebuilds across it.
 func SetHistory(ctx context.Context, tx *workspace.Tx, table string, on bool) (answer.Answer, error) {
 	s, err := newSession(ctx, tx)
 	if err != nil {
@@ -32,17 +31,14 @@ func SetHistory(ctx context.Context, tx *workspace.Tx, table string, on bool) (a
 	}
 	word := map[bool]string{true: "on", false: "off"}
 	undo := answer.C("library", "describe", "table", table, "history", word[was])
-	st := &answer.Status{Did: "library describe  " + table + " history=" + word[on], Undo: &undo}
-	if st.Where, err = s.where(ctx, table); err != nil {
-		return answer.Answer{}, err
-	}
+	st := &answer.Status{Did: "library describe  " + table + " history=" + word[on], Where: s.where(table), Undo: &undo}
 	if was == on {
 		st.Changed = "nothing: row history was already " + word[on]
 		st.Checked.Add("row history", word[on])
 		return answer.Answer{Status: st}, nil
 	}
 	area := ""
-	if a, ok := s.access.AreaOf(table); ok {
+	if a, ok := s.areaOf(table); ok {
 		area = a.Name
 	}
 	if err := store.SetTableHistory(ctx, tx.Conn, table, area, on, tx.Now); err != nil {
@@ -52,7 +48,6 @@ func SetHistory(ctx context.Context, tx *workspace.Tx, table string, on bool) (a
 		PrincipalID: tx.Caller.ID, RequestID: tx.RequestID, At: tx.Now, Why: tx.Why}); err != nil {
 		return answer.Answer{}, err
 	}
-	tx.MarkOverride()
 	tx.Count(obs.Counts{RowsChanged: 1})
 	if on {
 		st.Changed = "row history of " + table + " is on again from now; changes while it was off are not recorded"

@@ -2,23 +2,20 @@ package doc
 
 import (
 	"context"
-	"github.com/rafritts/veratheon/internal/store"
 	"strconv"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
+	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // session is what one call carries from start to report: who is named how,
-// which paths the caller may read, the declare reason if one was sent, and
-// how to write the call again.
+// the declare reason if one was sent, and how to write the call again.
 type session struct {
 	tx      *workspace.Tx
 	people  *roster.People
-	gate    *grantcheck.Gate
 	declare string
 	again   retry
 	// saved is the doc the change saved, for touched.
@@ -30,7 +27,7 @@ func newSession(ctx context.Context, tx *workspace.Tx, declare string, again ret
 	if err != nil {
 		return nil, err
 	}
-	return &session{tx: tx, people: people, gate: grantcheck.NewGate(tx), declare: declare, again: again}, nil
+	return &session{tx: tx, people: people, declare: declare, again: again}, nil
 }
 
 // who is "you" for the caller and the name for anyone else.

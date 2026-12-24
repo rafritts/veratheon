@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,9 +16,8 @@ import (
 )
 
 var takeOp = verb.Op{
-	Name:          "take",
-	NotForSupport: true,
-	Summary:       "Take up to n waiting items, oldest first, each yours under a lease. Needs write on the queue. Always send request_id: a retry returns the same items.",
+	Name:    "take",
+	Summary: "Take up to n waiting items, oldest first, each yours under a lease. Always send request_id: a retry returns the same items.",
 	Args: []verb.Arg{
 		{Name: "queue", Type: verb.String, Required: true, Summary: "The queue's name.", Example: "research"},
 		{Name: "n", Type: verb.Integer, Summary: "How many, 1 to 20; default 1. Fewer come when fewer wait."},
@@ -62,7 +60,7 @@ var takeOp = verb.Op{
 // A take that found nothing answers Again, for a door running it with
 // wait= (tx.Wait) to run it again.
 func Take(ctx context.Context, tx *workspace.Tx, name string, n int, lease time.Duration) (answer.Answer, error) {
-	s, ref, err := open(ctx, tx, name, grants.Write)
+	s, ref, err := open(ctx, tx, name)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -257,7 +255,7 @@ func (s *session) itemBlock(ctx context.Context, it store.QueueItem, parentMax i
 	if err != nil {
 		return "", false, err
 	}
-	if l := takeReportedLine(tx, known); l != "" {
+	if l := takeReportedLine(known); l != "" {
 		fmt.Fprintf(&b, "  %s\n", l)
 	}
 	if it.Payload != "" {
@@ -291,7 +289,7 @@ func (s *session) paused(ctx context.Context) (answer.Answer, error) {
 		have = "you hold " + strings.Join(mine, ", ")
 	}
 	fix := answer.C("queue", "list")
-	ask := fmt.Sprintf("%s resumes it with queue op=change queue=%s paused=false", s.custodian(ctx), q.Name)
+	ask := fmt.Sprintf("queue op=change queue=%s paused=false resumes it", q.Name)
 	return answer.Answer{Refusal: &answer.Refusal{Code: obs.QueuePaused, Why: why, Have: have, Fix: &fix, Ask: ask}}, nil
 }
 

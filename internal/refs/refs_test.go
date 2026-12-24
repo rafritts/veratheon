@@ -128,9 +128,7 @@ func TestResolve(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(store.InsertPrincipal(ctx, conn, store.Principal{ID: "s", Name: "sales-bot", Kind: store.KindBot, Rank: store.RankWorking, CreatedAt: now}))
-	must(store.InsertPrincipal(ctx, conn, store.Principal{ID: "g", Name: "coder", Kind: store.KindGuest, Rank: store.RankNone, CreatedAt: now}))
-	must(store.InsertGroup(ctx, conn, "sales", "selling", now))
+	must(store.InsertPrincipal(ctx, conn, store.Principal{ID: "s", Name: "sales-bot", Kind: store.KindAgent, CreatedAt: now}))
 	_, err = store.InsertNote(ctx, conn, "finance/q4-summary", "", "x", "s", now)
 	must(err)
 	_, err = store.InsertNote(ctx, conn, "secret/q4-summary", "", "x", "s", now)
@@ -152,11 +150,9 @@ func TestResolve(t *testing.T) {
 		is      string
 		nearest []string
 	}{
-		{"@sales-bot", Principal, "working bot", nil},
-		{"@SALES-BOT", Principal, "working bot", nil},
-		{"@coder", Principal, "guest", nil},
-		{"@sales", Group, "group", nil},
-		{"@everyone", Group, "group", nil},
+		{"@sales-bot", Principal, "agent", nil},
+		{"@SALES-BOT", Principal, "agent", nil},
+		{"@human", Principal, "the human", nil},
 		{"@sales-bto", Missing, "nothing", []string{"@sales-bot"}},
 		{"#finance/q4-summary", Note, "note", nil},
 		{"#finance/q4-summary L2-3", Note, "note", nil},
@@ -202,7 +198,7 @@ func TestAHandleResolvesToWhatItNamesNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := store.InsertPrincipal(ctx, conn, store.Principal{ID: "s", Name: "s", Kind: store.KindBot, Rank: store.RankWorking, CreatedAt: now}); err != nil {
+	if err := store.InsertPrincipal(ctx, conn, store.Principal{ID: "s", Name: "s", Kind: store.KindAgent, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	n, _ := store.InsertNote(ctx, conn, "a/b", "", "x", "s", now)

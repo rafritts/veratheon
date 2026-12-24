@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/sqlquote"
@@ -30,30 +29,13 @@ type tableThing struct {
 	changed time.Time
 }
 
-// contents is what the caller may read under a folder: its notes and docs,
-// and, for an area, the area's tables; hidden counts what it may not.
+// contents is what lives under a folder: its notes and docs, and, for an
+// area, the area's tables.
 type contents struct {
 	things []thing
 	notes  int
 	docs   int
 	tables []tableThing
-	hidden int // notes, docs and tables together
-	// hiddenNotes, hiddenDocs and hiddenTables say what hidden is made of.
-	hiddenNotes, hiddenDocs, hiddenTables int
-}
-
-// hiddenWords is "1 note", "2 notes, 1 table": what the caller may not read.
-func (c contents) hiddenWords() string {
-	var parts []string
-	for _, p := range []struct {
-		n    int
-		word string
-	}{{c.hiddenNotes, "note"}, {c.hiddenDocs, "doc"}, {c.hiddenTables, "table"}} {
-		if p.n > 0 {
-			parts = append(parts, answer.Count(p.n, p.word))
-		}
-	}
-	return strings.Join(parts, ", ")
 }
 
 func (c contents) words() string {
@@ -71,26 +53,13 @@ func (c contents) words() string {
 // its name has the area's prefix.
 func (v *viewer) contents(ctx context.Context, folder string, area *store.Area) (contents, error) {
 	var c contents
-	seen, hidden, err := v.under(folder)
-	if err != nil {
-		return c, err
-	}
-	c.hidden, c.hiddenNotes = hidden, hidden
+	seen := v.under(folder)
 	for _, n := range seen {
 		c.things = append(c.things, thing{kind: "note", path: n.Path, version: n.Version, author: n.Author, updated: n.UpdatedAt, facts: v.noteFacts(n)})
 	}
 	c.notes = len(seen)
 	for _, d := range v.docs {
 		if !strings.HasPrefix(d.Path, folder) {
-			continue
-		}
-		ok, err := v.gate.Readable(d.Path)
-		if err != nil {
-			return c, err
-		}
-		if !ok {
-			c.hidden++
-			c.hiddenDocs++
 			continue
 		}
 		c.docs++
@@ -109,11 +78,6 @@ func (v *viewer) contents(ctx context.Context, folder string, area *store.Area) 
 			return c, err
 		}
 		if found && rec.Area != area.Name || !found && (area.TablePrefix == "" || !strings.HasPrefix(t, area.TablePrefix)) {
-			continue
-		}
-		if !v.tx.May(grants.Read, grants.Table(t)) {
-			c.hidden++
-			c.hiddenTables++
 			continue
 		}
 		tt := tableThing{name: t, changed: rec.CreatedAt}

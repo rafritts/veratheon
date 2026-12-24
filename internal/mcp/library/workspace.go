@@ -23,31 +23,25 @@ type Settings interface {
 	SetWorkspaceArchived(ctx context.Context, workspaceID string, archived bool) (*time.Time, error)
 	RequestWorkspaceDeletion(ctx context.Context, workspaceID, confirmSlug string) (time.Time, error)
 	CancelWorkspaceDeletion(ctx context.Context, workspaceID string) (string, error)
-	SetWorkspaceVisibility(ctx context.Context, workspaceID, visibility, confirmSlug string) (string, error)
 }
 
-// settingsOp is library op=workspace: the workspace's own settings. Any bot
-// reads them; the librarian and above change the name and description;
-// the Chief of Staff and the human change the slug, make the workspace
-// private, archive it and bring it back, and cancel its deletion. Only the
-// human makes it public or asks for its deletion: a bot asking leaves a
-// desk request for the human (workspace_human.go). The rank is checked per
-// call in Run, since reading needs none.
+// settingsOp is library op=workspace: read or change the workspace's own
+// settings, archive or restore it, request or cancel its deletion, or set
+// finished work-queue item retention.
 func (l *lib) settingsOp() verb.Op {
 	return verb.Op{
 		Name:    "workspace",
-		Summary: "This workspace's settings: alone, read them (any bot); name= or description= changes them (librarian and up); items_kept=forever|<N>d (librarian and up); slug=, visibility=private, archive=true|false, delete=false are the Chief of Staff's. visibility=public and delete=true are the human's alone: a bot sending them leaves a desk request for the human.",
+		Summary: "This workspace's settings: alone, read them; name=, description= or slug= changes them; items_kept=forever|<N>d sets finished queue-item retention; archive=true|false archives or restores it; delete=true confirm=<slug> requests deletion (30 days), delete=false cancels it.",
 		Args: []verb.Arg{
 			{Name: "name", Type: verb.String, Summary: "A new name: one line of 1 to 100 characters.", Example: "Finance team"},
 			{Name: "description", Type: verb.String, Summary: "A new description: one line of at most 300 characters; empty clears it.", Example: "Invoices, budgets and the monthly close."},
 			{Name: "slug", Type: verb.String, Summary: "A new slug, the workspace's address: 3 to 40 lower case letters, digits and single hyphens. The old address stops working.", Example: "finance"},
 			{Name: "archive", Type: verb.Boolean, Summary: "true archives the workspace: everything can be read, nothing changed. false brings it back."},
-			{Name: "delete", Type: verb.Boolean, Summary: "true asks for the workspace to be deleted after 30 days: the human's alone, so a bot's call leaves a desk request for the human. false cancels that."},
-			{Name: "visibility", Type: verb.String, Summary: "public lets anyone read the workspace's notes, docs, tables and Conventions: the human's alone, so a bot's call leaves a desk request for the human. private, the default, keeps it to its members.", Example: "private"},
+			{Name: "delete", Type: verb.Boolean, Summary: "true asks for the workspace to be deleted after 30 days (with confirm=<slug>). false cancels that."},
 			{Name: "items_kept", Type: verb.String, Summary: "How long finished work-queue items are kept: forever (the default) or a number of days such as 90d. Issues are never pruned.", Example: "forever"},
-			{Name: "confirm", Type: verb.String, Summary: "With delete=true or visibility=public, from the human: the workspace's slug, typed back. A bot need not send it.", Example: "finance"},
+			{Name: "confirm", Type: verb.String, Summary: "With delete=true: the workspace's slug, typed back.", Example: "finance"},
 		},
-		Example: []string{"description", "Invoices, budgets and the monthly close.", "why", "the human asked for it"},
+		Example: []string{"description", "Invoices, budgets and the monthly close."},
 		Build: func(args verb.Args) (verb.Work, error) {
 			a, err := parseSettings(args)
 			if err != nil {
@@ -56,8 +50,8 @@ func (l *lib) settingsOp() verb.Op {
 			w := verb.Work{Target: "workspace " + a.target()}
 			switch {
 			case a.read():
-				// The settings are read even while deletion is requested, so a
-				// bot can see why it is refused and how the workspace is kept.
+				// The settings are read even while deletion is requested, so the
+				// caller can see why it is refused and how the workspace is kept.
 				w.WhileDeleting = true
 				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) { return l.readSettings(ctx, tx) }
 			case a.archiveSent:
@@ -65,9 +59,6 @@ func (l *lib) settingsOp() verb.Op {
 				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 					return l.setArchived(ctx, tx, a.archive)
 				}
-			case a.visibility != "":
-				w.Mutates = true
-				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) { return l.setVisibility(ctx, tx, a) }
 			case a.itemsKept != "":
 				w.Mutates = true
 				w.Run = func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
@@ -92,13 +83,12 @@ type settingsArgs struct {
 	name, slug, description *string
 	archive, archiveSent    bool
 	del, deleteSent         bool
-	visibility              string // "" when not sent
 	itemsKept               string // "" when not sent
 	confirm                 string
 }
 
 func (a settingsArgs) read() bool {
-	return a.name == nil && a.slug == nil && a.description == nil && !a.archiveSent && !a.deleteSent && a.visibility == "" && a.itemsKept == ""
+	return a.name == nil && a.slug == nil && a.description == nil && !a.archiveSent && !a.deleteSent && a.itemsKept == ""
 }
 
 // target names what the call is about, for the audit trail: the settings
@@ -108,7 +98,7 @@ func (a settingsArgs) target() string {
 	for _, p := range []struct {
 		set  bool
 		name string
-	}{{a.name != nil, "name"}, {a.slug != nil, "slug"}, {a.description != nil, "description"}, {a.archiveSent, "archived"}, {a.deleteSent, "deletion"}, {a.visibility != "", "visibility"}, {a.itemsKept != "", "items_kept"}} {
+	}{{a.name != nil, "name"}, {a.slug != nil, "slug"}, {a.description != nil, "description"}, {a.archiveSent, "archived"}, {a.deleteSent, "deletion"}, {a.itemsKept != "", "items_kept"}} {
 		if p.set {
 			parts = append(parts, p.name)
 		}
@@ -146,16 +136,6 @@ func parseSettings(args verb.Args) (settingsArgs, error) {
 	if err != nil {
 		return a, err
 	}
-	vis, err := str("visibility")
-	if err != nil {
-		return a, err
-	}
-	if vis != nil {
-		a.visibility = strings.ToLower(*vis)
-		if a.visibility != store.VisibilityPublic && a.visibility != store.VisibilityPrivate {
-			return a, obs.E(obs.BadRequest, "argument visibility must be public or private", nil)
-		}
-	}
 	kept, err := str("items_kept")
 	if err != nil {
 		return a, err
@@ -164,7 +144,7 @@ func parseSettings(args verb.Args) (settingsArgs, error) {
 		if a.itemsKept, err = ParseItemsKept(*kept); err != nil {
 			return a, err
 		}
-		if vis != nil || a.name != nil || a.slug != nil || a.description != nil || args.Has("archive") || args.Has("delete") || c != nil {
+		if a.name != nil || a.slug != nil || a.description != nil || args.Has("archive") || args.Has("delete") || c != nil {
 			return a, obs.E(obs.BadRequest, "argument items_kept is sent alone", nil)
 		}
 	}
@@ -193,16 +173,15 @@ func parseSettings(args verb.Args) (settingsArgs, error) {
 		a.slug = &s
 	}
 	changes := a.name != nil || a.slug != nil || a.description != nil
-	public := a.visibility == store.VisibilityPublic
 	switch {
-	case a.archiveSent && (changes || a.deleteSent || a.visibility != ""):
+	case a.archiveSent && (changes || a.deleteSent):
 		return a, obs.E(obs.BadRequest, "argument archive is sent alone: archive, then change the settings in another call", nil)
-	case a.deleteSent && (changes || a.visibility != ""):
+	case a.deleteSent && changes:
 		return a, obs.E(obs.BadRequest, "argument delete is sent alone, with confirm when it is true", nil)
-	case a.visibility != "" && changes:
-		return a, obs.E(obs.BadRequest, "argument visibility is sent alone, with confirm when it is public", nil)
-	case c != nil && !(a.deleteSent && a.del) && !public:
-		return a, obs.E(obs.BadRequest, "argument confirm goes only with delete=true or visibility=public", nil)
+	case c != nil && !(a.deleteSent && a.del):
+		return a, obs.E(obs.BadRequest, "argument confirm goes only with delete=true", nil)
+	case a.deleteSent && a.del && (c == nil || *c == ""):
+		return a, obs.E(obs.BadRequest, "argument delete=true requires confirm=<workspace slug>", nil)
 	}
 	if c != nil {
 		a.confirm = *c
@@ -210,8 +189,8 @@ func parseSettings(args verb.Args) (settingsArgs, error) {
 	return a, nil
 }
 
-// wellFormedSlug is Supabase's form for a slug; reserved words are
-// Supabase's to refuse (workspace_slug_status).
+// wellFormedSlug checks the slug format: 3 to 40 lower case letters, digits
+// and single hyphens; reserved words are checked by the settings store.
 func wellFormedSlug(s string) bool {
 	if len(s) < 3 || len(s) > 40 || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") {
 		return false
@@ -224,31 +203,5 @@ func wellFormedSlug(s string) bool {
 	return true
 }
 
-// Who may change which setting. Veratheon support (rank human) may change
-// the name and description, never the rest.
-const (
-	nameRank = "librarian"
-	ownRank  = "chief_of_staff"
-)
-
-// mayChange refuses a caller below rank, and support for what is the
-// owner's alone, naming the rank and the route to whoever can.
-func mayChange(tx *workspace.Tx, rank, what string, ownersOnly bool) *answer.Refusal {
-	if ownersOnly && tx.Caller.Kind == store.KindSupport {
-		return &answer.Refusal{Code: obs.NotForSupport, Missing: "the workspace's owner, for library op=workspace " + what}
-	}
-	if verb.RankOrder(string(tx.Caller.Rank)) >= verb.RankOrder(rank) {
-		return nil
-	}
-	who := "the librarian, the Chief of Staff or the human"
-	if rank == ownRank {
-		who = "the Chief of Staff or the human"
-	}
-	fix := answer.C("desk", "file", "ask", "Please change this workspace's "+what+" to …", "why", "…")
-	return &answer.Refusal{Code: obs.RankRequired, Missing: "rank " + rank + " or above, for library op=workspace " + what,
-		Why: "The workspace's " + what + " is changed by " + who + ". Nothing was changed. Ask on the desk.", Fix: &fix}
-}
-
-// settingsUnreachable is the refusal when this machine has no way to the
-// settings: a harness without Supabase.
+// errNoSettings is the error when no external settings store is configured.
 var errNoSettings = obs.E(obs.AccountsUnreachable, "library: no settings store configured", nil)

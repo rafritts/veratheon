@@ -24,14 +24,11 @@ type structChange struct {
 }
 
 // structureIn reads the changes to the structure in a window, oldest
-// first, and narrows them to one bot when f names one.
+// first, and narrows them to one caller when f names one.
 func structureIn(ctx context.Context, tx *workspace.Tx, f filter) ([]structChange, error) {
 	c := windowCond(f, "at")
-	if f.bot != nil {
-		c.add("principal_id = ?", f.bot.ID)
-	}
-	if f.members != nil {
-		c.in("principal_id", f.members)
+	if f.who != nil {
+		c.add("principal_id = ?", f.who.ID)
 	}
 	rows, err := tx.Conn.QueryContext(ctx,
 		`SELECT at, coalesce(principal_id, ''), kind, target, before, after, why FROM v_structure_changes`+c.where()+` ORDER BY at, id`, c.args...)
@@ -54,8 +51,8 @@ func structureIn(ctx context.Context, tx *workspace.Tx, f filter) ([]structChang
 	return out, rows.Err()
 }
 
-// line is one change as a bot reads it: "grant group crew on area ops:
-// (none) → read · keeper, 1 hour ago", "area ops: (none) → …".
+// line is one change as a caller reads it: "area ops: (none) → … · tyrant,
+// 1 hour ago", "rule 1 on ops/: (none) → …".
 func (s structChange) line(people *roster.People, now time.Time) string {
 	from, to := s.from, s.to
 	if from == "" {
@@ -75,7 +72,7 @@ func (s structChange) line(people *roster.People, now time.Time) string {
 	return out
 }
 
-// byKind is "grant 2, membership 1": how many changes of each kind.
+// byKind is "area 2, rule 1": how many changes of each kind.
 func byKind(cs []structChange) string {
 	n := map[string]int{}
 	var kinds []string

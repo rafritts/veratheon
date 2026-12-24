@@ -51,7 +51,7 @@ func TestDoReportsEachFailureOnce(t *testing.T) {
 		{"read fails", Op{Run: boom}, human, obs.Internal, 1},
 		{"write fails", Op{Mutates: true, Run: boom}, human, obs.Internal, 1},
 		{"op panics", Op{Mutates: true, Run: panics}, human, obs.Internal, 1},
-		{"refusal", readNote("a/b"), Credential{}, obs.NoCredential, 0},
+		{"refusal", readNote("a/b"), Credential{}, obs.NotFound, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

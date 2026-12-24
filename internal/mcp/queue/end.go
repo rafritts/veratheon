@@ -3,10 +3,8 @@ package queue
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,13 +15,12 @@ import (
 // A taker that emptied a queue could not tell a feeder still working from
 // one that had finished: it waited minutes over repeated takes, or opened
 // an issue about a stalled feeder. queue op=end is the feeder saying so.
-// It is a statement about the queue, not a lock: adding stays open to
-// every adder, and the next item added or passed in takes it back.
+// It is a statement about the queue, not a lock: adding stays open, and
+// the next item added or passed in takes it back.
 
 var endOp = verb.Op{
-	Name:          "end",
-	NotForSupport: true,
-	Summary:       "Say that is all you have to add for now: a take that finds the queue empty then answers at once, naming you, instead of waiting. Not a lock: the next item added or passed in takes it back. Needs to be able to add to the queue.",
+	Name:    "end",
+	Summary: "Say that is all you have to add for now: a take that finds the queue empty then answers at once, naming you, instead of waiting. Not a lock: the next item added or passed in takes it back.",
 	Args: []verb.Arg{
 		{Name: "queue", Type: verb.String, Required: true, Summary: "The queue's name.", Example: "research"},
 		{Name: "withdraw", Type: verb.Boolean, Summary: "true takes it back: more is coming, so takes wait for work again."},
@@ -47,17 +44,10 @@ var endOp = verb.Op{
 }
 
 // End says, as the caller, that is all for now on a queue, or with
-// withdraw takes that back. Only a bot that may add says it.
+// withdraw takes that back.
 func End(ctx context.Context, tx *workspace.Tx, name string, withdraw bool) (answer.Answer, error) {
-	s, ref, err := open(ctx, tx, name, grants.Read)
+	s, ref, err := open(ctx, tx, name)
 	if err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
-	may, ref, err := s.mayAdd(ctx, "")
-	if err != nil || ref != nil {
-		if ref != nil {
-			ref.Why = strings.Replace(ref.Why, nothingAdded, "Only a bot that may add says that is all; nothing was changed.", 1)
-		}
 		return answer.Answer{Refusal: ref}, err
 	}
 	q := s.q
@@ -91,7 +81,7 @@ func End(ctx context.Context, tx *workspace.Tx, name string, withdraw bool) (ans
 		return answer.Answer{}, err
 	}
 	var checks answer.Checks
-	checks.Add("may add", may)
+	checks.Add("open items", fmt.Sprintf("%s, %d taken", waitingCount(c), c.Taken))
 	st := &answer.Status{Did: "queue end  " + q.Name, Where: w, Checked: checks}
 	undo := answer.C("queue", "end", "queue", q.Name, "withdraw", "true")
 	if withdraw {

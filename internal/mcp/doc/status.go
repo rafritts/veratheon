@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -45,9 +43,6 @@ func runStatus(ctx context.Context, tx *workspace.Tx, path string, since int) (a
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Read, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	d, found, err := load(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
@@ -81,7 +76,7 @@ func runStatus(ctx context.Context, tx *workspace.Tx, path string, since int) (a
 	}
 	a.Body = body
 	tx.Count(obs.Counts{RowsReturned: 1})
-	pl, err := locate.Path(ctx, tx, s.people, path)
+	pl, err := locate.Path(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

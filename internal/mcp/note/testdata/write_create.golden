@@ -1,8 +1,8 @@
 ── veratheon ───────────────────────────────────
   did:        note write  general/plan  (version 1)
-  where:      area general · custodian the human (there is no librarian or Chief of Staff)
-  changed:    new note · 3 lines, 75 B · title "Q3 plan"
-  checked:    Rules: none apply here · references: #general/q3-summary, @finance-bot found, 1 not found (#general/q3-sumary; nearest: #general/q3-summary) · sources: 2 declared · general/q3-summary → note, "the October call" → kept as text; to link one, write a note's path, #<table>/<row> or #queues/<queue>/<n>, as find prints them
+  where:      area general
+  changed:    new note · 3 lines, 69 B · title "Q3 plan"
+  checked:    Rules: none apply here · references: #general/q3-summary, @human found, 1 not found (#general/q3-sumary; nearest: #general/q3-summary) · sources: 2 declared · general/q3-summary → note, "the October call" → kept as text; to link one, write a note's path, #<table>/<row> or #queues/<queue>/<n>, as find prints them
   undo:       note op=undo path=general/plan
   next:       note op=status path=general/plan since=1 · look at=general/ · look op=resolve ref=#general/q3-summary
 ────────────────────────────────────────────────

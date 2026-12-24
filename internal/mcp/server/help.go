@@ -62,7 +62,7 @@ func help(v verb.Verb, raw map[string]any) (answer.Answer, error) {
 // opFull writes one op: its summary, each argument with its type and
 // meaning, and an example call.
 func opFull(b *strings.Builder, v verb.Verb, o verb.Op) {
-	fmt.Fprintf(b, "op=%s  %s%s\n", o.Name, o.Summary, opMarks(o))
+	fmt.Fprintf(b, "op=%s  %s\n", o.Name, o.Summary)
 	for _, a := range o.Args {
 		req := ""
 		if a.Required {
@@ -73,28 +73,9 @@ func opFull(b *strings.Builder, v verb.Verb, o verb.Op) {
 	fmt.Fprintf(b, "    e.g. %s\n", example(v, o).String())
 }
 
-func opMarks(o verb.Op) string {
-	s := ""
-	if o.Rank != "" {
-		s += " (rank " + o.Rank + " or above)"
-	}
-	if o.Redeems {
-		s += " (needs no PAT)"
-	}
-	return s
-}
-
 // helpIndex is one line per op: its name, its arguments (required ones
-// first, the rest in brackets) and the first clause of its summary. When
-// every ranked op needs the same rank, a star marks them and one line says
-// which.
+// first, the rest in brackets) and the first clause of its summary.
 func helpIndex(v verb.Verb) answer.Answer {
-	ranks := map[string]bool{}
-	for _, o := range v.Ops {
-		if o.Rank != "" {
-			ranks[o.Rank] = true
-		}
-	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s\n\n", v.Name, v.Summary)
 	for _, o := range v.Ops {
@@ -119,16 +100,7 @@ func helpIndex(v verb.Verb) answer.Answer {
 		if len(opt) > 0 {
 			args = append(args, "["+strings.Join(opt, " ")+"]")
 		}
-		marks := opMarks(o)
-		if o.Rank != "" && len(ranks) == 1 {
-			marks = strings.Replace(marks, " (rank "+o.Rank+" or above)", " *", 1)
-		}
-		fmt.Fprintf(&b, "%s  %s%s\n", strings.Join(append([]string{"op=" + o.Name}, args...), " "), firstClause(o.Summary), marks)
-	}
-	for r := range ranks {
-		if len(ranks) == 1 {
-			fmt.Fprintf(&b, "* rank %s or above.\n", r)
-		}
+		fmt.Fprintf(&b, "%s  %s\n", strings.Join(append([]string{"op=" + o.Name}, args...), " "), firstClause(o.Summary))
 	}
 	if v.Forms != "" {
 		fmt.Fprintf(&b, "\n%s", v.Forms)

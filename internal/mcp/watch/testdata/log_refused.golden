@@ -1,13 +1,10 @@
-watch op=log: 7 calls · all recorded time · newest first · page 1 of 1
+watch op=log: 4 calls · all recorded time · newest first · page 1 of 1
   filtered to: verb note write · outcome refused
-  calls 1–7 of 7 (UTC):
-    11-26 10:20:00  runner          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
-    11-26 10:00:00  sales-bot       note write      ops/leads  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  sales-bot       note write      ops/leads  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  sales-bot       note write      ops/leads  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  sales-bot       note write      ops/leads  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  runner          note write      ops/incidents  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  runner          note write      ops/incidents  refused (no_write_grant) · N ms · missing write on ops/
+  calls 1–4 of 4 (UTC):
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
   reads reach the trail with the next write or within 60 seconds, so the latest minute of reads may not be counted yet
 
-next:   watch op=bot bot=@runner · watch op=stats verb="note write" outcome=refused
+next:   watch op=stats verb="note write" outcome=refused

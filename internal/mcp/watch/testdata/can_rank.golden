@@ -1,7 +1,0 @@
-watch op=can: no · @runner may not library op=grant who=@crew level=write on=ops/
-  missing:   rank librarian or above
-  holds:     working bot
-  a Grant cannot raise a rank: ask the librarian to do it instead
-  nothing was run
-
-next:   watch op=bot bot=@runner

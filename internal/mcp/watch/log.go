@@ -19,9 +19,8 @@ const logPage = 20
 
 var logOp = verb.Op{
 	Name:    "log",
-	Summary: "The audit trail, newest first, 20 calls a page with the exact total. Filters: bot, group, verb, target, outcome, since, until.",
+	Summary: "The audit trail, newest first, 20 calls a page with the exact total. Filters: who, verb, target, outcome, since, until.",
 	Args:    append(append([]verb.Arg{}, filterArgs...), argPage),
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -53,7 +52,7 @@ func trail(ctx context.Context, tx *workspace.Tx, spec filterSpec, pg int) (answ
 	}
 	pages := max(1, int((total+logPage-1)/logPage))
 	rows, err := tx.Conn.QueryContext(ctx,
-		`SELECT at, coalesce(principal_id, ''), verb, op, target, mode, outcome, code, duration_ms, rows_changed, override, missing
+		`SELECT at, coalesce(principal_id, ''), verb, op, target, mode, outcome, code, duration_ms, rows_changed, missing
 		 FROM v_log`+c.where()+` ORDER BY at DESC, rowid DESC LIMIT ? OFFSET ?`,
 		append(c.args, logPage, (pg-1)*logPage)...)
 	if err != nil {
@@ -61,22 +60,17 @@ func trail(ctx context.Context, tx *workspace.Tx, spec filterSpec, pg int) (answ
 	}
 	defer rows.Close()
 	var lines []string
-	firstBot := ""
 	for rows.Next() {
 		var at, who, vb, op, target, mode, outcome, code, missing string
 		var dur, changed int64
-		var override int
-		if err := rows.Scan(&at, &who, &vb, &op, &target, &mode, &outcome, &code, &dur, &changed, &override, &missing); err != nil {
+		if err := rows.Scan(&at, &who, &vb, &op, &target, &mode, &outcome, &code, &dur, &changed, &missing); err != nil {
 			return answer.Answer{}, obs.E(obs.Internal, "read log row", err)
 		}
 		t, err := store.ParseTime(at)
 		if err != nil {
 			return answer.Answer{}, err
 		}
-		if firstBot == "" && who != "" {
-			firstBot = people.Name(who)
-		}
-		lines = append(lines, logLine(t.UTC().Format("01-02 15:04:05"), nameOf(people, who), vb, op, target, mode, outcome, code, dur, changed, override == 1, missing))
+		lines = append(lines, logLine(t.UTC().Format("01-02 15:04:05"), nameOf(people, who), vb, op, target, mode, outcome, code, dur, changed, missing))
 	}
 	if err := rows.Err(); err != nil {
 		return answer.Answer{}, obs.E(obs.Internal, "page log rows", err)
@@ -118,9 +112,6 @@ func trail(ctx context.Context, tx *workspace.Tx, spec filterSpec, pg int) (answ
 	if f.spec.outcome != "refused" {
 		next = append(next, answer.C("watch", "refusals", f.pairs()...))
 	}
-	if f.bot == nil && firstBot != "" {
-		next = append(next, answer.C("watch", "bot", "bot", "@"+firstBot))
-	}
 	if f.spec.target != "" {
 		next = append(next, answer.C("watch", "item", "at", f.spec.target))
 	}
@@ -129,7 +120,7 @@ func trail(ctx context.Context, tx *workspace.Tx, spec filterSpec, pg int) (answ
 }
 
 // logLine is one call of the trail on one line.
-func logLine(at, who, vb, op, target, mode, outcome, code string, dur, changed int64, override bool, missing string) string {
+func logLine(at, who, vb, op, target, mode, outcome, code string, dur, changed int64, missing string) string {
 	call := vb
 	if op != "" {
 		call += " " + op
@@ -145,9 +136,6 @@ func logLine(at, who, vb, op, target, mode, outcome, code string, dur, changed i
 		s += "ok"
 	default:
 		s += outcome + " (" + code + ")"
-	}
-	if override {
-		s += " · override"
 	}
 	if changed > 0 {
 		s += " · " + count(changed, "row") + " changed"

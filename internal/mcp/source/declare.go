@@ -5,11 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/lineage"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
@@ -18,7 +15,7 @@ import (
 
 var declareOp = verb.Op{
 	Name:    "declare",
-	Summary: "Say what a note or table was made from. Adds to what is declared; the same source twice is kept once. Needs write on the item.",
+	Summary: "Say what a note or table was made from. Adds to what is declared; the same source twice is kept once.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "item", Type: verb.String, Required: true, Summary: "A note path, table or #reference; for trace, a pointer too."},
@@ -73,21 +70,13 @@ func Sources(args verb.Args) ([]string, error) {
 }
 
 func runDeclare(ctx context.Context, tx *workspace.Tx, name string, sources []string) (answer.Answer, error) {
-	people, err := roster.Load(ctx, tx)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	gate := grantcheck.NewGate(tx)
-	it, refused, err := findItem(ctx, tx, gate, name, false, func(c string) answer.Call {
+	it, refused, err := findItem(ctx, tx, name, false, func(c string) answer.Call {
 		return answer.C("source", "declare", "item", c, "sources", "…")
 	})
 	if err != nil || refused != nil {
 		return deref(refused), err
 	}
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Write, it.target()); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
-	rs := &refs.Resolver{Conn: tx.Conn, Readable: gate.Readable}
+	rs := &refs.Resolver{Conn: tx.Conn}
 	plan, err := lineage.MakePlan(ctx, tx.Conn, rs, it.thing, sources)
 	if err != nil {
 		return answer.Answer{}, err
@@ -97,11 +86,11 @@ func runDeclare(ctx context.Context, tx *workspace.Tx, name string, sources []st
 		return answer.Answer{}, err
 	}
 	tx.Count(obs.Counts{RowsChanged: int64(added)})
-	at, err := where(ctx, tx, people, it)
+	at, err := where(ctx, tx, it)
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	shown, err := addedLine(ctx, tx, gate, plan, added)
+	shown, err := addedLine(ctx, tx, plan, added)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -127,11 +116,10 @@ func runDeclare(ctx context.Context, tx *workspace.Tx, name string, sources []st
 
 // addedLine is the changed: line: what was added, each as the caller may
 // see it.
-func addedLine(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, plan lineage.Plan, added int) (string, error) {
+func addedLine(ctx context.Context, tx *workspace.Tx, plan lineage.Plan, added int) (string, error) {
 	if added == 0 {
 		return "nothing new: every source sent was declared already", nil
 	}
-	can := visible(ctx, tx, gate)
 	var parts []string
 	for _, s := range plan.Sources {
 		if !s.Fresh {
@@ -141,7 +129,7 @@ func addedLine(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, pla
 			parts = append(parts, strconv.Itoa(added-5)+" more")
 			break
 		}
-		sh, err := lineage.Show(ctx, tx.Conn, s.Thing, can)
+		sh, err := lineage.Show(ctx, tx.Conn, s.Thing, nil)
 		if err != nil {
 			return "", err
 		}

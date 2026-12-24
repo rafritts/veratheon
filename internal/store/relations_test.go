@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -23,31 +22,18 @@ func TestRelationBefore(t *testing.T) {
 	}
 }
 
-// A file at 0120 has references without relations; upgrading it reads
-// them from the notes' lines (migration 0121 and FillRelations).
-func TestUpgradeFillsReplacedRelations(t *testing.T) {
+func TestFillRelationsMarksReplacedNotes(t *testing.T) {
 	ctx := context.Background()
 	conn := open(t)
-	for _, m := range all {
-		if m.version > 120 {
-			break
-		}
-		if _, err := conn.ExecContext(ctx, m.sql); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := MetaSet(ctx, conn, MetaSchemaVersion, strconv.Itoa(120)); err != nil {
+	if _, err := Prepare(ctx, conn, false); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "p_x", Name: "x", Kind: KindBot, Rank: RankWorking, CreatedAt: now}); err != nil {
-		t.Fatal(err)
-	}
-	old, err := InsertNote(ctx, conn, "archive/refunds-2024", "Refunds (2024)", "# Refunds\nReplaced by #finance/refunds.\nSee #general/faq too.\n", "p_x", now)
+	old, err := InsertNote(ctx, conn, "archive/refunds-2024", "Refunds (2024)", "# Refunds\nReplaced by #finance/refunds.\nSee #general/faq too.\n", TyrantID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur, err := InsertNote(ctx, conn, "finance/refunds", "Refunds", "# Refunds\nThis supersedes #archive/refunds-2024.\n", "p_x", now)
+	cur, err := InsertNote(ctx, conn, "finance/refunds", "Refunds", "# Refunds\nThis supersedes #archive/refunds-2024.\n", TyrantID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +47,7 @@ func TestUpgradeFillsReplacedRelations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Prepare(ctx, conn, true); err != nil {
+	if err := FillRelations(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Replacements(ctx, conn)

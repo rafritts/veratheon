@@ -13,7 +13,7 @@ import (
 const Instructions = `Veratheon is the terminal multiplexer the owner uses to reach this session (often from a phone) and, when a workspace is attached, the shared SQLite workspace for notes, docs, records, issues, and queues.
 
 Core verbs (each takes op=):
-  enter     briefing (alias status), guide (topic=), devices, redeem (code=)
+  enter     briefing (alias status), guide (topic=), devices
   terminal  list, new, run, send, read, rename, label, focus, close
   show      file, diff, changes, folder, output, text, ref, close
   device    settings (action=list|get|set), mode (on|off|auto), draft, keys, clear
@@ -71,10 +71,10 @@ Use terminal to inspect and manage tmux sessions on this host:
 
 	"workspace": `## Attached Workspaces
 
-When a local Veratheon workspace is attached (via VERATHEON_WORKSPACE or a workspace PAT), Veratheon automatically exposes the workspace verbs alongside the 6 core multiplexer verbs:
-  look, find, note, doc, source, record, desk, comment, issue, queue, library, staff, watch, batch
+When a local Veratheon workspace is attached (via VERATHEON_WORKSPACE), Veratheon automatically exposes the 12 workspace verbs alongside the 6 core multiplexer verbs:
+  look, find, note, doc, source, record, comment, issue, queue, library, watch, batch
 
-- Start with enter op=briefing to see both your terminal status block and your workspace desk/issues/queues in one call.
+- Start with enter op=briefing to see both your terminal status block and your workspace comments/issues/queues/Conventions in one call.
 - Every workspace verb supports op=help and op=help about=<op>.
 - Use show op=ref ref="..." or notify op=link ref="..." to surface workspace notes, issues, or queue items directly to the owner's device.
 - Workspaces live locally as single SQLite files under ~/.veratheon/ — initialize one with: veratheon workspace init <slug>.`,

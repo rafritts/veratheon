@@ -17,7 +17,7 @@ const tablesShown = 30
 
 var tablesOp = verb.Op{
 	Name:    "tables",
-	Summary: "The tables you can read: area, custodian, rows, columns, description. area= narrows it to one area.",
+	Summary: "All workspace tables: area, rows, columns, description. area= narrows it to one area.",
 	Args: []verb.Arg{
 		{Name: "area", Type: verb.String, Summary: "Only tables in this area."},
 	},
@@ -41,30 +41,25 @@ func runTables(ctx context.Context, tx *workspace.Tx, area string) (answer.Answe
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	var readable []string
-	hidden := 0
+	var tables []string
 	for _, t := range all {
 		if area != "" {
-			if a, ok := s.access.AreaOf(t); !ok || a.Name != area {
+			if a, ok := s.areaOf(t); !ok || a.Name != area {
 				continue
 			}
 		}
-		if s.readable(t) {
-			readable = append(readable, t)
-		} else {
-			hidden++
-		}
+		tables = append(tables, t)
 	}
 	var lines []string
-	head := plural(len(readable), "table") + " you can read"
+	head := plural(len(tables), "table")
 	if area != "" {
 		head += " in area " + area
 	}
-	if len(readable) > tablesShown {
+	if len(tables) > tablesShown {
 		head = "first " + itoa(tablesShown) + " of " + head
 	}
 	lines = append(lines, head)
-	for i, t := range readable {
+	for i, t := range tables {
 		if i == tablesShown {
 			break
 		}
@@ -74,34 +69,22 @@ func runTables(ctx context.Context, tx *workspace.Tx, area string) (answer.Answe
 		}
 		lines = append(lines, line)
 	}
-	var ask *answer.Call
-	switch {
-	case hidden > 0 && area != "":
-		c := askFor("read on area " + area)
-		ask = c
-		lines = append(lines, "you hold no Grant to read "+plural(hidden, "table")+" in area "+area+" · "+c.String())
-	case hidden > 0:
-		lines = append(lines, plural(hidden, "more table")+" exist that you hold no Grant to read; the librarian makes Grants")
-	}
-	if p := s.access.CreatablePrefixes(); len(p) > 0 {
-		lines = append(lines, "new tables: a table belongs to the area whose prefix starts its name; you can create "+
-			strings.Join(withEllipsis(p), ", ")+" (CREATE TABLE "+p[0]+"leads …); an area is not a schema")
+	if p := s.tablePrefixes(); len(p) > 0 {
+		lines = append(lines, "new tables: a table belongs to the area whose prefix starts its name ("+
+			strings.Join(withEllipsis(p), ", ")+", e.g. CREATE TABLE "+p[0]+"leads …); an area is not a schema")
 	} else {
-		lines = append(lines, "new tables: you can create none; a table belongs to the area whose prefix starts its name, and you hold write on no area")
+		lines = append(lines, "new tables: a table belongs to the area whose prefix starts its name; no area has a table prefix yet")
 	}
-	tx.Count(obs.Counts{RowsReturned: int64(min(len(readable), tablesShown))})
+	tx.Count(obs.Counts{RowsReturned: int64(min(len(tables), tablesShown))})
 	a := answer.Answer{Body: strings.Join(lines, "\n")}
-	if ask != nil {
-		a.Next = append(a.Next, *ask)
-	}
-	for i, t := range readable {
+	for i, t := range tables {
 		if i == 3 {
 			break
 		}
 		a.Next = append(a.Next, answer.C("record", "describe", "table", t))
 	}
-	if len(readable) > 0 {
-		a.Next = append(a.Next, sqlCall("SELECT * FROM "+sqlquote.Name(readable[0])))
+	if len(tables) > 0 {
+		a.Next = append(a.Next, sqlCall("SELECT * FROM "+sqlquote.Name(tables[0])))
 	}
 	return a, nil
 }
@@ -116,11 +99,7 @@ func (s *session) tableLine(ctx context.Context, t string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	where, err := s.where(ctx, t)
-	if err != nil {
-		return "", err
-	}
-	line := "  " + t + " · " + plural(int(n), "row") + " · " + plural(len(cols), "column") + " · " + where
+	line := "  " + t + " · " + plural(int(n), "row") + " · " + plural(len(cols), "column") + " · " + s.where(t)
 	rec, found, err := store.TableRecordByName(ctx, s.tx.Conn, t)
 	if err != nil {
 		return "", err

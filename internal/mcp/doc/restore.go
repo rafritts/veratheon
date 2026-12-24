@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -60,15 +58,6 @@ func runRestore(ctx context.Context, tx *workspace.Tx, path string, version int,
 		return noSuchDoc(ctx, s, path, func(c string) answer.Call {
 			return answer.C("doc", "restore", "path", c, "version", itoa(version))
 		})
-	}
-	// Bringing a doc back reverses a removal, so it needs manage, as the
-	// removal did; otherwise a restore is a write.
-	level := grants.Write
-	if cur.Removed {
-		level = grants.Manage
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, level, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
 	}
 	if version > cur.Version {
 		return badVersion(path, version, cur.Version), nil

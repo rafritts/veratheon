@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -117,15 +115,12 @@ func runEdit(ctx context.Context, tx *workspace.Tx, path string, edits []replace
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := load(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	if !found {
-		return noSuchNote(ctx, tx, s.gate, path, func(c string) answer.Call { return answer.C("note", "read", "path", c) })
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call { return answer.C("note", "read", "path", c) })
 	}
 
 	text := cur.Body

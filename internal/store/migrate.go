@@ -110,17 +110,7 @@ func Migrate(ctx context.Context, conn *sql.Conn) (from int, err error) {
 	return from, nil
 }
 
-// after is the work in Go a migration needs once its SQL has run, for
-// what SQL alone cannot do: 0120 indexes the rows of the bot tables, which
-// no migration can name; 0121 reads which stored references say a note is
-// replaced.
-var after = map[int]func(context.Context, *sql.Conn) error{
-	120: RebuildSearch,
-	121: FillRelations,
-}
-
 func apply(ctx context.Context, conn *sql.Conn, from int) error {
-	var then []func(context.Context, *sql.Conn) error
 	for _, m := range all {
 		if m.version <= from {
 			continue
@@ -129,16 +119,6 @@ func apply(ctx context.Context, conn *sql.Conn, from int) error {
 			return obs.Ef(obs.Internal, err, "apply migration %d", m.version)
 		}
 		if err := MetaSet(ctx, conn, MetaSchemaVersion, strconv.Itoa(m.version)); err != nil {
-			return err
-		}
-		if fn, ok := after[m.version]; ok {
-			then = append(then, fn)
-		}
-	}
-	// The Go work runs once the schema is the latest, which is what it
-	// is written against.
-	for _, fn := range then {
-		if err := fn(ctx, conn); err != nil {
 			return err
 		}
 	}

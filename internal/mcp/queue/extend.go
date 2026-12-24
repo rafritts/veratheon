@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,13 +16,12 @@ import (
 )
 
 var extendOp = verb.Op{
-	Name:          "extend",
-	NotForSupport: true,
-	Summary:       "Keep items you hold for another lease from now, and leave a progress note the next bot sees if you do not finish.",
+	Name:    "extend",
+	Summary: "Keep items you hold for another lease from now, and leave a progress note seen on the next attempt if you do not finish.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Summary: "The item: 482 or i482.", Example: "482"},
 		{Name: "items", Type: verb.List, Summary: "Several items you hold, up to 20: [482, 483]."},
-		{Name: "note", Type: verb.String, Summary: "Where you are, at most 2000 bytes: what is done, where your notes are.", Example: "fetched 3 of 5 pages, see #home/atlas/scratch-1107"},
+		{Name: "note", Type: verb.String, Summary: "Where you are, at most 2000 bytes: what is done, where your notes are.", Example: "fetched 3 of 5 pages, see #general/scratch-1107"},
 		{Name: "lease", Type: verb.String, Summary: "How long from now, such as 45m; default the queue's lease, which is also the most you may ask for unless the queue sets lease_max."},
 		inQueueArg,
 	},
@@ -94,7 +92,7 @@ func Extend(ctx context.Context, tx *workspace.Tx, ids []int64, progress string,
 	var first *session
 	var standing string
 	for _, id := range ids {
-		s, it, ref, err := loadItem(ctx, tx, id, grants.Write)
+		s, it, ref, err := loadItem(ctx, tx, id)
 		if err != nil || ref != nil {
 			return answer.Answer{Refusal: ref}, err
 		}
@@ -152,9 +150,9 @@ func Extend(ctx context.Context, tx *workspace.Tx, ids []int64, progress string,
 	checks.Add("standing", standing)
 	checks.Add("lease", leaseCheck(first.q, lease)+", from now")
 	if progress != "" {
-		checks.Add("progress note", "kept; the next bot to take it sees it")
+		checks.Add("progress note", "kept; seen on the next attempt")
 	} else {
-		checks.Add("progress note", "none sent; note= tells the next bot where you got to")
+		checks.Add("progress note", "none sent; note= records where you got to")
 	}
 	others, err := othersHeld(ctx, tx, ids)
 	if err != nil {

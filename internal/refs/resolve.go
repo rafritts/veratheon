@@ -15,8 +15,7 @@ type What int
 
 const (
 	Missing   What = iota // names nothing that exists
-	Principal             // a bot, a guest or the human
-	Group
+	Principal             // tyrant or human
 	Note
 	Doc
 	Table
@@ -76,7 +75,6 @@ type Target struct {
 	Ref       Ref
 	What      What
 	Principal store.Principal
-	Group     store.Group
 	Note      store.NoteInfo
 	Doc       store.Doc // without its text
 	Table     string
@@ -109,8 +107,7 @@ type Resolver struct {
 	Sees func(Target) (bool, error)
 
 	principals []store.Principal
-	groups     []store.Group
-	notePaths  []string // notes and docs the caller may read
+	notePaths  []string
 	loaded     bool
 	pathsReady bool
 }
@@ -202,13 +199,6 @@ func (rs *Resolver) who(ctx context.Context, t Target) (Target, error) {
 		}
 		names = append(names, p.Name)
 	}
-	for _, g := range rs.groups {
-		if strings.EqualFold(g.Name, t.Ref.Name) {
-			t.What, t.Group = Group, g
-			return t, nil
-		}
-		names = append(names, g.Name)
-	}
 	for _, n := range Nearest(t.Ref.Name, names, 3) {
 		t.Nearest = append(t.Nearest, "@"+n)
 	}
@@ -224,11 +214,7 @@ func (rs *Resolver) load(ctx context.Context) error {
 		return err
 	}
 	sort.Slice(ps, func(i, j int) bool { return ps[i].Name < ps[j].Name })
-	gs, err := store.Groups(ctx, rs.Conn)
-	if err != nil {
-		return err
-	}
-	rs.principals, rs.groups, rs.loaded = ps, gs, true
+	rs.principals, rs.loaded = ps, true
 	return nil
 }
 
@@ -290,24 +276,10 @@ func (t Target) Is() string {
 func (t Target) is() string {
 	switch t.What {
 	case Principal:
-		p := t.Principal
-		var s string
-		switch p.Kind {
-		case store.KindGuest:
-			s = "guest"
-		case store.KindHuman:
-			s = "the human"
-		case store.KindSupport, store.KindService:
-			s = "Veratheon's own, with the human's reach"
-		default:
-			s = rankWords(p.Rank)
+		if t.Principal.Kind == store.KindHuman {
+			return "the human"
 		}
-		if p.Evicted {
-			s = "evicted " + s
-		}
-		return s
-	case Group:
-		return "group"
+		return "agent"
 	case Note:
 		return "note"
 	case Doc:
@@ -327,16 +299,6 @@ func (t Target) is() string {
 		return "nothing: what the handle named is gone"
 	}
 	return "nothing"
-}
-
-func rankWords(r store.Rank) string {
-	switch r {
-	case store.RankChiefOfStaff:
-		return "Chief of Staff"
-	case store.RankLibrarian:
-		return "librarian"
-	}
-	return "working bot"
 }
 
 // queue resolves a queue, or an item of it. An item named under the wrong

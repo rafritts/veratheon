@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/rules"
 	"github.com/rafritts/veratheon/internal/store"
 )
 
@@ -42,7 +41,7 @@ func (s *session) nothingWaits(ctx context.Context, c store.QueueCounts, again a
 		body += fmt.Sprintf("\nwait: with wait=%s a take waits up to %s for an item, and takes a lapsed lease as it ends.", seconds(waitMost), seconds(waitMost))
 	}
 	next := []answer.Call{again, answer.C("queue", "list")}
-	if c.Stuck > 0 && s.manages() {
+	if c.Stuck > 0 {
 		next = append(next, answer.C("queue", "read", "queue", s.q.Name, "state", "stuck"))
 	}
 	return answer.Answer{Body: body, Next: next, Again: againAt(c)}, nil
@@ -70,7 +69,7 @@ func (s *session) allForNow(ctx context.Context, c store.QueueCounts) (answer.An
 	body += "\n" + supply
 	body += "\ndone for now: there is no need to wait or to report a stalled feeder. Anything added later takes back that is all for now, and a later take finds it."
 	next := []answer.Call{answer.C("queue", "list")}
-	if c.Stuck > 0 && s.manages() {
+	if c.Stuck > 0 {
 		next = append(next, answer.C("queue", "read", "queue", q.Name, "state", "stuck"))
 	}
 	return answer.Answer{Body: body, Next: next}, nil
@@ -133,35 +132,22 @@ func lapseWait(now, end time.Time) string {
 }
 
 // supply is what the store knows of the work coming to the queue: who last
-// added and when, how much in all, and who may add when a Rule limits it.
-// Without it, a vetter finding nothing could not tell a feeder that had
-// finished from one that had died, polled for ten minutes and opened a
-// spurious issue.
+// added and when, and how much in all.
 func (s *session) supply(ctx context.Context) (string, error) {
 	tx := s.tx
 	l, err := store.LastAdded(ctx, tx.Conn, s.q.Name)
 	if err != nil {
 		return "", err
 	}
-	var line string
 	switch {
 	case l.Total == 0 && l.At.IsZero():
-		line = "supply: nothing has ever been added"
+		return "supply: nothing has ever been added", nil
 	case l.At.IsZero():
-		line = fmt.Sprintf("supply: %d added in all, none still kept", l.Total)
-	default:
-		who := s.people.Who(tx, l.By)
-		if who != "you" {
-			who = "@" + who
-		}
-		line = fmt.Sprintf("supply: last added by %s %s, %d in all", who, answer.Ago(tx.Now, l.At), l.Total)
+		return fmt.Sprintf("supply: %d added in all, none still kept", l.Total), nil
 	}
-	r, err := AddersRule(ctx, tx, s.q.Name)
-	if err != nil {
-		return "", err
+	who := s.people.Who(tx, l.By)
+	if who != "you" {
+		who = "@" + who
 	}
-	if r != nil {
-		line += fmt.Sprintf(" · only %s add (Rule %d), with the takers and managers", rules.AddersNamed(r.Params.Who), r.ID)
-	}
-	return line, nil
+	return fmt.Sprintf("supply: last added by %s %s, %d in all", who, answer.Ago(tx.Now, l.At), l.Total), nil
 }

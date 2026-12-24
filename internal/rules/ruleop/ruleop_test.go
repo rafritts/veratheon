@@ -15,7 +15,6 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
-	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
@@ -26,14 +25,14 @@ var library = verb.Verb{Name: "library", Ops: []verb.Op{Op}}
 
 type env struct {
 	*verbtest.World
-	lib, sales workspace.Credential
+	tyrant, human workspace.Credential
 }
 
 func newEnv(t *testing.T) *env {
 	w := verbtest.New(t)
 	return &env{World: w,
-		lib:   w.Redeem("librarian-bot", store.KindBot, store.RankLibrarian),
-		sales: w.Redeem("sales-bot", store.KindBot, store.RankWorking)}
+		tyrant: w.Tyrant(),
+		human:  w.Human()}
 }
 
 func (e *env) rule(cred workspace.Credential, args verb.Args) answer.Answer {
@@ -87,14 +86,14 @@ func golden(t *testing.T, name, got string) {
 
 func TestAddingARuleReportsExistingBreakersAndChangesNothingElse(t *testing.T) {
 	e := newEnv(t)
-	e.note(e.sales, "write", verb.Args{"path": "general/reports/a", "body": "# Draft\n"})
-	e.note(e.sales, "write", verb.Args{"path": "general/reports/b", "body": "## Summary\nok\n"})
-	e.note(e.sales, "write", verb.Args{"path": "general/reports/old/c", "body": "nothing\n"})
-	e.note(e.sales, "write", verb.Args{"path": "general/elsewhere", "body": "nothing\n"})
+	e.note(e.tyrant, "write", verb.Args{"path": "general/reports/a", "body": "# Draft\n"})
+	e.note(e.tyrant, "write", verb.Args{"path": "general/reports/b", "body": "## Summary\nok\n"})
+	e.note(e.tyrant, "write", verb.Args{"path": "general/reports/old/c", "body": "nothing\n"})
+	e.note(e.tyrant, "write", verb.Args{"path": "general/elsewhere", "body": "nothing\n"})
 	add := verb.Args{"action": "add", "on": "general/reports/", "kind": "headings", "headings": "Summary",
 		"statement": "Every report opens with a summary."}
 
-	dry := e.rule(e.lib, with(add, "dry_run", true))
+	dry := e.rule(e.tyrant, with(add, "dry_run", true))
 	verbtest.Want(t, dry, obs.OK)
 	golden(t, "rule_add_dry", dry.Render())
 	has(t, dry.Render(), "existing notes that would break it: 2", "general/reports/a: the text has no heading \"Summary\".",
@@ -103,30 +102,30 @@ func TestAddingARuleReportsExistingBreakersAndChangesNothingElse(t *testing.T) {
 		t.Fatal("a dry run adds nothing")
 	}
 
-	a := e.rule(e.lib, add)
+	a := e.rule(e.tyrant, add)
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), "did:        library rule add  Rule 1 on folder general/reports/", "undo:       library op=rule action=remove id=1")
-	if rs := e.inForce(); len(rs) != 1 || rs[0].MadeBy != "p_librarian-bot" || rs[0].Statement != "Every report opens with a summary." {
+	if rs := e.inForce(); len(rs) != 1 || rs[0].MadeBy != "tyrant" || rs[0].Statement != "Every report opens with a summary." {
 		t.Fatalf("%+v", rs)
 	}
-	refused := e.Do(e.A, e.sales, note.Verb, "edit", verb.Args{"path": "general/reports/a", "edits": []any{map[string]any{"old": "Draft", "new": "Draft 2"}}})
+	refused := e.Do(e.A, e.tyrant, note.Verb, "edit", verb.Args{"path": "general/reports/a", "edits": []any{map[string]any{"old": "Draft", "new": "Draft 2"}}})
 	verbtest.Want(t, refused, obs.RuleBroken)
-	e.note(e.sales, "edit", verb.Args{"path": "general/elsewhere", "edits": []any{map[string]any{"old": "nothing", "new": "still nothing"}}})
+	e.note(e.tyrant, "edit", verb.Args{"path": "general/elsewhere", "edits": []any{map[string]any{"old": "nothing", "new": "still nothing"}}})
 
-	dup := e.rule(e.lib, add)
+	dup := e.rule(e.tyrant, add)
 	verbtest.Want(t, dup, obs.Conflict)
 	has(t, dup.Render(), "Rule 1 on folder general/reports/ already requires headings \"Summary\".")
 
-	list := e.rule(e.lib, verb.Args{"action": "list", "on": "general/reports/old/"}).Render()
+	list := e.rule(e.tyrant, verb.Args{"action": "list", "on": "general/reports/old/"}).Render()
 	has(t, list, "Rules that apply to folder general/reports/old/: 1", "Rule 1 · on folder general/reports/ · headings:")
-	none := e.rule(e.lib, verb.Args{"action": "list", "on": "general/other/"}).Render()
+	none := e.rule(e.tyrant, verb.Args{"action": "list", "on": "general/other/"}).Render()
 	has(t, none, "no Rules that apply to folder general/other/")
 
-	rm := e.rule(e.lib, verb.Args{"action": "remove", "id": 1})
+	rm := e.rule(e.tyrant, verb.Args{"action": "remove", "id": 1})
 	verbtest.Want(t, rm, obs.OK)
 	has(t, rm.Render(), "did:        library rule remove  Rule 1 on folder general/reports/",
 		`undo:       library op=rule action=add on=general/reports/ kind=headings headings=Summary statement="Every report opens with a summary."`)
-	verbtest.Want(t, e.rule(e.lib, verb.Args{"action": "remove", "id": 1}), obs.NotFound)
+	verbtest.Want(t, e.rule(e.tyrant, verb.Args{"action": "remove", "id": 1}), obs.NotFound)
 	if len(e.inForce()) != 0 {
 		t.Fatal("removed")
 	}
@@ -134,9 +133,9 @@ func TestAddingARuleReportsExistingBreakersAndChangesNothingElse(t *testing.T) {
 
 func TestASourcesRuleIsCheckedAgainstStoredLineage(t *testing.T) {
 	e := newEnv(t)
-	e.note(e.sales, "write", verb.Args{"path": "general/a", "body": "x"})
-	e.note(e.sales, "write", verb.Args{"path": "general/b", "body": "y", "sources": []any{"general/a"}})
-	a := e.rule(e.lib, verb.Args{"action": "add", "on": "area:general", "kind": "sources", "dry_run": true})
+	e.note(e.tyrant, "write", verb.Args{"path": "general/a", "body": "x"})
+	e.note(e.tyrant, "write", verb.Args{"path": "general/b", "body": "y", "sources": []any{"general/a"}})
+	a := e.rule(e.tyrant, verb.Args{"action": "add", "on": "area:general", "kind": "sources", "dry_run": true})
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), "2 notes under general/, 1 would break it", "general/a: this note has no declared sources",
 		`new Rule: sources, at least 1 source; says "Anything filed here names at least 1 source." (written for you`)
@@ -144,13 +143,8 @@ func TestASourcesRuleIsCheckedAgainstStoredLineage(t *testing.T) {
 
 func TestWhoMayAttachRulesAndWhere(t *testing.T) {
 	e := newEnv(t)
-	cos := e.Redeem("chief", store.KindBot, store.RankChiefOfStaff)
-	lib := verb.Args{"action": "add", "on": "library/", "kind": "title"}
-	verbtest.Want(t, e.rule(e.sales, lib), obs.RankRequired)
-	verbtest.Want(t, e.rule(e.sales, verb.Args{"action": "list"}), obs.RankRequired)
-	verbtest.Want(t, e.rule(e.lib, lib), obs.OK)
-	verbtest.Want(t, e.rule(cos, verb.Args{"action": "add", "on": "library/", "kind": "max_size", "bytes": 4096}), obs.OK)
-	verbtest.Want(t, e.rule(workspace.Credential{HumanID: "sb-human"}, verb.Args{"action": "add", "on": "library/", "kind": "refs_resolve"}), obs.OK)
+	verbtest.Want(t, e.rule(e.tyrant, verb.Args{"action": "add", "on": "library/", "kind": "title"}), obs.OK)
+	verbtest.Want(t, e.rule(e.human, verb.Args{"action": "add", "on": "library/", "kind": "refs_resolve"}), obs.OK)
 
 	cases := []struct {
 		args verb.Args
@@ -168,7 +162,7 @@ func TestWhoMayAttachRulesAndWhere(t *testing.T) {
 		{verb.Args{"action": "remove"}, obs.BadRequest, "id is required"},
 	}
 	for _, c := range cases {
-		a := e.rule(e.lib, c.args)
+		a := e.rule(e.tyrant, c.args)
 		verbtest.Want(t, a, c.code)
 		has(t, a.Render(), c.want)
 	}

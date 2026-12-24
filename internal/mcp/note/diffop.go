@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
@@ -64,16 +62,12 @@ func runDiff(ctx context.Context, tx *workspace.Tx, path string, from, to int) (
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Read, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := loadAny(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	if !found {
-		return noSuchNote(ctx, tx, gate, path, func(c string) answer.Call { return answer.C("note", "diff", "path", c) })
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call { return answer.C("note", "diff", "path", c) })
 	}
 	if to == 0 {
 		to = cur.Version
@@ -135,10 +129,10 @@ func runDiff(ctx context.Context, tx *workspace.Tx, path string, from, to int) (
 		ans.Next = append(ans.Next, answer.C("note", "diff", "path", path, "from", itoa(from-1), "to", itoa(from)))
 	}
 	ans.Next = append(ans.Next, answer.C("note", "history", "path", path))
-	if !cur.Removed && to != cur.Version && tx.May(grants.Write, grants.Item(cur.Path)) {
+	if !cur.Removed && to != cur.Version {
 		ans.Next = append(ans.Next, answer.C("note", "restore", "path", path, "version", itoa(to)))
 	}
-	pl, err := locate.Path(ctx, tx, people, cur.Path)
+	pl, err := locate.Path(ctx, tx, cur.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -22,7 +21,7 @@ var listOp = verb.Op{
 	Name:    "list",
 	Summary: "The docs under a folder, by path, 20 at a time, each with kind, size, version and description.",
 	Args: []verb.Arg{
-		{Name: "folder", Type: verb.String, Summary: "Left out: your home folder; / for all."},
+		{Name: "folder", Type: verb.String, Summary: "Left out or /: all docs in the workspace; or a folder such as general/."},
 		{Name: "from", Type: verb.Integer, Summary: "Where the page starts."},
 	},
 	Build: func(args verb.Args) (verb.Work, error) {
@@ -30,7 +29,6 @@ var listOp = verb.Op{
 		if err != nil {
 			return verb.Work{}, err
 		}
-		sent := strings.TrimSpace(folder) != ""
 		if folder, err = itempath.CleanFolder("folder", folder); err != nil {
 			return verb.Work{}, err
 		}
@@ -42,11 +40,7 @@ var listOp = verb.Op{
 			return verb.Work{}, obs.E(obs.BadRequest, "argument from must be 0 or more", nil)
 		}
 		return verb.Work{Target: folder, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
-			f := folder
-			if !sent {
-				f = tx.Caller.HomeFolder()
-			}
-			return runList(ctx, tx, f, from)
+			return runList(ctx, tx, folder, from)
 		}}, nil
 	},
 }
@@ -56,22 +50,9 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	all, err := store.DocsUnder(ctx, tx.Conn, folder)
+	seen, err := store.DocsUnder(ctx, tx.Conn, folder)
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	var seen []store.Doc
-	hidden := 0
-	for _, d := range all {
-		ok, err := s.gate.Readable(d.Path)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		if ok {
-			seen = append(seen, d)
-		} else {
-			hidden++
-		}
 	}
 	name := folder
 	if name == "" {
@@ -80,7 +61,7 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 	var b strings.Builder
 	switch {
 	case len(seen) == 0:
-		fmt.Fprintf(&b, "no docs you can read under %s", name)
+		fmt.Fprintf(&b, "no docs under %s", name)
 	case from >= len(seen):
 		fmt.Fprintf(&b, "docs under %s: %d in all; from=%d is past the end", name, len(seen), from)
 	default:
@@ -95,19 +76,9 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 				answer.Size(int(d.Size)), d.Version, textWord(d), s.who(d.Author), s.ago(d.UpdatedAt))
 		}
 	}
-	closed, ask, _ := grantcheck.Closed(ctx, tx, folder, len(seen), hidden, "")
-	switch {
-	case ask != nil:
-		fmt.Fprintf(&b, "\n%s", closed)
-	case hidden > 0:
-		fmt.Fprintf(&b, "\n%d more you hold no Grant to read", hidden)
-	}
 	tx.Count(obs.Counts{RowsReturned: int64(min(listPage, max(0, len(seen)-from)))})
 
 	a := answer.Answer{Body: b.String()}
-	if ask != nil {
-		a.Next = append(a.Next, *ask)
-	}
 	if from+listPage < len(seen) {
 		a.Next = append(a.Next, answer.C("doc", "list", "folder", folderArg(folder), "from", itoa(from+listPage)))
 	}
@@ -116,7 +87,7 @@ func runList(ctx context.Context, tx *workspace.Tx, folder string, from int) (an
 	}
 	a.Next = append(a.Next, answer.LookAt(folder))
 	if folder != "" {
-		pl, err := locate.Path(ctx, tx, s.people, folder)
+		pl, err := locate.Path(ctx, tx, folder)
 		if err != nil {
 			return answer.Answer{}, err
 		}
@@ -134,8 +105,7 @@ func textWord(d store.Doc) string {
 	return "no"
 }
 
-// folderArg is a folder as a call writes it; "/" names the whole
-// workspace, since an empty folder argument means the home folder.
+// folderArg is a folder as a call writes it; "/" names the whole workspace.
 func folderArg(f string) string {
 	if f == "" {
 		return "/"

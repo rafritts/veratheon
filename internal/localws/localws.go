@@ -1,12 +1,14 @@
 // Package localws runs Veratheon's workspace engine locally on disk under
 // ~/.veratheon/ (or a caller-supplied root) with zero cloud dependencies:
 // fsstore for SQLite workspace files, fslock for locking, fsblobs for doc
-// bytes, and a local JSON registry for workspace slugs and one-time codes.
+// bytes, and a local JSON registry for workspace slugs.
 package localws
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,7 +27,6 @@ import (
 	"github.com/rafritts/veratheon/internal/blobs/fsblobs"
 	"github.com/rafritts/veratheon/internal/checkout"
 	"github.com/rafritts/veratheon/internal/host"
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/sqlite"
@@ -45,27 +46,21 @@ type Meta struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-type pendingCode struct {
-	WorkspaceID string    `json:"workspace_id"`
-	ExpiresAt   time.Time `json:"expires_at"`
-}
-
 type registry struct {
-	Workspaces map[string]Meta        `json:"workspaces"` // slug -> Meta
-	Codes      map[string]pendingCode `json:"codes"`      // codeHash -> pendingCode
+	Workspaces map[string]Meta `json:"workspaces"` // slug -> Meta
 }
 
-// Engine holds the local workspace service, stores, signer, and registry.
+// Engine holds the local workspace service, stores, signing key, and registry.
 type Engine struct {
-	root    string
-	mu      sync.Mutex
-	Store   *fsstore.Store
-	Lock    *fslock.Lock
-	Blobs   *fsblobs.Store
-	Signer  *identity.PATSigner
-	Host    *host.Cache
-	Check   *checkout.Manager
-	Service *workspace.Service
+	root       string
+	mu         sync.Mutex
+	Store      *fsstore.Store
+	Lock       *fslock.Lock
+	Blobs      *fsblobs.Store
+	ConfirmKey []byte // derived key for record SQL confirmation codes
+	Host       *host.Cache
+	Check      *checkout.Manager
+	Service    *workspace.Service
 }
 
 // Open initialises or opens a local Veratheon data directory at root.
@@ -91,11 +86,7 @@ func Open(root string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	secret, err := loadOrCreateSecret(filepath.Join(abs, "pat.key"))
-	if err != nil {
-		return nil, err
-	}
-	signer, err := identity.NewPATSigner(secret)
+	secret, err := loadOrCreateSecret(filepath.Join(abs, "workspace.key"))
 	if err != nil {
 		return nil, err
 	}
@@ -106,15 +97,21 @@ func Open(root string) (*Engine, error) {
 	chk := checkout.New(checkout.Config{IdleHold: 50 * time.Millisecond}, st, lk, cache, checkout.Hooks{Schema: store.Schema{}})
 	svc := workspace.New(workspace.Config{}, chk)
 	return &Engine{
-		root:    abs,
-		Store:   st,
-		Lock:    lk,
-		Blobs:   bl,
-		Signer:  signer,
-		Host:    cache,
-		Check:   chk,
-		Service: svc,
+		root:       abs,
+		Store:      st,
+		Lock:       lk,
+		Blobs:      bl,
+		ConfirmKey: deriveKey(secret, "record confirmation codes"),
+		Host:       cache,
+		Check:      chk,
+		Service:    svc,
 	}, nil
+}
+
+func deriveKey(secret []byte, purpose string) []byte {
+	m := hmac.New(sha256.New, secret)
+	_, _ = m.Write([]byte(purpose))
+	return m.Sum(nil)
 }
 
 // Close releases local workspace resources cleanly.
@@ -169,7 +166,7 @@ func (e *Engine) Init(ctx context.Context, slug, name string) (Meta, error) {
 
 	ans := e.Service.Do(ctx, workspace.Request{
 		WorkspaceID: meta.ID,
-		Credential:  workspace.Credential{HumanID: "local-owner"},
+		Credential:  workspace.Credential{Human: true},
 		Verb:        "workspace",
 		Op:          "init",
 	}, workspace.Op{
@@ -253,58 +250,10 @@ func (e *Engine) Export(ctx context.Context, slugOrID, dstPath string) error {
 	return f.Sync()
 }
 
-// RecordCode implements library.Recorder using a 5-minute code TTL.
-func (e *Engine) RecordCode(ctx context.Context, codeHash, workspaceID string) (time.Time, error) {
-	exp := time.Now().UTC().Add(5 * time.Minute)
-	if err := e.StoreCode(ctx, codeHash, workspaceID, exp); err != nil {
-		return time.Time{}, err
-	}
-	return exp, nil
-}
-
-// StoreCode records a one-time code hash for workspaceID until expiresAt.
-func (e *Engine) StoreCode(ctx context.Context, codeHash, workspaceID string, expiresAt time.Time) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	reg, err := e.readRegistryLocked()
-	if err != nil {
-		return err
-	}
-	reg.Codes[codeHash] = pendingCode{WorkspaceID: workspaceID, ExpiresAt: expiresAt}
-	return e.writeRegistryLocked(reg)
-}
-
-// PeekCode implements server.Redeemer without spending the code.
-func (e *Engine) PeekCode(ctx context.Context, codeHash string) (string, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	reg, err := e.readRegistryLocked()
-	if err != nil {
-		return "", err
-	}
-	pc, ok := reg.Codes[codeHash]
-	if !ok || time.Now().After(pc.ExpiresAt) {
-		return "", obs.E(obs.CodeExpired, "localws: code not found or lapsed", nil)
-	}
-	return pc.WorkspaceID, nil
-}
-
-// ConsumeCode implements server.Redeemer and removes the spent code.
-func (e *Engine) ConsumeCode(ctx context.Context, codeHash string) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	reg, err := e.readRegistryLocked()
-	if err != nil {
-		return err
-	}
-	delete(reg.Codes, codeHash)
-	return e.writeRegistryLocked(reg)
-}
-
 func (e *Engine) regPath() string { return filepath.Join(e.root, "registry.json") }
 
 func (e *Engine) readRegistryLocked() (registry, error) {
-	reg := registry{Workspaces: map[string]Meta{}, Codes: map[string]pendingCode{}}
+	reg := registry{Workspaces: map[string]Meta{}}
 	b, err := os.ReadFile(e.regPath())
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -317,9 +266,6 @@ func (e *Engine) readRegistryLocked() (registry, error) {
 	}
 	if reg.Workspaces == nil {
 		reg.Workspaces = map[string]Meta{}
-	}
-	if reg.Codes == nil {
-		reg.Codes = map[string]pendingCode{}
 	}
 	return reg, nil
 }

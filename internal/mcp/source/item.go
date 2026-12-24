@@ -5,13 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/lineage"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/note"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -26,26 +23,12 @@ type item struct {
 	pointer store.Pointer
 }
 
-// target is what a Grant on the item is decided on. A pointer belongs to
-// its area.
-func (it item) target() grants.Target {
-	switch it.thing.Kind {
-	case "note", "doc":
-		return grants.Item(it.name)
-	case "table":
-		return grants.Table(it.name)
-	}
-	return grants.Area(it.pointer.Area)
-}
-
 // findItem resolves an item argument: a note or doc path, a table, a #reference
-// (a handle included), or, when pointers is set, a pointer's name. A name
-// that is nothing is answered with a refusal offering the closest names,
-// built by fix.
-func findItem(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, s string, pointers bool, fix func(string) answer.Call) (item, *answer.Answer, error) {
+// (a handle included), or, when pointers is set, a pointer's name.
+func findItem(ctx context.Context, tx *workspace.Tx, s string, pointers bool, fix func(string) answer.Call) (item, *answer.Answer, error) {
 	s = strings.TrimSpace(s)
 	if r, ok := refs.ParseOne(s); ok && r.Sigil == '#' {
-		t, err := (&refs.Resolver{Conn: tx.Conn, Readable: gate.Readable}).Resolve(ctx, r)
+		t, err := (&refs.Resolver{Conn: tx.Conn}).Resolve(ctx, r)
 		if err != nil {
 			return item{}, nil, err
 		}
@@ -86,7 +69,7 @@ func findItem(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, s st
 		}
 		return it, nil, nil
 	}
-	closest, err := note.Closest(ctx, tx, gate, s)
+	closest, err := note.Closest(ctx, tx, s)
 	if err != nil {
 		return item{}, nil, err
 	}
@@ -112,49 +95,24 @@ func notFound(s string, closest []string, fix func(string) answer.Call) *answer.
 	return &answer.Answer{Refusal: r, Next: []answer.Call{answer.LookAt("")}}
 }
 
-// visible says whether the caller may read a thing lineage shows: a note
-// by its folder, a table by its Grants, a pointer by its area's folder,
-// an issue or a queue item by its folder.
-func visible(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate) lineage.Visible {
-	return func(kind, name string) (bool, error) {
-		switch kind {
-		case "note":
-			return gate.Readable(name)
-		case "table":
-			return tx.May(grants.Read, grants.Table(name)), nil
-		case "folder":
-			return tx.May(grants.Read, grants.Folder(name)), nil
-		}
-		a, err := store.AreaByName(ctx, tx.Conn, name)
-		if obs.CodeOf(err) == obs.NotFound {
-			return false, nil
-		}
-		if err != nil {
-			return false, err
-		}
-		return tx.May(grants.Read, grants.Folder(a.Folder)), nil
-	}
-}
-
-// where is the where: line for an item: its area and custodian.
-func where(ctx context.Context, tx *workspace.Tx, people *roster.People, it item) (string, error) {
+// where is the where: line for an item: its area.
+func where(ctx context.Context, tx *workspace.Tx, it item) (string, error) {
 	switch it.thing.Kind {
 	case "note", "doc":
-		pl, err := locate.Path(ctx, tx, people, it.name)
+		pl, err := locate.Path(ctx, tx, it.name)
 		return pl.String(), err
 	case "table":
-		pl, err := locate.Table(ctx, tx, people, it.name)
+		pl, err := locate.Table(ctx, tx, it.name)
 		return "table " + it.name + " · " + pl.String(), err
 	}
-	return areaWhere(ctx, tx, people, it.pointer.Area)
+	return areaWhere(ctx, tx, it.pointer.Area)
 }
 
-// areaWhere is "area general · custodian librarian-bot".
-func areaWhere(ctx context.Context, tx *workspace.Tx, people *roster.People, area string) (string, error) {
+func areaWhere(ctx context.Context, tx *workspace.Tx, area string) (string, error) {
 	a, err := store.AreaByName(ctx, tx.Conn, area)
 	if err != nil {
 		return "", err
 	}
-	pl, err := locate.Path(ctx, tx, people, a.Folder)
+	pl, err := locate.Path(ctx, tx, a.Folder)
 	return pl.String(), err
 }

@@ -109,7 +109,7 @@ func (s *session) recoverDropped(ctx context.Context, rc recoverArgs, d *dropped
 		taken = plural(len(changes), "recorded change") + " between then and the drop taken back"
 	}
 	return s.recoverAnswer(ctx, ex, "library recover  dropped table "+rc.table+" as of "+when(rc.at),
-		fmt.Sprintf("%s is back: %s, from the marked copy %s; you are its custodian, and Grants on it must be made again", rc.table, plural(int(ex.rows), "row"), pick.Key),
+		fmt.Sprintf("%s is back: %s, from the marked copy %s", rc.table, plural(int(ex.rows), "row"), pick.Key),
 		[][2]string{{"marked copy", "integrity checked; " + taken}}, rc.table)
 }
 

@@ -10,9 +10,7 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -25,7 +23,7 @@ func beginOp(d *deps) verb.Op {
 		Summary: "Start filing a file too large to send inline: returns an address to upload the bytes to with one plain HTTP PUT, " +
 			"and the doc op=commit call that files it. Nothing is filed until commit.",
 		Args: []verb.Arg{
-			{Name: "path", Type: verb.String, Summary: "Where the doc will live: letters, digits, - _ . and /, at most 512 bytes. Leave it out to file in your home folder."},
+			{Name: "path", Type: verb.String, Summary: "Where the doc will live: letters, digits, - _ . and /, at most 512 bytes. Leave it out to file in general/."},
 			{Name: "size", Type: verb.Integer, Required: true, Summary: "The file's size in bytes."},
 			typeArg,
 			{Name: "description", Type: verb.String, Summary: "What the doc is, at most 2000 bytes; carried into the commit call, and names the file when no path is given."},
@@ -72,7 +70,7 @@ func buildBegin(d *deps, args verb.Args) (verb.Work, error) {
 	}
 	target := b.path
 	if target == "" {
-		target = "(home folder)"
+		target = defaultFolder
 	}
 	return verb.Work{Target: target, Outside: true, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		return runBegin(ctx, tx, d, b)
@@ -88,13 +86,9 @@ func runBegin(ctx context.Context, tx *workspace.Tx, d *deps, b beginArgs) (answ
 		b.typ = typeFor(b.path, nil)
 	}
 	if b.path == "" {
-		var refusal *answer.Answer
-		if b.path, refusal, err = s.homePath(ctx, b.description, b.typ); err != nil || refusal != nil {
-			return derefAnswer(refusal), err
+		if b.path, err = s.defaultPath(ctx, b.description, b.typ); err != nil {
+			return answer.Answer{}, err
 		}
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(b.path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
 	}
 	if b.basedOn == 0 {
 		if taken, err := s.pathTaken(ctx, b.path, 0); err != nil || taken != nil {
@@ -131,7 +125,7 @@ func runBegin(ctx context.Context, tx *workspace.Tx, d *deps, b beginArgs) (answ
 	fmt.Fprintf(&w, "  body:    the file's raw bytes, exactly %d of them (not base64)\n\n", b.size)
 	fmt.Fprintf(&w, "  %s --data-binary @%s '%s'\n\n", curl, path.Base(b.path), up.URL)
 	w.WriteString("then file it: " + commit.String())
-	pl, err := locate.Path(ctx, tx, s.people, b.path)
+	pl, err := locate.Path(ctx, tx, b.path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

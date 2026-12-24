@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/rafritts/veratheon/internal/sqlguard"
@@ -13,15 +12,6 @@ import (
 
 // What record found wrong with internal/sqlguard while building on it,
 // kept as regression tests of the guard as record uses it.
-
-// finOnly holds read, write and manage on fin_ tables only.
-type finOnly struct{}
-
-func (finOnly) CanRead(t string) bool   { return strings.HasPrefix(t, "fin_") }
-func (finOnly) CanWrite(t string) bool  { return strings.HasPrefix(t, "fin_") }
-func (finOnly) CanManage(t string) bool { return strings.HasPrefix(t, "fin_") }
-func (finOnly) CanCreate(t string) bool { return strings.HasPrefix(t, "fin_") }
-func (finOnly) CanMakeViews() bool      { return false }
 
 func guardConn(t *testing.T) *sql.Conn {
 	t.Helper()
@@ -37,9 +27,8 @@ func guardConn(t *testing.T) *sql.Conn {
 	t.Cleanup(func() { conn.Close() })
 	for _, s := range []string{
 		`CREATE TABLE fin_a (id INTEGER PRIMARY KEY, v TEXT)`,
-		`CREATE TABLE hr_pay (id INTEGER PRIMARY KEY, salary INT)`,
-		`CREATE TABLE v_credentials (hash TEXT PRIMARY KEY)`,
-		`INSERT INTO hr_pay VALUES (1, 50000)`, `INSERT INTO v_credentials VALUES ('secret')`,
+		`CREATE TABLE v_principals (id TEXT PRIMARY KEY, name TEXT)`,
+		`INSERT INTO v_principals VALUES ('tyrant', 'tyrant')`,
 	} {
 		if _, err := conn.ExecContext(context.Background(), s); err != nil {
 			t.Fatal(err)
@@ -50,7 +39,7 @@ func guardConn(t *testing.T) *sql.Conn {
 
 func runGuarded(t *testing.T, conn *sql.Conn, q string) (*sqlguard.Denial, error) {
 	t.Helper()
-	g, err := sqlguard.Install(conn, finOnly{})
+	g, err := sqlguard.Install(conn)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,13 +57,13 @@ func runGuarded(t *testing.T, conn *sql.Conn, q string) (*sqlguard.Denial, error
 
 // 1. Security. SQLite reports reads inside a WITH expression on behalf of
 // its name. That name must decide nothing: a WITH named v_… or named like
-// a readable table reaches nothing behind it, and the refusal names the
-// real table.
+// a user table reaches nothing behind it, and the refusal names the real
+// table.
 func TestWithNamesDecideNothing(t *testing.T) {
 	conn := guardConn(t)
 	for q, table := range map[string]string{
-		`WITH v_x AS (SELECT hash FROM v_credentials) SELECT * FROM v_x`: "v_credentials",
-		`WITH fin_a AS (SELECT * FROM hr_pay) SELECT * FROM fin_a`:       "hr_pay",
+		`WITH v_x AS (SELECT name FROM v_principals) SELECT * FROM v_x`:  "v_principals",
+		`WITH fin_a AS (SELECT * FROM v_principals) SELECT * FROM fin_a`: "v_principals",
 	} {
 		d, err := runGuarded(t, conn, q)
 		if d == nil || err == nil || d.Target != table {
@@ -83,8 +72,7 @@ func TestWithNamesDecideNothing(t *testing.T) {
 	}
 }
 
-// 2. A WITH over tables the caller holds Grants on runs, however SQLite
-// plans it.
+// 2. A WITH over workspace tables runs, however SQLite plans it.
 func TestAWithOverReadableTablesRuns(t *testing.T) {
 	conn := guardConn(t)
 	for _, q := range []string{
@@ -113,9 +101,8 @@ func TestAUniqueConstraintCanBeCreated(t *testing.T) {
 	}
 }
 
-// 4. A custodian can rename its table and a column. The authorizer does
-// not report the new name: record checks it after the statement (see
-// checkRenames).
+// 4. A table and a column can be renamed. The authorizer does not report
+// the new name: record checks it after the statement (see checkRenames).
 func TestRenameIsAllowed(t *testing.T) {
 	conn := guardConn(t)
 	for _, q := range []string{
@@ -128,7 +115,7 @@ func TestRenameIsAllowed(t *testing.T) {
 	}
 }
 
-// 5. A custodian can drop a column.
+// 5. A column can be dropped.
 func TestDropColumnIsAllowed(t *testing.T) {
 	conn := guardConn(t)
 	if d, err := runGuarded(t, conn, `ALTER TABLE fin_a DROP COLUMN v`); d != nil || err != nil {

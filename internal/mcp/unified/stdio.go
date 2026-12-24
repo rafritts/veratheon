@@ -99,9 +99,6 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 		if v := os.Getenv("VERATHEON_WORKSPACE"); v != "" {
 			req.Header.Set("X-Veratheon-Workspace", v)
 		}
-		if v := os.Getenv("VERATHEON_PAT"); v != "" {
-			req.Header.Set("X-Veratheon-PAT", v)
-		}
 
 		resp, err := client.Do(req)
 		if err != nil {

@@ -2,13 +2,11 @@ package record
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
-	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
@@ -16,25 +14,23 @@ import (
 // recentWindow is how far back the recent: line looks.
 const recentWindow = 5 * time.Minute
 
-// session is what one call of the record verb knows about its caller.
+// generalPrefix is the table prefix of the seeded general area.
+const generalPrefix = store.AreaGeneral + "_"
+
+// session is what one call of the record verb carries: the transaction, the
+// workspace's areas, and a cache of principal names.
 type session struct {
-	tx     *workspace.Tx
-	access *grants.SQLAccess
-	names  map[string]string
-	people *roster.People // loaded on first use
+	tx    *workspace.Tx
+	areas []store.Area
+	names map[string]string
 }
 
 func newSession(ctx context.Context, tx *workspace.Tx) (*session, error) {
-	acc, err := grants.ResolveSQL(ctx, tx.Conn, who(tx))
+	areas, err := store.Areas(ctx, tx.Conn)
 	if err != nil {
 		return nil, err
 	}
-	return &session{tx: tx, access: acc, names: map[string]string{}}, nil
-}
-
-func who(tx *workspace.Tx) grants.Who {
-	c := tx.Caller
-	return grants.Who{ID: c.ID, Name: c.Name, Kind: c.Kind, Rank: c.Rank, Groups: c.Groups}
+	return &session{tx: tx, areas: areas, names: map[string]string{}}, nil
 }
 
 // name is a principal's name as a bot reads it; "you" for the caller.
@@ -56,103 +52,81 @@ func (s *session) name(ctx context.Context, id string) string {
 	return n
 }
 
-// custodian names who answers for a table: its custodian, or who stands in.
-func (s *session) custodian(ctx context.Context, table string) (string, error) {
-	c, _, err := store.CustodyOfTable(ctx, s.tx.Conn, table)
-	if err != nil {
-		return "", err
-	}
-	return s.custodianNamed(ctx, c.Custodian)
-}
-
-// custodianNamed is roster.People.Custodian, the one wording, for a custody
-// row naming id ("" for nobody).
-func (s *session) custodianNamed(ctx context.Context, id string) (string, error) {
-	if s.people == nil {
-		p, err := roster.Load(ctx, s.tx)
-		if err != nil {
-			return "", err
-		}
-		s.people = p
-	}
-	return s.people.Custodian(s.tx, id), nil
-}
-
-// where is "area finance · custodian finance-bot" for a table.
-func (s *session) where(ctx context.Context, table string) (string, error) {
-	area := "no area"
-	if a, ok := s.access.AreaOf(table); ok {
-		area = "area " + a.Name
-	}
-	cust, err := s.custodian(ctx, table)
-	if err != nil {
-		return "", err
-	}
-	return area + " · custodian " + cust, nil
-}
-
-// readersOf says who else a table reaches and through which Grant, so a
-// bot is never surprised that its new table is read by another group:
-// "also read by group finance, through its read Grant on area finance".
-func (s *session) readersOf(ctx context.Context, table string) (string, error) {
-	reach, err := store.GrantsReachingTable(ctx, s.tx.Conn, table)
-	if err != nil {
-		return "", err
-	}
-	var parts []string
-	for _, r := range reach {
-		if r.Who == s.tx.Caller.Name {
+// areaOf is the active area whose table prefix covers table, longest prefix
+// first.
+func (s *session) areaOf(table string) (store.Area, bool) {
+	var best store.Area
+	found := false
+	for _, ar := range s.areas {
+		if ar.Archived || ar.TablePrefix == "" || !strings.HasPrefix(table, ar.TablePrefix) {
 			continue
 		}
-		on := "table " + r.Target
-		if r.OnKind == "area" {
-			on = "area " + r.Target
+		if !found || len(ar.TablePrefix) > len(best.TablePrefix) {
+			best, found = ar, true
 		}
-		parts = append(parts, r.Who+", through its "+r.Level+" Grant on "+on)
 	}
-	if len(parts) == 0 {
-		return "no one else holds a Grant that reaches it", nil
+	return best, found
+}
+
+// placed reports whether a table name falls under an active area's prefix.
+func (s *session) placed(table string) bool {
+	_, ok := s.areaOf(table)
+	return ok
+}
+
+// activeAreas returns non-archived areas in name order.
+func (s *session) activeAreas() []store.Area {
+	out := make([]store.Area, 0, len(s.areas))
+	for _, ar := range s.areas {
+		if !ar.Archived {
+			out = append(out, ar)
+		}
 	}
-	if len(parts) > 4 {
-		parts = append(parts[:4], "and "+plural(len(parts)-4, "more Grant"))
+	return out
+}
+
+// tablePrefixes are the prefixes of active areas that hold tables, sorted
+// with general_ last (as the fallback).
+func (s *session) tablePrefixes() []string {
+	var out []string
+	for _, ar := range s.areas {
+		if ar.Archived || ar.TablePrefix == "" {
+			continue
+		}
+		out = append(out, ar.TablePrefix)
 	}
-	return "also read by " + strings.Join(parts, "; "), nil
+	sort.Slice(out, func(i, j int) bool {
+		gi, gj := out[i] == generalPrefix, out[j] == generalPrefix
+		if gi != gj {
+			return gj
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+// where is "area finance" or "no area" for a table.
+func (s *session) where(table string) string {
+	if a, ok := s.areaOf(table); ok {
+		return "area " + a.Name
+	}
+	return "no area"
 }
 
 // landing is the dry run's line for a table a call would create or rename
-// into: the area it would land in and who could read it as a result.
-func (s *session) landing(ctx context.Context, table string) (string, error) {
+// into: the area it would land in.
+func (s *session) landing(table string) string {
 	where := "no area"
-	if a, ok := s.access.AreaOf(table); ok {
+	if a, ok := s.areaOf(table); ok {
 		where = "area " + a.Name + " (tables named " + a.TablePrefix + "…)"
-		if a.Name == store.AreaGuests {
-			where = "your guest tables"
-		}
 	}
-	readers, err := s.readersOf(ctx, table)
-	if err != nil {
-		return "", err
-	}
-	return table + " would land in " + where + ", with you as its custodian; " + readers, nil
+	return table + " would land in " + where
 }
 
 // whereAll is where for up to three tables.
-func (s *session) whereAll(ctx context.Context, tables []string) (string, error) {
-	return s.whereNow(ctx, tables, nil)
-}
-
-// whereNow is whereAll, taking a table that no longer exists from known.
-func (s *session) whereNow(ctx context.Context, tables []string, known map[string]string) (string, error) {
-	one := func(t string) (string, error) {
-		if w, ok := known[t]; ok {
-			if exists, err := store.TableExists(ctx, s.tx.Conn, t); err != nil || !exists {
-				return w, err
-			}
-		}
-		return s.where(ctx, t)
-	}
+func (s *session) whereAll(tables []string) string {
 	if len(tables) == 1 {
-		return one(tables[0])
+		return s.where(tables[0])
 	}
 	var parts []string
 	for i, t := range tables {
@@ -160,13 +134,9 @@ func (s *session) whereNow(ctx context.Context, tables []string, known map[strin
 			parts = append(parts, "and "+plural(len(tables)-3, "more table"))
 			break
 		}
-		w, err := one(t)
-		if err != nil {
-			return "", err
-		}
-		parts = append(parts, t+": "+w)
+		parts = append(parts, t+": "+s.where(t))
 	}
-	return strings.Join(parts, "; "), nil
+	return strings.Join(parts, "; ")
 }
 
 // recent says who else changed these tables in the last five minutes.
@@ -185,41 +155,4 @@ func (s *session) recent(ctx context.Context, tables []string) (string, error) {
 		parts = parts[:3]
 	}
 	return strings.Join(parts, " · "), nil
-}
-
-// readable reports whether the caller may read a table, recording nothing.
-func (s *session) readable(table string) bool { return s.access.CanRead(table) }
-
-// may reports whether the caller could act at level on a table.
-func (s *session) may(level grants.Level, table string) bool {
-	switch level {
-	case grants.Read:
-		return s.access.CanRead(table)
-	case grants.Write:
-		return s.access.CanWrite(table)
-	}
-	return s.access.CanManage(table)
-}
-
-// overrides logs, for a caller allowed by rank alone, that rank was used:
-// the design asks for such calls to be logged as overrides.
-func (s *session) overrides(ctx context.Context, level grants.Level, tables []string) {
-	if !s.access.ByRank() {
-		return
-	}
-	for _, t := range tables {
-		if held, _ := s.access.Held(t); held < level {
-			if err := s.tx.Allow(level, grants.Table(t)); err != nil && !grantRefusal(err) {
-				obs.Fail(ctx, "record an override by rank", err)
-			}
-		}
-	}
-}
-
-func grantRefusal(err error) bool {
-	switch obs.CodeOf(err) {
-	case obs.NoReadGrant, obs.NoWriteGrant, obs.NoManageGrant:
-		return true
-	}
-	return false
 }

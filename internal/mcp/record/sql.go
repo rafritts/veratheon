@@ -23,7 +23,7 @@ const (
 func (r *records) sqlOp() verb.Op {
 	return verb.Op{
 		Name: "sql",
-		Summary: "Run SQL under your Grants. A select shows the exact count, the columns, a profile of a large result and the first rows; " +
+		Summary: "Run SQL. A select shows the exact count, the columns, a profile of a large result and the first rows; " +
 			"a change shows rows changed per table and needs a request_id (new for each change, the same on a retry). A risky change is previewed and needs confirm=. " +
 			"A long SQL file: size= gives an upload address, then file= runs it as one transaction.",
 		Example: []string{"sql", "CREATE TABLE general_carriers (id INTEGER PRIMARY KEY, name TEXT NOT NULL)", "request_id", "c1"},

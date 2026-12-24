@@ -8,14 +8,13 @@ import (
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // readResult reads a result's references, keeps them for backlinks, and
 // returns the checked: line's words on them.
-func readResult(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, id int64, result string) (string, error) {
-	t, err := comment.ReadText(ctx, tx, gate, result, limits.CommentRefs)
+func readResult(ctx context.Context, tx *workspace.Tx, id int64, result string) (string, error) {
+	t, err := comment.ReadText(ctx, tx, result, limits.CommentRefs)
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +97,7 @@ func (f *finisher) receipt(ctx context.Context, done []finished, refused []strin
 	}
 	targets = append(targets, backTo...)
 	passes += backs
-	s := f.sessions[from+"/write"]
+	s := f.sessions[from]
 	w, err := s.where(ctx)
 	if err != nil {
 		return answer.Answer{}, err
@@ -108,7 +107,6 @@ func (f *finisher) receipt(ctx context.Context, done []finished, refused []strin
 	}
 	checks.Add("standing", first.standing)
 	if len(targets) > 0 {
-		checks.Add("pass", passMay(fresh))
 		checks.Add("Rules on the next queue", passRules(fresh))
 	}
 	if r := refsAcross(fresh); r != "" {
@@ -122,15 +120,9 @@ func (f *finisher) receipt(ctx context.Context, done []finished, refused []strin
 		body = fmt.Sprintf("not finished (%d), still as they were:\n  %s", len(refused), strings.Join(refused, "\n  "))
 		checks.Add("partial", fmt.Sprintf("%d of %d finished", len(fresh), len(fresh)+len(refused)))
 	}
-	noUndo := fmt.Sprintf("a finished item is not reopened: queue op=requeue id=%s why=… (manage on queues/%s/) puts it back", ID(first.it.ID), from)
+	noUndo := fmt.Sprintf("a finished item is not reopened: queue op=requeue id=%s why=… puts it back", ID(first.it.ID))
 	if passes > 0 {
 		noUndo += ", and queue op=drop takes back a pass"
-	}
-	if !s.manages() {
-		noUndo = "final for you: only " + s.managers(ctx) + " can requeue it"
-		if passes > 0 {
-			noUndo += " or drop a pass"
-		}
 	}
 	st := &answer.Status{Did: did, Where: w, Changed: strings.Join(changes, " · "), Checked: checks, NoUndo: noUndo}
 	next := []answer.Call{answer.C("queue", "take", "queue", from, "request_id", "<new>")}
@@ -173,51 +165,6 @@ func passRules(done []finished) string {
 		return "none on the queues passed to"
 	}
 	return "not run (nothing new was added)"
-}
-
-func prefixAll(pre string, xs []string, suf string) []string {
-	out := make([]string, len(xs))
-	for k, x := range xs {
-		out[k] = pre + x + suf
-	}
-	return out
-}
-
-// passMay is the checked: line's words on what let the caller pass items
-// on, once per distinct reason.
-func passMay(fresh []finished) string {
-	// One finish that sent four items back said the same sentence four
-	// times, once per item, so items that share a sentence are named in it
-	// together.
-	const slot = "\x00"
-	var keys []string
-	items := map[string][]string{}
-	for _, d := range fresh {
-		short := Short(d.it.ID)
-		for _, p := range d.passed {
-			if p.may == "" {
-				continue
-			}
-			key := strings.Replace(p.may, "passing "+short+" back", "passing "+slot+" back", 1)
-			if _, ok := items[key]; !ok {
-				keys = append(keys, key)
-			}
-			if key != p.may {
-				items[key] = append(items[key], short)
-			} else {
-				items[key] = nil
-			}
-		}
-	}
-	out := make([]string, len(keys))
-	for i, key := range keys {
-		line := key
-		if len(items[key]) > 1 {
-			line = strings.Replace(line, "where it came from", "where they came from", 1)
-		}
-		out[i] = strings.Replace(line, slot, strings.Join(items[key], ", "), 1)
-	}
-	return strings.Join(out, "; ")
 }
 
 // refsAcross is the checked: line's words on the references in every

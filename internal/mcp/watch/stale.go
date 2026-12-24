@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/desk"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -15,14 +14,10 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// deskWait is how long an open desk request may wait before stale names it.
-const deskWait = 3 * 24 * time.Hour
-
 var staleOp = verb.Op{
 	Name:    "stale",
-	Summary: "What is neglected: notes and tables nobody changed or read in days= (default 30), areas nobody writes to, silent bots, desk requests waiting, lapsed PATs and codes.",
+	Summary: "What is neglected: notes, docs and tables nobody changed or read in days= (default 30), and areas nobody writes to.",
 	Args:    []verb.Arg{argDays},
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		n, err := days(args, 30)
 		if err != nil {
@@ -86,27 +81,39 @@ func stale(ctx context.Context, tx *workspace.Tx, n int) (answer.Answer, error) 
 		}
 	}
 	tx.Count(obs.Counts{RowsReturned: int64(len(lines))})
+	if err := staleDocs(ctx, tx, &b, cutText, n); err != nil {
+		return answer.Answer{}, err
+	}
 	if err := staleTables(ctx, tx, &b, cutText, n); err != nil {
 		return answer.Answer{}, err
 	}
 	if err := quietAreas(ctx, tx, &b, cutText, n); err != nil {
 		return answer.Answer{}, err
 	}
-	if err := silentBots(ctx, tx, people, &b, cut, n); err != nil {
-		return answer.Answer{}, err
-	}
-	waiting, err := waitingDesk(ctx, tx, people, &b)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	if waiting > 0 {
-		next = append(next, answer.C("desk", "list"))
-	}
-	if err := lapsed(ctx, tx, &b); err != nil {
-		return answer.Answer{}, err
-	}
-	next = append(next, answer.C("watch", "tree"), answer.C("watch", "grants"))
+	next = append(next, answer.C("watch", "tree"), answer.C("watch", "health"))
 	return answer.Answer{Body: b.String(), Next: next}, nil
+}
+
+func staleDocs(ctx context.Context, tx *workspace.Tx, b *strings.Builder, cut string, n int) error {
+	q := `FROM v_docs d WHERE d.removed = 0 AND d.updated_at < ?
+		AND NOT EXISTS (SELECT 1 FROM v_log l WHERE l.target = d.path AND l.at >= ? AND l.outcome = 'ok')`
+	total, err := scalar(ctx, tx.Conn, "count untouched docs", `SELECT count(*) `+q, cut, cut)
+	if err != nil {
+		return err
+	}
+	all, err := scalar(ctx, tx.Conn, "count docs", `SELECT count(*) FROM v_docs WHERE removed = 0`)
+	if err != nil {
+		return err
+	}
+	names, err := strList(ctx, tx, `SELECT d.path `+q+` ORDER BY d.updated_at, d.path LIMIT 6`, cut, cut)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(b, "\n  docs untouched in %s: %s of %s", count(int64(n), "day"), num(total), num(all))
+	if len(names) > 0 {
+		b.WriteString(": " + capJoin(names, 6))
+	}
+	return nil
 }
 
 func staleTables(ctx context.Context, tx *workspace.Tx, b *strings.Builder, cut string, n int) error {
@@ -141,7 +148,7 @@ func quietAreas(ctx context.Context, tx *workspace.Tx, b *strings.Builder, cut s
 	var quiet []string
 	live := 0
 	for _, a := range areas {
-		if a.Archived || a.Name == store.AreaHome || a.Name == store.AreaGuests || store.WorkArea(a.Name) {
+		if a.Archived || store.WorkArea(a.Name) {
 			continue
 		}
 		live++
@@ -161,69 +168,6 @@ func quietAreas(ctx context.Context, tx *workspace.Tx, b *strings.Builder, cut s
 	if len(quiet) > 0 {
 		b.WriteString(": " + capJoin(quiet, 6))
 	}
-	return nil
-}
-
-func silentBots(ctx context.Context, tx *workspace.Tx, people *roster.People, b *strings.Builder, cut time.Time, n int) error {
-	last, err := lastCalls(ctx, tx.Conn)
-	if err != nil {
-		return err
-	}
-	var silent []string
-	for _, p := range people.All() {
-		if p.Evicted || !p.Kind.Agent() || !p.CreatedAt.Before(cut) {
-			continue
-		}
-		if t, ok := last[p.ID]; !ok || t.Before(cut) {
-			silent = append(silent, fmt.Sprintf("%s (last call %s)", p.Name, ago(tx.Now, t)))
-		}
-	}
-	fmt.Fprintf(b, "\n  bots with no recorded call in %s: %s", count(int64(n), "day"), orNone(capJoin(silent, 6)))
-	return nil
-}
-
-// waitingDesk names the desk requests open longer than deskWait.
-func waitingDesk(ctx context.Context, tx *workspace.Tx, people *roster.People, b *strings.Builder) (int, error) {
-	open, total, err := store.DeskList(ctx, tx.Conn, store.DeskFilter{OpenOnly: true, Limit: 50})
-	if err != nil {
-		return 0, err
-	}
-	var long []string
-	for _, d := range open {
-		if tx.Now.Sub(d.FiledAt) >= deskWait {
-			long = append(long, fmt.Sprintf("%s by %s, filed %s", desk.Ref(d.ID), people.Name(d.FiledBy), ago(tx.Now, d.FiledAt)))
-		}
-	}
-	fmt.Fprintf(b, "\n  desk requests open over 3 days: %d of %d open", len(long), total)
-	if len(long) > 0 {
-		b.WriteString(": " + capJoin(long, 4))
-	}
-	return len(long), nil
-}
-
-// lapsed names principals whose PAT ran out but who were never evicted,
-// and one-time codes that lapsed unused.
-func lapsed(ctx context.Context, tx *workspace.Tx, b *strings.Builder) error {
-	now := store.FormatTime(tx.Now)
-	names, err := strList(ctx, tx,
-		`SELECT p.name FROM v_principals p JOIN v_credentials c ON c.principal_id = p.id AND c.state = 'active'
-		 WHERE p.state = 'active' AND c.lapses_at IS NOT NULL AND c.lapses_at <= ? ORDER BY p.name`, now)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(b, "\n  PATs lapsed, holder not evicted: %s", orNone(capJoin(names, 6)))
-	if len(names) > 0 {
-		b.WriteString(" · library op=evict who=@<name>")
-	}
-	gone, err := scalar(ctx, tx.Conn, "count lapsed codes", `SELECT count(*) FROM v_codes WHERE lapses_at <= ?`, now)
-	if err != nil {
-		return err
-	}
-	live, err := scalar(ctx, tx.Conn, "count live codes", `SELECT count(*) FROM v_codes WHERE lapses_at > ?`, now)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(b, "\n  one-time codes: %d lapsed unused, %d still live", gone, live)
 	return nil
 }
 

@@ -6,9 +6,7 @@ import (
 	"path"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -48,9 +46,6 @@ func runFetch(ctx context.Context, tx *workspace.Tx, d *deps, p string, version 
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Read, grants.Item(p)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := load(ctx, tx, p)
 	if err != nil {
 		return answer.Answer{}, err
@@ -79,7 +74,7 @@ func runFetch(ctx context.Context, tx *workspace.Tx, d *deps, p string, version 
 	if doc.HasText {
 		body += "\n\nThe text is already extracted: doc op=read gives it without downloading."
 	}
-	pl, err := locate.Path(ctx, tx, s.people, doc.Path)
+	pl, err := locate.Path(ctx, tx, doc.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

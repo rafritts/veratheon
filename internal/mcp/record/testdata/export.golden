@@ -7,5 +7,5 @@ download until <CLOCK>:
 
 The first line names the columns; NULL is an empty field; a blob is \x and its hex. The file is kept a week; export again for a fresh address. record op=load takes a file like it into a table.
 
-where:  area finance · custodian you
+where:  area finance
 next:   record op=describe table=fin_src

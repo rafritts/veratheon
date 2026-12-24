@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/rafritts/veratheon/internal/checkout"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/note"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -14,9 +13,9 @@ import (
 // the change: the statement text into v_sql_writes, whose id names the
 // change, the changed rows into v_row_changes (except for tables whose row
 // history is off) and into find's index, the changes of shape into v_schema_changes, the
-// registry of tables and their custody, declarations of Rules broken on
-// purpose, and the spent confirmation code. A drop asks the checkout for a
-// marked copy of the file as it was.
+// registry of tables, declarations of Rules broken on purpose, and the
+// spent confirmation code. A drop asks the checkout for a marked copy of
+// the file as it was.
 func (r *records) keep(ctx context.Context, s *session, p plan, ex *execution) error {
 	kind, text := store.ChangeSQL, p.text
 	if p.file != "" {
@@ -123,8 +122,6 @@ func (s *session) keepChange(ctx context.Context, ex *execution, c change) error
 	if marked {
 		checkout.KeepMarkedCopy(ctx)
 	}
-	s.overrides(ctx, grants.Read, keys(ex.reads))
-	s.overrides(ctx, grants.Write, keys(ex.writes))
 	tx.Count(obs.Counts{RowsChanged: int64(ex.rowsChanged()), RowsReturned: int64(len(ex.last.rows))})
 	return nil
 }
@@ -139,13 +136,13 @@ func fileStatement(id string, n, skipped int) string {
 	return s
 }
 
-// register keeps v_tables and custody in step with the shape: a new table
-// is recorded under its area with its creator as custodian, a dropped one
-// is forgotten, a renamed one carries its record across.
+// register keeps v_tables in step with the shape: a new table is recorded
+// under its area, a dropped one is forgotten, a renamed one carries its
+// record across.
 func (s *session) register(ctx context.Context, sh shapeChange) error {
 	conn, tx := s.tx.Conn, s.tx
 	area := func(name string) string {
-		if a, ok := s.access.AreaOf(name); ok {
+		if a, ok := s.areaOf(name); ok {
 			return a.Name
 		}
 		return ""

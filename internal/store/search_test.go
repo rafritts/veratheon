@@ -18,10 +18,6 @@ func prepared(t *testing.T) (*sql.Conn, time.Time) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := InsertPrincipal(context.Background(), conn, Principal{ID: "p1", Name: "finance-bot", Kind: KindBot, Rank: RankWorking,
-		Purpose: "Keeps the ledger balanced.", CreatedAt: now}); err != nil {
-		t.Fatal(err)
-	}
 	return conn, now
 }
 
@@ -69,7 +65,7 @@ func agrees(t *testing.T, conn *sql.Conn) {
 func TestSearchFollowsEveryWrite(t *testing.T) {
 	ctx := context.Background()
 	conn, now := prepared(t)
-	n, err := CreateNote(ctx, conn, Note{Path: "general/q3", Title: "Quarter", Body: "Revenues were running high.", Author: "p1"}, now)
+	n, err := CreateNote(ctx, conn, Note{Path: "general/q3", Title: "Quarter", Body: "Revenues were running high.", Author: TyrantID}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +79,7 @@ func TestSearchFollowsEveryWrite(t *testing.T) {
 	if got := matching(t, conn, `{extra} : "general"`, "note"); len(got) != 1 || got[0] != "note:finance/q3" {
 		t.Fatalf("the old path after a move: %v", got)
 	}
-	if _, err := InsertLink(ctx, conn, Link{FromKind: "note", FromKey: strconv.FormatInt(n.ID, 10), ToKind: "text", ToKey: "old pile: ops/security_FINAL_v5.md", DeclaredBy: "p1", DeclaredAt: now}); err != nil {
+	if _, err := InsertLink(ctx, conn, Link{FromKind: "note", FromKey: strconv.FormatInt(n.ID, 10), ToKind: "text", ToKey: "old pile: ops/security_FINAL_v5.md", DeclaredBy: TyrantID, DeclaredAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if got := matching(t, conn, `"final v5"`, ""); len(got) != 1 {
@@ -102,7 +98,7 @@ func TestSearchFollowsEveryWrite(t *testing.T) {
 		t.Fatalf("a removed note is still found: %v", got)
 	}
 
-	if err := RegisterTable(ctx, conn, TableRecord{Name: "fin_ledger", Area: "general", Description: "every revenue line", CreatedBy: "p1", CreatedAt: now}); err != nil {
+	if err := RegisterTable(ctx, conn, TableRecord{Name: "fin_ledger", Area: "general", Description: "every revenue line", CreatedBy: TyrantID, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := InsertPointer(ctx, conn, Pointer{Name: "pr-42", System: "github", Address: "https://example.com/pr/42", Area: "general", Description: "revenue fix", MadeAt: now}); err != nil {
@@ -113,12 +109,6 @@ func TestSearchFollowsEveryWrite(t *testing.T) {
 	}
 	if got := matching(t, conn, `"example com"`, ""); len(got) != 1 || got[0] != "pointer:pr-42" {
 		t.Fatalf("a pointer by its address: %v", got)
-	}
-	if got := matching(t, conn, `"ledger"`, "bot"); len(got) != 1 || got[0] != "bot:finance-bot" {
-		t.Fatalf("a bot by purpose: %v", got)
-	}
-	if got := matching(t, conn, `"everyone"`, "group"); len(got) != 1 {
-		t.Fatalf("a group: %v", got)
 	}
 	if err := RenameTable(ctx, conn, "fin_ledger", "fin_book", "general"); err != nil {
 		t.Fatal(err)
@@ -245,29 +235,10 @@ func TestRowIndexFollowsEdits(t *testing.T) {
 	agrees(t, conn)
 }
 
-// An older file is indexed whole by the migration: its notes with their
-// sources and old paths, and the rows of its tables.
-func TestSearchMigrationIndexesAnOlderFile(t *testing.T) {
+func TestRebuildSearchIndexesNotesAndTables(t *testing.T) {
 	ctx := context.Background()
-	conn := open(t)
-	before := 0
-	for _, m := range all {
-		if m.version >= 120 {
-			break
-		}
-		if _, err := conn.ExecContext(ctx, m.sql); err != nil {
-			t.Fatal(err)
-		}
-		before = m.version
-	}
-	if err := MetaSet(ctx, conn, MetaSchemaVersion, strconv.Itoa(before)); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "p1", Name: "ops-bot", Kind: KindBot, Rank: RankWorking, CreatedAt: now}); err != nil {
-		t.Fatal(err)
-	}
-	n, err := CreateNote(ctx, conn, Note{Path: "general/runbook", Title: "Runbook", Body: "Restart the pager.", Author: "p1"}, now)
+	conn, now := prepared(t)
+	n, err := CreateNote(ctx, conn, Note{Path: "general/runbook", Title: "Runbook", Body: "Restart the pager.", Author: TyrantID}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,21 +254,21 @@ func TestSearchMigrationIndexesAnOlderFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := RegisterTable(ctx, conn, TableRecord{Name: "tickets", Area: "general", CreatedBy: "p1", CreatedAt: now}); err != nil {
+	if err := RegisterTable(ctx, conn, TableRecord{Name: "tickets", Area: "general", CreatedBy: TyrantID, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Migrate(ctx, conn); err != nil {
+	if err := RebuildSearch(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 	if got := matching(t, conn, `"pager"`, ""); len(got) != 1 || got[0] != "note:ops/runbook" {
-		t.Fatalf("note after migration: %v", got)
+		t.Fatalf("note after rebuild: %v", got)
 	}
 	if got := matching(t, conn, `"subject"`, "table"); len(got) != 1 {
-		t.Fatalf("a table by its column after migration: %v", got)
+		t.Fatalf("a table by its column after rebuild: %v", got)
 	}
 	counts, _, err := MatchRowsByTable(ctx, conn, `"pager"`, 10)
 	if err != nil || len(counts) != 1 || counts[0].N != 1 {
-		t.Fatalf("rows after migration: %v %v", counts, err)
+		t.Fatalf("rows after rebuild: %v %v", counts, err)
 	}
 	agrees(t, conn)
 }

@@ -1,11 +1,9 @@
-find "revenue" · 4 hits · showing 3–4
-words: revenue 4
- 3. general/pipeline
-    L3: [Revenue] forecast is flat.
- 4. #fin_ledger · 1 row matches in line
-    #fin_ledger/1  line=[revenue] from renewals · id=1 · month=2026-01
-    next: record op=sql sql="SELECT * FROM fin_ledger WHERE (line LIKE '%revenue%') LIMIT 50"
-all hits by kind note 1 · pointer 1 · row 1 · table 1 | area finance 2 · general 2 | folder #fin_ledger 1 · general/ 1
-hidden: 2 you hold no Grant to read, counted and never shown · area finance 2
+find "revenue" · 6 hits · showing 3–4
+words: revenue 6
+ 3. #fin_ledger · table
+    L1: Every [revenue] line, by month.
+ 4. finance/q3-summary · 1 open thread
+    L2: [Revenue] rose 12% on renewals.
+all hits by kind note 2 · row 2 · pointer 1 · table 1 | area finance 4 · general 2 | folder #fin_ledger 1 · #fin_secret 1 · finance/ 1 · general/ 1
 
-next:   look at=general/pipeline · record op=sql sql="SELECT * FROM fin_ledger WHERE (line LIKE '%revenue%') LIMIT 50" · find q=revenue kind=note limit=2
+next:   look at=#fin_ledger · look at=finance/q3-summary · find q=revenue limit=2 from=5 · find q=revenue kind=note limit=2

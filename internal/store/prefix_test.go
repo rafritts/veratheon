@@ -17,7 +17,7 @@ func TestPrefixQueriesWithNonASCIIFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "a", Name: "ant", Kind: KindBot, Rank: RankWorking, CreatedAt: now}); err != nil {
+	if err := InsertPrincipal(ctx, conn, Principal{ID: "a", Name: "ant", Kind: KindAgent, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	paths := []string{"général/a", "général/sub/b", "générale/c", "généra/d", "日本/e", "日本語/f"}

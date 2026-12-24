@@ -11,11 +11,8 @@ import (
 )
 
 var replyOp = verb.Op{
-	Name: "reply",
-	// Comments are the human and their bots talking; support is
-	// neither, and its words there would read as one of them.
-	NotForSupport: true,
-	Summary:       "Reply in a thread. To close it saying what you did, use done instead.",
+	Name:    "reply",
+	Summary: "Reply in a thread. To close it saying what you did, use done instead.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "c41."},
 		{Name: "body", Type: verb.String, Required: true, Summary: "Text, with @ and # references; at most 8 KB."},

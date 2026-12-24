@@ -15,38 +15,22 @@ import (
 // Kinds a search can return. A Convention is a note under library/; it
 // is asked for by kind=convention or area=library.
 const (
-	kindNote    = "note"
-	kindDoc     = "doc"
-	kindTable   = "table"
-	kindRow     = "row"
-	kindPointer = "pointer"
-	kindBot     = "bot"
-	// kindGuest is a bot from outside the workspace: indexed as a bot,
-	// asked for apart (kind=guest), and left out of kind=bot.
-	kindGuest      = "guest"
-	kindGroup      = "group"
+	kindNote       = "note"
+	kindDoc        = "doc"
+	kindTable      = "table"
+	kindRow        = "row"
+	kindPointer    = "pointer"
 	kindComment    = "comment"
-	kindDesk       = "desk"
 	kindConvention = "convention"
 	kindIssue      = "issue"
 	kindItem       = "item" // a queue item
 )
 
-// teamOnly says whether a kind is the team's own work and talk, which a
-// visitor of a public workspace never sees.
-func teamOnly(k string) bool {
-	switch k {
-	case kindGroup, kindComment, kindDesk, kindIssue, kindItem:
-		return true
-	}
-	return false
-}
+var allKinds = []string{kindNote, kindConvention, kindDoc, kindTable, kindRow, kindPointer, kindComment, kindIssue, kindItem}
 
-var allKinds = []string{kindNote, kindConvention, kindDoc, kindTable, kindRow, kindPointer, kindBot, kindGuest, kindGroup, kindComment, kindDesk, kindIssue, kindItem}
-
-// kindWords are the other ways a bot writes a kind.
+// kindWords are the other ways a caller writes a kind.
 var kindWords = map[string]string{
-	"request": kindDesk, "desk_request": kindDesk, "thread": kindComment, "ticket": kindIssue, "queue": kindItem, "queue_item": kindItem,
+	"thread": kindComment, "ticket": kindIssue, "queue": kindItem, "queue_item": kindItem,
 	"file": kindDoc, "document": kindDoc, "record": kindRow, "library": kindConvention,
 }
 
@@ -214,9 +198,6 @@ func (r request) wants(k string) bool {
 		return true
 	}
 	if k == kindNote && r.kinds[kindConvention] {
-		return true
-	}
-	if k == kindBot && r.kinds[kindGuest] {
 		return true
 	}
 	return r.kinds[k]

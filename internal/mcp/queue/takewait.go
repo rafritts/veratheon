@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -104,11 +103,10 @@ func seconds(d time.Duration) string {
 // (store.QueueTakeable shares NextQueueItems' conditions), counting a
 // lapsed lease that Take would settle first without settling it. A paused
 // queue is not takeable: the first run refused it, and the last says so
-// if it was paused since. A refusal (the queue or the caller's Grant gone)
-// is an error with its code, and the door's ordinary run then gives the
-// refusal in full.
+// if it was paused since. A refusal (the queue gone) is an error with its
+// code, and the door's ordinary run then gives the refusal in full.
 func takeable(ctx context.Context, tx *workspace.Tx, name string) (bool, time.Time, error) {
-	s, ref, err := open(ctx, tx, name, grants.Write)
+	s, ref, err := open(ctx, tx, name)
 	if err != nil {
 		return false, time.Time{}, err
 	}

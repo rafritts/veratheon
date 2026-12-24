@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -16,7 +15,7 @@ import (
 
 var unnameOp = verb.Op{
 	Name:    "unname",
-	Summary: "Remove a handle. Its maker, the librarian, the Chief of Staff or the human may. Notes that use it then name nothing there.",
+	Summary: "Remove a handle. Notes that use it then name nothing there.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "handle", Type: verb.String, Required: true, Summary: "The handle, such as q3_figures."},
@@ -40,7 +39,6 @@ func runUnname(ctx context.Context, tx *workspace.Tx, name string) (answer.Answe
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
 	r := refs.Ref{Sigil: '#', Name: name, Line: 1}
 	h, err := store.HandleByName(ctx, tx.Conn, name)
 	if obs.CodeOf(err) == obs.NotFound {
@@ -59,17 +57,7 @@ func runUnname(ctx context.Context, tx *workspace.Tx, name string) (answer.Answe
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if h.MadeBy != tx.Caller.ID {
-		switch tx.Caller.Rank {
-		case store.RankLibrarian, store.RankChiefOfStaff, store.RankHuman:
-			tx.MarkOverride()
-		default:
-			return answer.Answer{Refusal: &answer.Refusal{Code: obs.NoManageGrant, Custodian: people.Name(h.MadeBy),
-				Why: "Only the maker of #" + h.Name + ", " + people.Name(h.MadeBy) + ", or the librarian may remove it. Nothing was changed.",
-				Ask: "ask " + people.Name(h.MadeBy) + " to remove it, or make a handle of your own under another name"}}, nil
-		}
-	}
-	t, err := (&refs.Resolver{Conn: tx.Conn, Readable: gate.Readable}).Resolve(ctx, r)
+	t, err := (&refs.Resolver{Conn: tx.Conn}).Resolve(ctx, r)
 	if err != nil {
 		return answer.Answer{}, err
 	}

@@ -6,9 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -28,11 +26,10 @@ const (
 	OnTable     = "table"
 	OnRow       = "row"
 	OnPrincipal = "principal"
-	OnGroup     = "group"
 )
 
 // Spec is an anchor as a caller wrote it, checked for shape but not yet
-// looked up: "#finance/q3 L21-34", "finance/q3", "finance/", "@sales-bot",
+// looked up: "#finance/q3 L21-34", "finance/q3", "finance/", "@tyrant",
 // "#leads/42", "board".
 type Spec struct {
 	board  bool
@@ -62,7 +59,7 @@ func ParseSpec(arg, s string) (Spec, error) {
 	r, ok := refs.ParseOne(s)
 	if !ok {
 		return Spec{}, obs.Ef(obs.BadRequest, nil,
-			"argument %s must be a note or doc path (finance/q3, finance/q3 L21-34, finance/q3 v7), a folder ending in /, an area, #table, #table/42, @bot, @group or board", arg)
+			"argument %s must be a note or doc path (finance/q3, finance/q3 L21-34, finance/q3 v7), a folder ending in /, an area, #table, #table/42, @name or board", arg)
 	}
 	return Spec{ref: r}, nil
 }
@@ -70,30 +67,11 @@ func ParseSpec(arg, s string) (Spec, error) {
 // Anchor is what a thread is on, looked up in the file.
 type Anchor struct {
 	Kind     string
-	Name     string // path, folder, area, table, table/key, principal id or group name
-	Label    string // how a bot writes it: "#finance/q3 L21-34", "@sales-bot", "finance/", "area finance"
+	Name     string // path, folder, area, table, table/key, or principal id
+	Label    string // how it is written: "#finance/q3 L21-34", "@tyrant", "finance/", "area finance"
 	From, To int    // lines, 0 when not on lines
 	Version  int    // the item's version when anchored on lines or a version
 	Quoted   string // the anchored lines at Version
-}
-
-// Target is the Grant a reader needs to see the anchor; ok is false for
-// anchors anyone may read (the board, a bot, a group).
-func (a Anchor) Target() (grants.Target, bool) {
-	switch a.Kind {
-	case OnNote, OnDoc:
-		return grants.Item(a.Name), true
-	case OnFolder:
-		return grants.Folder(a.Name), true
-	case OnArea:
-		return grants.Area(a.Name), true
-	case OnTable:
-		return grants.Table(a.Name), true
-	case OnRow:
-		table, _, _ := strings.Cut(a.Name, "/")
-		return grants.Table(table), true
-	}
-	return grants.Target{}, false
 }
 
 // Path is the note, doc or folder path an anchor lives at, "" for others.
@@ -121,8 +99,6 @@ func label(a Anchor, people *roster.People) string {
 		return "area " + a.Name
 	case OnPrincipal:
 		return "@" + people.Name(a.Name)
-	case OnGroup:
-		return "@" + a.Name
 	case OnNote, OnDoc:
 		r := refs.Ref{Sigil: '#', Name: a.Name, From: a.From, To: a.To}
 		if a.From == 0 {
@@ -134,8 +110,8 @@ func label(a Anchor, people *roster.People) string {
 }
 
 // resolveSpec looks a Spec up. A refusal is returned for a name that is
-// nothing, with the nearest names the caller could have seen.
-func resolveSpec(ctx context.Context, tx *workspace.Tx, people *roster.People, gate *grantcheck.Gate, s Spec) (Anchor, *answer.Refusal, error) {
+// nothing, with the nearest names in the workspace.
+func resolveSpec(ctx context.Context, tx *workspace.Tx, people *roster.People, s Spec) (Anchor, *answer.Refusal, error) {
 	switch {
 	case s.board:
 		return Anchor{Kind: OnBoard, Label: "the board"}, nil, nil
@@ -147,7 +123,7 @@ func resolveSpec(ctx context.Context, tx *workspace.Tx, people *roster.People, g
 		return Anchor{Kind: OnFolder, Name: s.folder, Label: s.folder}, nil, nil
 	}
 	r := s.ref
-	t, err := (&refs.Resolver{Conn: tx.Conn, Readable: gate.Readable}).Resolve(ctx, r)
+	t, err := (&refs.Resolver{Conn: tx.Conn}).Resolve(ctx, r)
 	if err != nil {
 		return Anchor{}, nil, err
 	}
@@ -155,8 +131,6 @@ func resolveSpec(ctx context.Context, tx *workspace.Tx, people *roster.People, g
 	switch t.What {
 	case refs.Principal:
 		a = Anchor{Kind: OnPrincipal, Name: t.Principal.ID}
-	case refs.Group:
-		a = Anchor{Kind: OnGroup, Name: t.Group.Name}
 	case refs.Table:
 		a = Anchor{Kind: OnTable, Name: t.Table}
 	case refs.Row:
@@ -245,11 +219,12 @@ func folderExists(ctx context.Context, tx *workspace.Tx, folder string) (bool, e
 			return true, nil
 		}
 	}
-	if tx.Caller.HomeFolder() == folder {
-		return true, nil
-	}
 	ns, err := store.NoteInfosUnder(ctx, tx.Conn, folder)
-	return len(ns) > 0, err
+	if err != nil || len(ns) > 0 {
+		return len(ns) > 0, err
+	}
+	ds, err := store.DocsUnder(ctx, tx.Conn, folder)
+	return len(ds) > 0, err
 }
 
 func nothing(name string, nearest []string) *answer.Refusal {
@@ -261,21 +236,8 @@ func nothing(name string, nearest []string) *answer.Refusal {
 	return r
 }
 
-// readable reports whether the caller may see what a thread is on. Anchors
-// on the board, a bot or a group are open to everyone.
-func readable(tx *workspace.Tx, a Anchor) bool {
-	t, ok := a.Target()
-	if !ok {
-		return true
-	}
-	return tx.May(grants.Read, t)
-}
-
-// ThreadReadable reports whether the caller may see a thread, by what it
-// is on: find shows a matching comment only then.
-func ThreadReadable(tx *workspace.Tx, t store.Thread) bool {
-	return readable(tx, Anchor{Kind: t.AnchorKind, Name: t.Anchor})
-}
+// ThreadReadable reports whether the caller may see a thread.
+func ThreadReadable(_ *workspace.Tx, _ store.Thread) bool { return true }
 
 // within reports whether a thread's anchor falls under a filter anchor: the
 // same thing, lines of the same note, or anything under a folder or area.

@@ -18,8 +18,7 @@ import (
 var declarationsOp = verb.Op{
 	Name:    "declarations",
 	Summary: "Rules broken on purpose: which Rules most, by whom, why, and how many of the writes there declared around each. A Rule always declared around is a bad Rule.",
-	Args:    []verb.Arg{argBot, argTarget, argSince, argUntil},
-	Rank:    rank,
+	Args:    []verb.Arg{argWho, argTarget, argSince, argUntil},
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -33,10 +32,10 @@ var declarationsOp = verb.Op{
 
 // ruleTally is one Rule's declarations in the window.
 type ruleTally struct {
-	rule rules.Rule
-	n    int64
-	bots int64
-	last time.Time
+	rule    rules.Rule
+	n       int64
+	callers int64
+	last    time.Time
 }
 
 func declarations(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answer, error) {
@@ -49,8 +48,8 @@ func declarations(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answe
 		return answer.Answer{Refusal: ref}, err
 	}
 	var c cond
-	if f.bot != nil {
-		c.add("principal_id = ?", f.bot.ID)
+	if f.who != nil {
+		c.add("principal_id = ?", f.who.ID)
 	}
 	if t := f.spec.target; strings.HasSuffix(t, "/") {
 		c.prefix("item", t)
@@ -63,13 +62,13 @@ func declarations(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answe
 	if !f.to.IsZero() {
 		c.add("at < ?", store.FormatTime(f.to))
 	}
-	var total, bots, ruleCount int64
+	var total, callers, ruleCount int64
 	if err := tx.Conn.QueryRowContext(ctx, `SELECT count(*), count(DISTINCT principal_id), count(DISTINCT rule_id) FROM v_declarations`+c.where(), c.args...).
-		Scan(&total, &bots, &ruleCount); err != nil {
+		Scan(&total, &callers, &ruleCount); err != nil {
 		return answer.Answer{}, obs.E(obs.Internal, "count declarations", err)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "watch op=declarations: %s by %s against %s · %s", count(total, "declaration"), count(bots, "caller"), count(ruleCount, "Rule"), f.window(tx.Now))
+	fmt.Fprintf(&b, "watch op=declarations: %s by %s against %s · %s", count(total, "declaration"), count(callers, "caller"), count(ruleCount, "Rule"), f.window(tx.Now))
 	if n := f.narrowed(); n != "" {
 		b.WriteString("\n  filtered to: " + n)
 	}
@@ -96,7 +95,7 @@ func declarations(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answe
 			b.WriteString(" · removed")
 		}
 		fmt.Fprintf(&b, "\n        declared around %s by %s, last %s · %s of %s there",
-			count(r.n, "time"), count(r.bots, "bot"), ago(tx.Now, r.last), num(min(r.n, writes)), count(writes, "allowed write"))
+			count(r.n, "time"), count(r.callers, "caller"), ago(tx.Now, r.last), num(min(r.n, writes)), count(writes, "allowed write"))
 		if writes >= 3 && r.n*2 >= writes {
 			b.WriteString("\n        most writes there declare around it: the Rule may be wrong for this place")
 		}
@@ -116,9 +115,7 @@ func declarations(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answe
 	if recent.item != "" {
 		next = append(next, answer.C("watch", "item", "at", recent.item))
 	}
-	if recent.bot != "" && f.bot == nil {
-		next = append(next, answer.C("watch", "bot", "bot", "@"+recent.bot))
-	}
+	next = append(next, answer.C("watch", "refusals"))
 	return answer.Answer{Body: b.String(), Next: next}, nil
 }
 
@@ -129,13 +126,13 @@ func tallyRules(ctx context.Context, tx *workspace.Tx, c cond) ([]ruleTally, err
 		return nil, obs.E(obs.Internal, "count declarations by Rule", err)
 	}
 	type raw struct {
-		id, n, bots int64
-		last        string
+		id, n, callers int64
+		last           string
 	}
 	var list []raw
 	for rows.Next() {
 		var r raw
-		if err := rows.Scan(&r.id, &r.n, &r.bots, &r.last); err != nil {
+		if err := rows.Scan(&r.id, &r.n, &r.callers, &r.last); err != nil {
 			rows.Close()
 			return nil, obs.E(obs.Internal, "read declarations by Rule", err)
 		}
@@ -155,7 +152,7 @@ func tallyRules(ctx context.Context, tx *workspace.Tx, c cond) ([]ruleTally, err
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, ruleTally{rule: rule, n: r.n, bots: r.bots, last: last})
+		out = append(out, ruleTally{rule: rule, n: r.n, callers: r.callers, last: last})
 	}
 	return out, nil
 }
@@ -187,8 +184,8 @@ func writesUnder(ctx context.Context, tx *workspace.Tx, on rules.On, f filter) (
 }
 
 type recentDecl struct {
-	lines     []string
-	item, bot string
+	lines []string
+	item  string
 }
 
 func recentDeclarations(ctx context.Context, tx *workspace.Tx, people *roster.People, c cond) (recentDecl, error) {
@@ -210,7 +207,7 @@ func recentDeclarations(ctx context.Context, tx *workspace.Tx, people *roster.Pe
 			return out, err
 		}
 		if out.item == "" {
-			out.item, out.bot = item, people.Name(who)
+			out.item = item
 		}
 		v := ""
 		if version > 0 {

@@ -6,59 +6,37 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// A vetter sent a lead's row id as an item id: finish id=14 reached item
-// 14 of outreach and was refused "Taking from queue outreach needs write",
-// which reads as a Grant gap (trial 19). When the caller never took the
-// item and takes from some other queue, the refusal says the id named an
-// item, not a row, and names the item it holds that references that row.
+// Sending a table row id as an item id (finish id=14 when holding i15
+// referencing #general_leads/14) lands on an unheld item i14. When the
+// caller never took that item and holds another item referencing row 14,
+// the refusal says the id named an item, not a row, and names the held item.
 
-// rowIDMixup rewrites a missing-write refusal on it into what happened,
-// or leaves ref as it is when it really is a Grant gap: the caller took
-// the item once, or may take from no other queue.
+// rowIDMixup rewrites a conflict refusal on an unheld item when the caller
+// holds an item referencing a row with the same numeric id.
 func rowIDMixup(ctx context.Context, tx *workspace.Tx, it store.QueueItem, ref *answer.Refusal) (*answer.Refusal, error) {
-	if ref == nil || ref.Code != obs.NoWriteGrant {
+	if ref == nil || ref.Code != obs.Conflict {
 		return ref, nil
 	}
 	took, err := tookOnce(ctx, tx, it.ID)
 	if err != nil || took {
 		return ref, err
 	}
-	qs, err := store.Queues(ctx, tx.Conn)
-	if err != nil {
-		return nil, err
-	}
-	takesElsewhere := false
-	for _, q := range qs {
-		if q.RemovedAt.IsZero() && q.Name != it.Queue && tx.May(grants.Write, folder(q.Name)) {
-			takesElsewhere = true
-			break
-		}
-	}
-	if !takesElsewhere {
-		return ref, nil
-	}
 	n := strconv.FormatInt(it.ID, 10)
-	why := fmt.Sprintf("id %s is item %s in queue %s (not row #%s in a table); item ids are not row ids. You do not take from queue %s.",
-		n, Short(it.ID), it.Queue, n, it.Queue)
-	fix := answer.C("queue", "list")
 	likely, err := heldReferencing(ctx, tx, n)
-	if err != nil {
-		return nil, err
+	if err != nil || likely == nil || likely.ID == it.ID {
+		return ref, err
 	}
-	if likely != nil {
-		why += fmt.Sprintf(" You hold %s in queue %s, which references %s: send id=%s if that is the item you meant.",
-			Short(likely.ID), likely.Queue, likely.row, ID(likely.ID))
-		fix = answer.C("queue", "read", "id", ID(likely.ID))
-	}
-	why += " Nothing was changed."
-	return &answer.Refusal{Code: obs.NoWriteGrant, Why: why, Fix: &fix}, nil
+	why := fmt.Sprintf("id %s is item %s in queue %s (not row #%s in a table); item ids are not row ids. "+
+		"You hold %s in queue %s, which references %s: send id=%s if that is the item you meant. Nothing was changed.",
+		n, Short(it.ID), it.Queue, n, Short(likely.ID), likely.Queue, likely.row, ID(likely.ID))
+	fix := answer.C("queue", "read", "id", ID(likely.ID))
+	return &answer.Refusal{Code: obs.Conflict, Why: why, Fix: &fix}, nil
 }
 
 func tookOnce(ctx context.Context, tx *workspace.Tx, id int64) (bool, error) {
@@ -76,7 +54,7 @@ func tookOnce(ctx context.Context, tx *workspace.Tx, id int64) (bool, error) {
 
 type heldItem struct {
 	store.QueueItem
-	row string // "#sales_leads/14"
+	row string // "#general_leads/14"
 }
 
 // heldReferencing is the first item the caller holds whose payload

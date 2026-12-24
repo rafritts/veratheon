@@ -23,10 +23,6 @@ type Status struct {
 	// Checked names everything the service looked at and what it found.
 	// Build it with Checks. It is never left empty.
 	Checked Checks
-	// Override says the change was allowed by the caller's rank where no
-	// Grant would have allowed it, as the audit trail records it. Empty
-	// for a change a Grant, custody or a home folder allowed.
-	Override string
 	// Recent is anyone else who changed the same thing in the last five
 	// minutes. Empty when there is nobody, and then the line is left out.
 	Recent string
@@ -89,7 +85,6 @@ func (s *Status) render(next []Call) string {
 	line("where:", s.Where)
 	line("changed:", s.Changed)
 	line("checked:", checked)
-	line("by rank:", s.Override)
 	line("recent:", s.Recent)
 	line("undo:", undo)
 	ready, shapes := splitCalls(next)

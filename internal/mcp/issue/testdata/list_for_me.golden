@@ -1,5 +1,5 @@
-issues: active, assigned to you or your groups (1 of 1) · open 1
-  #issues/1   open        "Q3 revenue totals disagree with the ledger" · @finance · bug, finance · opened by @sales-bot 1 hour ago
+issues: active, assigned to you (1 of 1) · open 1
+  #issues/1   open        "Q3 revenue totals disagree with the ledger" · you · bug, finance · opened by the human 1 hour ago
 
 next:   issue op=read id=1
 fill in: issue op=open title=…  (replace each … or <…> first)

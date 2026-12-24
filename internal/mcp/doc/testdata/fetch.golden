@@ -6,5 +6,5 @@ download address for general/cv.pdf, version 1: PDF, 673 B (673 bytes), sha256 2
 
 The text is already extracted: doc op=read gives it without downloading.
 
-where:  area general · custodian the human (there is no librarian or Chief of Staff)
+where:  area general
 next:   doc op=read path=general/cv.pdf · doc op=history path=general/cv.pdf

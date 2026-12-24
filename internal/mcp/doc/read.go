@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -69,9 +67,6 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if ref, err := grantcheck.Allow(ctx, tx, s.people, grants.Read, grants.Item(r.path)); err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
 	cur, found, err := load(ctx, tx, r.path)
 	if err != nil {
 		return answer.Answer{}, err
@@ -131,7 +126,7 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 		tx.Count(obs.Counts{RowsReturned: 1})
 	}
 
-	pl, err := locate.Path(ctx, tx, s.people, d.Path)
+	pl, err := locate.Path(ctx, tx, d.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -152,11 +147,9 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 		fetch.Args = append(fetch.Args, answer.Arg{Name: "version", Value: itoa(d.Version)})
 	}
 	a.Next = append(a.Next, fetch)
-	writable := tx.May(grants.Write, grants.Item(d.Path))
-	switch {
-	case past && writable:
+	if past {
 		a.Next = append(a.Next, answer.C("doc", "restore", "path", d.Path, "version", itoa(d.Version)))
-	case writable:
+	} else {
 		a.Next = append(a.Next, answer.C("doc", "revise", "path", d.Path, "based_on", itoa(cur.Version), "bytes", "…"))
 		if d.Description == "" {
 			a.Next = append(a.Next, answer.C("doc", "describe", "path", d.Path, "description", "…"))

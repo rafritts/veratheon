@@ -17,7 +17,7 @@ func TestNoteMovesRemovalsAndReturnsAreVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "p1", Name: "w", Kind: KindBot, Rank: RankWorking, CreatedAt: now}); err != nil {
+	if err := InsertPrincipal(ctx, conn, Principal{ID: "p1", Name: "w", Kind: KindAgent, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	n, err := CreateNote(ctx, conn, Note{Path: "general/a", Body: "one", Author: "p1", Why: "first draft"}, now)
@@ -85,7 +85,7 @@ func TestNoteBodiesContaining(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "p1", Name: "w", Kind: KindBot, Rank: RankWorking, CreatedAt: now}); err != nil {
+	if err := InsertPrincipal(ctx, conn, Principal{ID: "p1", Name: "w", Kind: KindAgent, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	for path, body := range map[string]string{"b": "see #a", "c": "nothing", "d": "also #a here"} {

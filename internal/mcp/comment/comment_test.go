@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/note"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -63,29 +62,33 @@ func hasNot(t *testing.T, text string, nots ...string) {
 
 type scene struct {
 	*verbtest.World
-	human, lib, bot, other workspace.Credential
+	human, tyrant workspace.Credential
 }
-
-const humanID = "00000000-0000-4000-8000-0000000000aa"
 
 func newScene(t *testing.T) *scene {
 	w := verbtest.New(t)
-	s := &scene{World: w,
-		lib:   w.Redeem("keeper", store.KindBot, store.RankLibrarian),
-		bot:   w.Redeem("fin-bot", store.KindBot, store.RankWorking),
-		other: w.Redeem("sales-bot", store.KindBot, store.RankWorking),
-		human: workspace.Credential{HumanID: humanID},
-	}
-	w.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
-		return store.InsertGroup(ctx, conn, "finance", "money", now)
-	})
-	w.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
-		return store.AddMember(ctx, conn, "finance", "p_fin-bot", now)
-	})
+	s := &scene{World: w, human: w.Human(), tyrant: w.Tyrant()}
 	body := "# Q3\n\nRevenue was up.\nThe figure is 41,200.\nMargins held.\nCosts fell.\n"
-	verbtest.Want(t, s.Do(s.A, s.bot, note.Verb, "write", verb.Args{"path": "general/q3", "body": body}), obs.OK)
-	verbtest.Want(t, s.Do(s.A, s.lib, note.Verb, "write", verb.Args{"path": "secret/plan", "body": "hidden\n"}), obs.OK)
+	w.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
+		_, err := store.InsertNote(ctx, conn, "general/q3", "Q3", body, store.TyrantID, now)
+		return err
+	})
 	return s
+}
+
+func (s *scene) editNote(path, old, repl string) {
+	s.T.Helper()
+	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
+		n, err := store.NoteByPath(ctx, conn, path)
+		if err != nil {
+			return err
+		}
+		n.Body = strings.Replace(n.Body, old, repl, 1)
+		n.Author = store.TyrantID
+		n.Event = store.EventEdit
+		_, err = store.UpdateNote(ctx, conn, n, n.Version, now)
+		return err
+	})
 }
 
 func (s *scene) do(cred workspace.Credential, op string, args verb.Args) answer.Answer {
@@ -93,101 +96,119 @@ func (s *scene) do(cred workspace.Credential, op string, args verb.Args) answer.
 	return s.Do(s.A, cred, Verb, op, args)
 }
 
-// The human comments on lines of a note and names a bot; the bot's board
+// The human comments on lines of a note and names @tyrant; Tyrant's board
 // shows it waiting; the note changes under the thread and reading it says
 // so, with the lines as they are now and the call that fetches them.
 func TestThreadOnLinesThatChange(t *testing.T) {
 	s := newScene(t)
-	added := s.do(s.human, "add", verb.Args{"on": "general/q3 L4-5", "body": "This figure is wrong. Ask @fin-bot to check #general/q3 L3 against the ledger."})
+	added := s.do(s.human, "add", verb.Args{"on": "general/q3 L4-5", "body": "This figure is wrong. Ask @tyrant to check #general/q3 L3 against the ledger."})
 	verbtest.Want(t, added, obs.OK)
 	golden(t, "add", added.Render())
 
 	s.Clock.Advance(time.Hour)
-	mine := s.do(s.bot, "list", verb.Args{"for": "me"})
+	mine := s.do(s.tyrant, "list", verb.Args{"for": "me"})
 	golden(t, "list_for_me", mine.Render())
-	has(t, s.do(s.other, "list", verb.Args{"for": "me"}).Render(), "(0 of 0)", "nothing is waiting for you")
+	has(t, s.do(s.human, "list", verb.Args{"for": "me"}).Render(), "(0 of 0)", "nothing is waiting for you")
 
-	verbtest.Want(t, s.Do(s.A, s.bot, note.Verb, "edit", verb.Args{"path": "general/q3",
-		"edits": []any{map[string]any{"old": "The figure is 41,200.", "new": "The figure is 41,900."}}}), obs.OK)
+	s.editNote("general/q3", "The figure is 41,200.", "The figure is 41,900.")
 	s.Clock.Advance(time.Minute)
-	read := s.do(s.bot, "read", verb.Args{"id": "c1"})
+	read := s.do(s.tyrant, "read", verb.Args{"id": "c1"})
 	verbtest.Want(t, read, obs.OK)
 	golden(t, "read_changed", read.Render())
 	has(t, read.Render(), "anchored at version 1; the note is now at version 2, and these lines changed",
 		"now, read from version 2 (current), L4-5:", "| The figure is 41,900.", "call: note op=read path=general/q3 lines=4-5")
 
-	reply := s.do(s.bot, "reply", verb.Args{"id": "c1", "body": "Checked: it is 41,900. Fixed."})
+	reply := s.do(s.tyrant, "reply", verb.Args{"id": "c1", "body": "Checked: it is 41,900. Fixed."})
 	verbtest.Want(t, reply, obs.OK)
-	has(t, reply.Render(), "comment reply  c2  (bot_comment, in c1)", "comment op=done id=c1")
+	has(t, reply.Render(), "comment reply  c2  (agent_comment, in c1)", "comment op=done id=c1")
 
-	done := s.do(s.bot, "done", verb.Args{"id": "c2", "note": "Corrected the figure in #general/q3 L4."})
+	done := s.do(s.tyrant, "done", verb.Args{"id": "c2", "note": "Corrected the figure in #general/q3 L4."})
 	verbtest.Want(t, done, obs.OK)
 	golden(t, "done", done.Render())
-	verbtest.Want(t, s.do(s.bot, "done", verb.Args{"id": "c1", "note": "again"}), obs.Conflict)
-	has(t, s.do(s.bot, "list", verb.Args{"for": "me"}).Render(), "(0 of 0)")
+	verbtest.Want(t, s.do(s.tyrant, "done", verb.Args{"id": "c1", "note": "again"}), obs.Conflict)
+	has(t, s.do(s.tyrant, "list", verb.Args{"for": "me"}).Render(), "(0 of 0)")
 	has(t, s.do(s.human, "list", verb.Args{"state": "done"}).Render(), "c1   done #general/q3 L4-5", "2 replies")
 
 	verbtest.Want(t, s.do(s.human, "reopen", verb.Args{"id": "c1", "note": "Margins too, please."}), obs.OK)
-	has(t, s.do(s.bot, "list", verb.Args{"for": "me"}).Render(), "(1 of 1)")
+	has(t, s.do(s.tyrant, "list", verb.Args{"for": "me"}).Render(), "(1 of 1)")
 }
 
 // Lines that only moved are found where they went.
 func TestLinesThatMoved(t *testing.T) {
 	s := newScene(t)
 	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "general/q3 L5", "body": "Is this right?"}), obs.OK)
-	verbtest.Want(t, s.Do(s.A, s.bot, note.Verb, "edit", verb.Args{"path": "general/q3",
-		"edits": []any{map[string]any{"old": "# Q3\n", "new": "# Q3\n\nA new first paragraph.\n"}}}), obs.OK)
-	has(t, s.do(s.bot, "read", verb.Args{"id": "c1"}).Render(), "unchanged but now at L7", "| Margins held.")
+	s.editNote("general/q3", "# Q3\n", "# Q3\n\nA new first paragraph.\n")
+	has(t, s.do(s.tyrant, "read", verb.Args{"id": "c1"}).Render(), "unchanged but now at L7", "| Margins held.")
 }
 
-// A thread on something the caller may not read is never shown, only
-// counted; reading it is refused with the Grant to ask for.
-func TestUnreadableAnchorsStayHidden(t *testing.T) {
+// Waiting counts open threads assigned to or mentioning the caller.
+func TestWaitingCountsOpenThreads(t *testing.T) {
 	s := newScene(t)
-	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "secret/plan", "body": "@fin-bot this is secret: the margin is 9%."}), obs.OK)
-	verbtest.Want(t, s.do(s.bot, "add", verb.Args{"on": "secret/plan", "body": "x"}), obs.NoReadGrant)
-	board := s.do(s.bot, "list", verb.Args{"for": "me"}).Render()
-	has(t, board, "(0 of 0)", "1 thread on things you do not have the Grant to read, not shown")
-	hasNot(t, board, "margin", "secret/plan")
-	r := s.do(s.bot, "read", verb.Args{"id": "c1"})
-	verbtest.Want(t, r, obs.NoReadGrant)
-	hasNot(t, r.Render(), "margin")
-	has(t, r.Render(), "desk op=file")
-	n := verbtest.Read(s.World, func(ctx context.Context, conn *sql.Conn) (int, error) {
-		return Waiting(ctx, conn, workspace.Caller{ID: "p_fin-bot", Kind: store.KindBot, Rank: store.RankWorking, Groups: []string{"everyone", "finance"}})
-	})
-	if n != 0 {
-		t.Fatalf("an unreadable thread counted as waiting: %d", n)
+	tyrantCaller := workspace.Caller{ID: store.TyrantID, Name: store.TyrantName, Kind: store.KindAgent}
+	humanCaller := workspace.Caller{ID: store.HumanID, Name: store.HumanName, Kind: store.KindHuman}
+	count := func(who workspace.Caller) int {
+		return verbtest.Read(s.World, func(ctx context.Context, conn *sql.Conn) (int, error) {
+			return Waiting(ctx, conn, who)
+		})
+	}
+
+	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "general/q3", "body": "@tyrant please check this."}), obs.OK)
+	verbtest.Want(t, s.do(s.tyrant, "add", verb.Args{"body": "@human ready for review."}), obs.OK)
+	verbtest.Want(t, s.do(s.human, "add", verb.Args{"body": "General note without mention."}), obs.OK)
+	if got := count(tyrantCaller); got != 1 {
+		t.Fatalf("tyrant waiting = %d, want 1", got)
+	}
+	if got := count(humanCaller); got != 1 {
+		t.Fatalf("human waiting = %d, want 1", got)
+	}
+
+	// Assigning the unmentioned thread to @tyrant makes it wait for Tyrant.
+	verbtest.Want(t, s.do(s.human, "assign", verb.Args{"id": "c3", "to": "@tyrant"}), obs.OK)
+	if got := count(tyrantCaller); got != 2 {
+		t.Fatalf("tyrant waiting after assign = %d, want 2", got)
+	}
+	verbtest.Want(t, s.do(s.tyrant, "assign", verb.Args{"id": "c3", "to": "none"}), obs.OK)
+	if got := count(tyrantCaller); got != 1 {
+		t.Fatalf("tyrant waiting after unassign = %d, want 1", got)
+	}
+
+	// Closing a thread removes it from Waiting.
+	verbtest.Want(t, s.do(s.tyrant, "done", verb.Args{"id": "c1", "note": "Checked."}), obs.OK)
+	if got := count(tyrantCaller); got != 0 {
+		t.Fatalf("tyrant waiting after done = %d, want 0", got)
 	}
 }
 
-// for=me covers @-naming a group the bot is in and assignment; the board's
-// other filters narrow as documented.
+// for=me covers @-mentions and assignment; the board's other filters narrow
+// as documented.
 func TestBoardFilters(t *testing.T) {
 	s := newScene(t)
-	verbtest.Want(t, s.do(s.human, "add", verb.Args{"body": "Team @finance: close the month by Friday."}), obs.OK)
-	verbtest.Want(t, s.do(s.other, "add", verb.Args{"on": "general/", "body": "Where do quarterly reports go?"}), obs.OK)
-	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "@sales-bot", "body": "Nice work this week."}), obs.OK)
-	has(t, s.do(s.bot, "list", verb.Args{"for": "me"}).Render(), "(1 of 1)", "c1   open the board")
-	verbtest.Want(t, s.do(s.lib, "assign", verb.Args{"id": "c2", "to": "@fin-bot"}), obs.OK)
-	has(t, s.do(s.bot, "list", verb.Args{"for": "me"}).Render(), "(2 of 2)", "assigned @fin-bot")
-	has(t, s.do(s.bot, "list", verb.Args{"by": "bot"}).Render(), "(1 of 1)", "c2")
-	has(t, s.do(s.bot, "list", verb.Args{"on": "board"}).Render(), "(1 of 1)", "c1")
-	has(t, s.do(s.bot, "list", verb.Args{"on": "general/"}).Render(), "(1 of 1)", "c2")
-	has(t, s.do(s.bot, "list", verb.Args{"on": "@sales-bot"}).Render(), "(1 of 1)", "c3")
-	has(t, s.do(s.bot, "list", verb.Args{"by": "@sales-bot"}).Render(), "(1 of 1)", "c2")
-	verbtest.Want(t, s.do(s.bot, "list", verb.Args{"state": "maybe"}), obs.BadRequest)
-	verbtest.Want(t, s.do(s.bot, "add", verb.Args{"on": "general/q4", "body": "x"}), obs.NotFound)
-	verbtest.Want(t, s.do(s.bot, "add", verb.Args{"on": "general/q3 L99", "body": "x"}), obs.BadRequest)
-	verbtest.Want(t, s.do(s.lib, "assign", verb.Args{"id": "c2", "to": "@nobody"}), obs.NotFound)
+	verbtest.Want(t, s.do(s.human, "add", verb.Args{"body": "@tyrant close the month by Friday."}), obs.OK)
+	verbtest.Want(t, s.do(s.tyrant, "add", verb.Args{"on": "general/", "body": "Where do quarterly reports go?"}), obs.OK)
+	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "@tyrant", "body": "Nice work this week."}), obs.OK)
+	has(t, s.do(s.tyrant, "list", verb.Args{"for": "me"}).Render(), "(1 of 1)", "c1   open the board")
+	verbtest.Want(t, s.do(s.human, "assign", verb.Args{"id": "c2", "to": "@tyrant"}), obs.OK)
+	has(t, s.do(s.tyrant, "list", verb.Args{"for": "me"}).Render(), "(2 of 2)", "assigned @tyrant")
+	verbtest.Want(t, s.do(s.tyrant, "assign", verb.Args{"id": "c2", "to": "@human"}), obs.OK)
+	has(t, s.do(s.human, "list", verb.Args{"for": "me"}).Render(), "(1 of 1)", "assigned @human")
+	has(t, s.do(s.tyrant, "list", verb.Args{"by": "agent"}).Render(), "(1 of 1)", "c2")
+	has(t, s.do(s.tyrant, "list", verb.Args{"by": "human"}).Render(), "(2 of 2)")
+	has(t, s.do(s.tyrant, "list", verb.Args{"on": "board"}).Render(), "(1 of 1)", "c1")
+	has(t, s.do(s.tyrant, "list", verb.Args{"on": "general/"}).Render(), "(1 of 1)", "c2")
+	has(t, s.do(s.tyrant, "list", verb.Args{"on": "@tyrant"}).Render(), "(1 of 1)", "c3")
+	has(t, s.do(s.tyrant, "list", verb.Args{"by": "@tyrant"}).Render(), "(1 of 1)", "c2")
+	verbtest.Want(t, s.do(s.tyrant, "list", verb.Args{"state": "maybe"}), obs.BadRequest)
+	verbtest.Want(t, s.do(s.tyrant, "add", verb.Args{"on": "general/q4", "body": "x"}), obs.NotFound)
+	verbtest.Want(t, s.do(s.tyrant, "add", verb.Args{"on": "general/q3 L99", "body": "x"}), obs.BadRequest)
+	verbtest.Want(t, s.do(s.human, "assign", verb.Args{"id": "c2", "to": "@nobody"}), obs.NotFound)
 }
 
 // A change whose why names an open thread offers comment op=done for it.
 func TestWhyLinksAChangeToItsThread(t *testing.T) {
 	s := newScene(t)
-	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "general/q3", "body": "@fin-bot tidy this"}), obs.OK)
+	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "general/q3", "body": "@tyrant tidy this"}), obs.OK)
 	var offered, plain *answer.Call
-	a := s.A.Svc.Do(context.Background(), workspace.Request{WorkspaceID: verbtest.WorkspaceID, Credential: s.bot, Verb: "test", Op: "link"},
+	a := s.A.Svc.Do(context.Background(), workspace.Request{WorkspaceID: verbtest.WorkspaceID, Credential: s.tyrant, Verb: "test", Op: "link"},
 		workspace.Op{Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 			var err error
 			if offered, err = DoneFor(ctx, tx, "c1: tidied"); err != nil {
@@ -215,7 +236,7 @@ func TestAnchorSpecs(t *testing.T) {
 		ok bool
 	}{
 		{"", true}, {"board", true}, {"general/", true}, {"#general/", true}, {"general/q3", true},
-		{"general/q3 L4-6", true}, {"#general/q3 v2", true}, {"@fin-bot", true}, {"#leads/42", true},
+		{"general/q3 L4-6", true}, {"#general/q3 v2", true}, {"@tyrant", true}, {"#leads/42", true},
 		{"general/q3 and more", false}, {"../x", false},
 	}
 	for _, c := range cases {
@@ -225,8 +246,7 @@ func TestAnchorSpecs(t *testing.T) {
 	}
 }
 
-// A row reference arrives with its columns, read now; a bot without a
-// Grant on the table sees the reference and the call to ask, not the row.
+// A row reference arrives with its columns, read now; an absent row is noted.
 func TestRowReferences(t *testing.T) {
 	s := newScene(t)
 	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
@@ -235,21 +255,17 @@ func TestRowReferences(t *testing.T) {
 		return err
 	})
 	verbtest.Want(t, s.do(s.human, "add", verb.Args{"on": "#leads/42", "body": "Check #leads/42 and #leads."}), obs.OK)
-	got := s.do(s.lib, "read", verb.Args{"id": "c1"}).Render()
+	got := s.do(s.tyrant, "read", verb.Args{"id": "c1"}).Render()
 	has(t, got, "row 42 of table leads, read now", "| id 42 · company Northwind · amount 48200",
 		"table leads, 1 row · columns id, company, amount", `call: record op=sql sql="SELECT * FROM leads WHERE id = 42"`, "call: record op=describe table=leads")
-	bot := s.do(s.bot, "read", verb.Args{"id": "c1"})
-	verbtest.Want(t, bot, obs.NoReadGrant)
-	hasNot(t, bot.Render(), "Northwind")
-	verbtest.Want(t, s.do(s.human, "add", verb.Args{"body": "@fin-bot see #leads/42"}), obs.OK)
-	board := s.do(s.bot, "read", verb.Args{"id": "c2"}).Render()
-	has(t, board, "a row of a table you do not have the Grant to read; its data is not shown", "desk op=file")
-	hasNot(t, board, "Northwind")
+
+	missing := s.do(s.tyrant, "add", verb.Args{"body": "Check #leads/999."})
+	verbtest.Want(t, missing, obs.OK)
+	has(t, missing.Render(), "1 row not there now (#leads/999; kept as written, and checked again when read)")
 }
 
-// A bot wrote "#25 in leads", which linked nothing, and nobody told it. A near
-// miss gets the reference it would be, once, when that names something
-// the writer may read; nothing is refused.
+// A near miss gets the reference it would be, once, when that names
+// something in the workspace; nothing is refused.
 func TestANearMissReferenceIsSuggested(t *testing.T) {
 	s := newScene(t)
 	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
@@ -260,8 +276,7 @@ func TestANearMissReferenceIsSuggested(t *testing.T) {
 	got := s.do(s.human, "add", verb.Args{"body": "See row 25 of leads, and #25 in leads again."})
 	verbtest.Want(t, got, obs.OK)
 	has(t, got.Render(), `"row 25 of leads" links nothing; #leads/25 would`)
-	// "#25 in leads" is a reference itself, so it has no hint: a Convention
-	// told every bot to write exactly that.
+	// "#25 in leads" is a reference itself, so it has no hint.
 	has(t, got.Render(), "#leads/25 found")
 	hasNot(t, got.Render(), `"#25 in leads"`)
 	plain := s.do(s.human, "add", verb.Args{"body": "Item 3 of nowhere is fine."}).Render()

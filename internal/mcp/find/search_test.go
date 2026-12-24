@@ -15,8 +15,8 @@ import (
 	"github.com/rafritts/veratheon/internal/store"
 )
 
-// The answers a bot reads most, kept as goldens: a word, a sentence, rows
-// grouped by table, nothing found, a second page, and hidden matches.
+// The answers read most, kept as goldens: a word, a sentence, rows grouped
+// by table, nothing found, a second page, and a misspelling.
 func TestFindGoldens(t *testing.T) {
 	s := newScene(t)
 	for _, c := range []struct {
@@ -32,7 +32,7 @@ func TestFindGoldens(t *testing.T) {
 		{"misspelt", verb.Args{"q": "escalaton"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			a := s.find(s.sales, c.args)
+			a := s.find(s.tyrant, c.args)
 			verbtest.Want(t, a, obs.OK)
 			golden(t, c.name, a.Render())
 		})
@@ -49,34 +49,34 @@ func TestFindReadsQueriesForgivingly(t *testing.T) {
 		first string // the first hit's line starts with this
 	}{
 		{"a number as q", verb.Args{"q": 105}, []string{"#crm_customers/105"}, nil, "#crm_customers"},
-		{"a word's other ending", verb.Args{"q": "renewal"}, []string{"#fin_ledger/1", "@renewals-team", "c2"}, nil, ""},
+		{"a word's other ending", verb.Args{"q": "renewal"}, []string{"#fin_ledger/1", "finance/q3-summary", "c1", "c2"}, nil, ""},
 		{"a prefix", verb.Args{"q": "pipel*"}, []string{"general/pipeline"}, nil, "general/pipeline"},
 		{"part of a name", verb.Args{"q": "pipelin"}, []string{"general/pipeline"}, nil, ""},
 		{"a misspelling", verb.Args{"q": "escalaton"}, []string{"read as escalation", "library/escalation"}, nil, ""},
 		{"a phrase", verb.Args{"q": `"forecast is flat"`}, []string{"general/pipeline"}, []string{"#fin_ledger"}, ""},
 		{"stop-words only kept", verb.Args{"q": "the"}, []string{"find \"the\""}, nil, ""},
 		{"a contraction", verb.Args{"q": "Northwind's forecast"}, []string{"general/pipeline"}, nil, "general/pipeline"},
-		{"kind plural", verb.Args{"q": "revenue", "kind": "notes,pointers"}, []string{"general/pipeline", "pr-1042"}, []string{"#fin_ledger"}, ""},
+		{"kind plural", verb.Args{"q": "revenue", "kind": "notes,pointers"}, []string{"general/pipeline", "finance/q3-summary", "pr-1042"}, []string{"#fin_ledger"}, ""},
 		{"area library", verb.Args{"q": "on-call", "area": "library"}, []string{"library/escalation"}, nil, ""},
 		{"kind convention lists", verb.Args{"kind": "convention"}, []string{"library/escalation"}, []string{"general/pipeline"}, ""},
 		{"in title", verb.Args{"q": "pipeline", "in": "title"}, []string{"general/pipeline"}, nil, ""},
 		{"not", verb.Args{"q": "revenue", "not": "Northwind"}, []string{"pr-1042"}, []string{"general/pipeline"}, ""},
 		{"any", verb.Args{"q": "revenue", "any": "rounding"}, []string{"pr-1042"}, []string{"general/pipeline"}, ""},
-		{"sort path", verb.Args{"q": "revenue", "sort": "path", "kind": "note,pointer"}, []string{"by path"}, nil, "general/pipeline"},
+		{"sort path", verb.Args{"q": "revenue", "sort": "path", "kind": "note,pointer"}, []string{"by path"}, nil, "finance/q3-summary"},
 		{"since keeps the recent", verb.Args{"q": "revenue", "since": "30 minutes ago"}, []string{"general/pipeline"}, []string{"pr-1042"}, ""},
 		{"since accepts RFC3339", verb.Args{"q": "revenue", "since": "2020-01-01T00:00:00Z"}, []string{"general/pipeline"}, nil, ""},
 		{"before accepts RFC3339", verb.Args{"q": "revenue", "before": "2099-01-01T00:00:00Z"}, []string{"general/pipeline"}, nil, ""},
 		{"before keeps the old", verb.Args{"q": "revenue", "before": "30m", "kind": "note,pointer"}, []string{"pr-1042"}, []string{"general/pipeline"}, ""},
-		{"author", verb.Args{"q": "revenue", "author": "me"}, []string{"general/pipeline"}, []string{"#fin_ledger"}, ""},
+		{"author", verb.Args{"q": "revenue", "author": "me"}, []string{"general/pipeline", "pr-1042"}, []string{"#fin_ledger", "finance/q3-summary"}, ""},
 		{"changed=false", verb.Args{"q": "revenue", "changed": false, "kind": "note"}, []string{"general/pipeline"}, nil, ""},
 		{"changed=true", verb.Args{"q": "revenue", "changed": true}, []string{"no hits"}, nil, ""},
 		{"rows with filters say so", verb.Args{"q": "company", "since": "7d"}, []string{"rows not searched"}, nil, ""},
 		{"table", verb.Args{"q": "212", "table": "crm_customers"}, []string{"#crm_customers/212"}, nil, ""},
-		{"comment and desk", verb.Args{"q": "Northwind"}, []string{"c2 · comment on the board", "desk request"}, nil, ""},
+		{"comment", verb.Args{"q": "Northwind"}, []string{"c2 · comment on the board"}, nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a := s.find(s.sales, c.args)
+			a := s.find(s.tyrant, c.args)
 			verbtest.Want(t, a, obs.OK)
 			text := a.Render()
 			has(t, text, c.has...)
@@ -97,8 +97,12 @@ func TestFindRefusesWhatDoesNotExist(t *testing.T) {
 	}{
 		{verb.Args{"q": "revenue", "area": "fnance"}, obs.NotFound, "find q=revenue area=finance"},
 		{verb.Args{"q": "revenue", "table": "fin_ledgr"}, obs.NotFound, "find q=revenue table=fin_ledger"},
-		{verb.Args{"q": "revenue", "author": "salesbot"}, obs.NotFound, "find q=revenue author=sales-bot"},
+		{verb.Args{"q": "revenue", "author": "tyrnt"}, obs.NotFound, "find q=revenue author=tyrant"},
 		{verb.Args{"q": "revenue", "kind": "notez"}, obs.BadRequest, ""},
+		{verb.Args{"q": "revenue", "kind": "bot"}, obs.BadRequest, ""},
+		{verb.Args{"q": "revenue", "kind": "desk"}, obs.BadRequest, ""},
+		{verb.Args{"q": "revenue", "kind": "group"}, obs.BadRequest, ""},
+		{verb.Args{"q": "revenue", "kind": "guest"}, obs.BadRequest, ""},
 		{verb.Args{"q": "revenue", "sort": "random"}, obs.BadRequest, ""},
 		{verb.Args{"q": "revenue", "since": "the other day"}, obs.BadRequest, ""},
 		{verb.Args{"q": "revenue", "limit": 500}, obs.BadRequest, ""},
@@ -106,7 +110,7 @@ func TestFindRefusesWhatDoesNotExist(t *testing.T) {
 		{verb.Args{"q": strings.Repeat("word ", 200)}, obs.BadRequest, ""},
 		{verb.Args{}, obs.BadRequest, ""},
 	} {
-		a := s.Do(s.A, s.sales, Verb, "search", c.args)
+		a := s.Do(s.A, s.tyrant, Verb, "search", c.args)
 		verbtest.Want(t, a, c.code)
 		if c.fix != "" {
 			has(t, a.Render(), "fix:     "+c.fix)
@@ -118,7 +122,7 @@ func TestFindRefusesWhatDoesNotExist(t *testing.T) {
 // and a page past the end says how many there are.
 func TestFindPages(t *testing.T) {
 	s := newScene(t)
-	all := s.find(s.finance, verb.Args{"q": "revenue"}).Render()
+	all := s.find(s.tyrant, verb.Args{"q": "revenue"}).Render()
 	hitLine := regexp.MustCompile(`\n\s*\d+\. `)
 	n := len(hitLine.FindAllString(all, -1))
 	if n < 5 {
@@ -126,7 +130,7 @@ func TestFindPages(t *testing.T) {
 	}
 	seen := 0
 	for from := 1; from <= n; from += 2 {
-		page := s.find(s.finance, verb.Args{"q": "revenue", "limit": 2, "from": from}).Render()
+		page := s.find(s.tyrant, verb.Args{"q": "revenue", "limit": 2, "from": from}).Render()
 		has(t, page, " 6 hits · showing ")
 		seen += len(hitLine.FindAllString(page, -1))
 		if from+2 <= n {
@@ -136,12 +140,12 @@ func TestFindPages(t *testing.T) {
 	if seen != n {
 		t.Errorf("pages showed %d hits, the whole list %d", seen, n)
 	}
-	past := s.find(s.finance, verb.Args{"q": "revenue", "from": 40}).Render()
+	past := s.find(s.tyrant, verb.Args{"q": "revenue", "from": 40}).Render()
 	has(t, past, "no hits from 40: there are 6", "next:   find q=revenue ·")
 }
 
-// Find is a read: one trail row per call, carried by the next write; none
-// for a visitor. It answers while the workspace is archived.
+// Find is a read: one trail row per call, carried by the next write. It
+// answers while the workspace is archived.
 func TestFindTrailAndArchive(t *testing.T) {
 	s := newScene(t)
 	logRows := func() int {
@@ -151,17 +155,15 @@ func TestFindTrailAndArchive(t *testing.T) {
 			return n, err
 		})
 	}
-	s.public()
-	verbtest.Want(t, s.Do(s.A, s.sales, Verb, "search", verb.Args{"q": "revenue"}), obs.OK)
-	verbtest.Want(t, s.Do(s.A, visitor, Verb, "search", verb.Args{"q": "revenue"}), obs.OK)
-	s.write(s.sales, "general/carrier", "Carrier", "Carries the read rows.\n")
+	verbtest.Want(t, s.Do(s.A, s.tyrant, Verb, "search", verb.Args{"q": "revenue"}), obs.OK)
+	s.write(s.tyrant, "general/carrier", "Carrier", "Carries the read rows.\n")
 	if got := logRows(); got != 1 {
-		t.Errorf("a bot's find and a visitor's find left %d trail rows, want the bot's one", got)
+		t.Errorf("find left %d trail rows, want 1", got)
 	}
 	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
-		return store.SetArchived(ctx, conn, now, "p_keeper")
+		return store.SetArchived(ctx, conn, now, store.HumanID)
 	})
-	a := s.find(s.sales, verb.Args{"q": "revenue"})
+	a := s.find(s.tyrant, verb.Args{"q": "revenue"})
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), "general/pipeline")
 }
@@ -171,13 +173,13 @@ func TestFindTrailAndArchive(t *testing.T) {
 // others.
 func TestTitleNeverClaimsAllWordsPastAWordInNothing(t *testing.T) {
 	s := newScene(t)
-	text := s.find(s.sales, verb.Args{"q": "revenue failover forecast"}).Render()
+	text := s.find(s.tyrant, verb.Args{"q": "revenue failover forecast"}).Render()
 	title, _, _ := strings.Cut(text, "\n")
 	has(t, title, "none holds failover", "1 holds the other words")
 	hasNot(t, title, "all the words")
-	has(t, text, "in nothing you may read: failover")
+	has(t, text, "in nothing: failover")
 	// Every word matching something keeps the count of hits holding all.
-	title, _, _ = strings.Cut(s.find(s.sales, verb.Args{"q": "revenue forecast"}).Render(), "\n")
+	title, _, _ = strings.Cut(s.find(s.tyrant, verb.Args{"q": "revenue forecast"}).Render(), "\n")
 	has(t, title, "1 holds all the words")
 }
 
@@ -195,10 +197,4 @@ func TestFindRegressions(t *testing.T) {
 			t.Errorf("next call %q missing %q", nextCall, want)
 		}
 	}
-	// Unreadable table names must not leak in closest-table suggestions.
-	s := newScene(t)
-	guest := s.Redeem("outsider", store.KindGuest, store.RankNone)
-	a := s.Do(s.A, guest, Verb, "search", verb.Args{"q": "revenue", "table": "fin_ledgr"})
-	verbtest.Want(t, a, obs.NotFound)
-	hasNot(t, a.Render(), "fin_ledger")
 }

@@ -21,12 +21,12 @@ import (
 
 var resume = extracttest.PDF([][]string{{"Ada Lovelace", "Analyst, Analytical Engine"}})
 
-func TestAddFilesInOneCallInTheHomeFolder(t *testing.T) {
+func TestAddFilesInOneCallInDefaultFolder(t *testing.T) {
 	e := newEnv(t)
-	a := e.ok(e.sales, "add", verb.Args{"bytes": b64(resume), "description": "Resume of Ada Lovelace"})
-	golden(t, "add_home", a.Render())
+	a := e.ok(e.tyrant, "add", verb.Args{"bytes": b64(resume), "description": "Resume of Ada Lovelace"})
+	golden(t, "add_default", a.Render())
 
-	d := e.doc("home/sales-bot/resume-of-ada-lovelace.pdf")
+	d := e.doc("general/resume-of-ada-lovelace.pdf")
 	if d.Type != "application/pdf" || d.Size != int64(len(resume)) || !d.HasText || !strings.Contains(d.Text, "Analytical Engine") {
 		t.Fatalf("stored doc %+v", d)
 	}
@@ -37,9 +37,9 @@ func TestAddFilesInOneCallInTheHomeFolder(t *testing.T) {
 
 func TestAnIdenticalDocElsewhereIsReported(t *testing.T) {
 	e := newEnv(t)
-	e.ok(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
 	e.Clock.Advance(time.Minute)
-	a := e.ok(e.finance, "add", verb.Args{"path": "general/candidates/ada.pdf", "bytes": b64(resume)})
+	a := e.ok(e.human, "add", verb.Args{"path": "general/candidates/ada.pdf", "bytes": b64(resume)})
 	golden(t, "add_identical", a.Render())
 	if n := len(e.blobs.Keys()); n != 1 {
 		t.Fatalf("identical bytes are stored once, got %d blobs", n)
@@ -48,7 +48,7 @@ func TestAnIdenticalDocElsewhereIsReported(t *testing.T) {
 
 func TestAddRefusals(t *testing.T) {
 	e := newEnv(t)
-	e.ok(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
 	cases := []struct {
 		name string
 		args verb.Args
@@ -58,11 +58,10 @@ func TestAddRefusals(t *testing.T) {
 		{"taken", verb.Args{"path": "general/cv.pdf", "bytes": b64([]byte("x"))}, obs.Conflict, "doc op=revise path=general/cv.pdf based_on=1"},
 		{"too large", verb.Args{"bytes": b64(make([]byte, MaxInline+1))}, obs.TooLarge, "over 524288 bytes"},
 		{"not base64", verb.Args{"bytes": "%%%"}, obs.BadRequest, "not base64"},
-		{"no Grant", verb.Args{"path": "home/finance-bot/x.pdf", "bytes": b64(resume)}, obs.NoWriteGrant, "desk op=file"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a := e.do(e.sales, "add", c.args)
+			a := e.do(e.tyrant, "add", c.args)
 			verbtest.Want(t, a, c.code)
 			if !strings.Contains(a.Render(), c.want) {
 				t.Fatalf("missing %q in:\n%s", c.want, a.Render())
@@ -74,10 +73,10 @@ func TestAddRefusals(t *testing.T) {
 func TestADocCannotShareANotesPath(t *testing.T) {
 	e := newEnv(t)
 	e.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
-		_, err := store.InsertNote(ctx, conn, "general/plan", "Plan", "body", "p_sales-bot", now)
+		_, err := store.InsertNote(ctx, conn, "general/plan", "Plan", "body", store.TyrantID, now)
 		return err
 	})
-	a := e.do(e.sales, "add", verb.Args{"path": "general/plan", "bytes": b64(resume)})
+	a := e.do(e.tyrant, "add", verb.Args{"path": "general/plan", "bytes": b64(resume)})
 	verbtest.Want(t, a, obs.Conflict)
 	if !strings.Contains(a.Render(), "A note is filed at general/plan") {
 		t.Fatal(a.Render())
@@ -87,7 +86,7 @@ func TestADocCannotShareANotesPath(t *testing.T) {
 func TestDryRunStoresNoBytes(t *testing.T) {
 	e := newEnv(t)
 	puts := e.Store.Count(memstore.OpPut)
-	e.ok(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume), "dry_run": true})
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume), "dry_run": true})
 	if n := len(e.blobs.Keys()); n != 0 || e.Store.Count(memstore.OpPut) != puts {
 		t.Fatalf("a dry run stored %d blobs, puts %d → %d", n, puts, e.Store.Count(memstore.OpPut))
 	}
@@ -96,12 +95,12 @@ func TestDryRunStoresNoBytes(t *testing.T) {
 func TestBlobStoreDownIsRetryableAndFilesNothing(t *testing.T) {
 	e := newEnv(t)
 	e.blobs.Fail(memblobs.OpPut, 1, obs.StoreUnreachable)
-	a := e.do(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
+	a := e.do(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
 	verbtest.Want(t, a, obs.StoreUnreachable)
 	if !strings.Contains(a.Render(), "send the same call again") {
 		t.Fatal(a.Render())
 	}
-	e.ok(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
 }
 
 // The orphan sweep can take identical bytes that nothing referenced a
@@ -127,19 +126,18 @@ func TestBytesSweptDuringAFilingArePutBack(t *testing.T) {
 
 func TestRulesApplyToDocs(t *testing.T) {
 	e := newEnv(t)
-	e.Redeem("librarian-bot", store.KindBot, store.RankLibrarian)
 	e.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		_, err := rules.Insert(ctx, conn, rules.Rule{On: rules.On{Kind: rules.OnFolder, Name: "general/notes/"}, Kind: rules.Accepts,
-			Params: rules.Params{Kinds: []string{"note"}}, Statement: "Only notes go here.", MadeBy: "p_librarian-bot", MadeAt: now})
+			Params: rules.Params{Kinds: []string{"note"}}, Statement: "Only notes go here.", MadeBy: store.HumanID, MadeAt: now})
 		return err
 	})
-	a := e.do(e.sales, "add", verb.Args{"path": "general/notes/cv.pdf", "bytes": b64(resume)})
+	a := e.do(e.tyrant, "add", verb.Args{"path": "general/notes/cv.pdf", "bytes": b64(resume)})
 	verbtest.Want(t, a, obs.RuleBroken)
 	golden(t, "add_rule_refused", a.Render())
 	if len(e.blobs.Keys()) != 0 {
 		t.Fatal("a refused filing stored bytes")
 	}
-	a = e.ok(e.sales, "add", verb.Args{"path": "general/notes/cv.pdf", "bytes": b64(resume), "declare": "the candidate's file belongs with the notes"})
+	a = e.ok(e.tyrant, "add", verb.Args{"path": "general/notes/cv.pdf", "bytes": b64(resume), "declare": "the candidate's file belongs with the notes"})
 	if !strings.Contains(a.Render(), "is broken on purpose") {
 		t.Fatal(a.Render())
 	}
@@ -149,17 +147,16 @@ func TestRulesApplyToDocs(t *testing.T) {
 // what earlier versions declared, as it does for a note.
 func TestSourcesAreStoredAndCountedByASourcesRule(t *testing.T) {
 	e := newEnv(t)
-	e.Redeem("librarian-bot", store.KindBot, store.RankLibrarian)
 	e.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
-		if _, err := store.InsertNote(ctx, conn, "general/plan", "Plan", "body", "p_sales-bot", now); err != nil {
+		if _, err := store.InsertNote(ctx, conn, "general/plan", "Plan", "body", store.TyrantID, now); err != nil {
 			return err
 		}
 		_, err := rules.Insert(ctx, conn, rules.Rule{On: rules.On{Kind: rules.OnFolder, Name: "general/reports/"}, Kind: rules.Sources,
-			Params: rules.Params{Count: 1}, Statement: "Reports name their sources.", MadeBy: "p_librarian-bot", MadeAt: now})
+			Params: rules.Params{Count: 1}, Statement: "Reports name their sources.", MadeBy: store.HumanID, MadeAt: now})
 		return err
 	})
-	verbtest.Want(t, e.do(e.sales, "add", verb.Args{"path": "general/reports/q3.pdf", "bytes": b64(resume)}), obs.RuleBroken)
-	e.ok(e.sales, "add", verb.Args{"path": "general/reports/q3.pdf", "bytes": b64(resume), "sources": []any{"general/plan", "the October call"}})
+	verbtest.Want(t, e.do(e.tyrant, "add", verb.Args{"path": "general/reports/q3.pdf", "bytes": b64(resume)}), obs.RuleBroken)
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/reports/q3.pdf", "bytes": b64(resume), "sources": []any{"general/plan", "the October call"}})
 	stored := verbtest.Read(e.World, func(ctx context.Context, conn *sql.Conn) (int, error) {
 		d, err := store.DocInfoByPath(ctx, conn, "general/reports/q3.pdf")
 		if err != nil {
@@ -170,7 +167,7 @@ func TestSourcesAreStoredAndCountedByASourcesRule(t *testing.T) {
 	if stored != 2 {
 		t.Fatalf("%d sources stored, want 2", stored)
 	}
-	a := e.ok(e.sales, "describe", verb.Args{"path": "general/reports/q3.pdf", "description": "Q3"})
+	a := e.ok(e.tyrant, "describe", verb.Args{"path": "general/reports/q3.pdf", "description": "Q3"})
 	if !strings.Contains(a.Render(), "Rules: 1 checked, ok") || !strings.Contains(a.Render(), "sources: 2 declared") {
 		t.Fatal(a.Render())
 	}

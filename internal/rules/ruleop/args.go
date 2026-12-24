@@ -73,9 +73,6 @@ func addArgs(args verb.Args, on rules.On) (addition, error) {
 		return a, obs.E(obs.BadRequest, "argument kind is required for add", nil)
 	}
 	kind, ok := rules.ParseKind(ks)
-	if kind == rules.Adders {
-		return a, obs.E(obs.BadRequest, "argument kind adders is made on a queue with queue op=create or queue op=change queue=<name> adders=[\"@who\"], and removed with adders=[]", nil)
-	}
 	if !ok {
 		return a, obs.E(obs.BadRequest, "argument kind must be one of accepts, name, title, sources, headings, max_size, contains, excludes, refs_resolve, "+
 			"or for a table required, one_of, matches, range, unique, no_delete, max_rows", nil)

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/note"
 	"github.com/rafritts/veratheon/internal/mcp/record"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -39,7 +38,7 @@ func TestSearchScale(t *testing.T) {
 		rows, _ = strconv.Atoi(b)
 	}
 	w := verbtest.New(t)
-	bot := w.Redeem("bench-bot", store.KindBot, store.RankChiefOfStaff)
+	bot := w.Tyrant()
 	rng := rand.New(rand.NewSource(7))
 	gen := newWords(rng)
 
@@ -51,7 +50,7 @@ func TestSearchScale(t *testing.T) {
 			if i == 0 {
 				first = path
 			}
-			if _, err := store.InsertNote(ctx, conn, path, gen.title(topic, i), gen.body(topic, i), "p_bench-bot", now); err != nil {
+			if _, err := store.InsertNote(ctx, conn, path, gen.title(topic, i), gen.body(topic, i), store.TyrantID, now); err != nil {
 				return err
 			}
 		}
@@ -71,7 +70,7 @@ func TestSearchScale(t *testing.T) {
 				return err
 			}
 		}
-		return store.RegisterTable(ctx, conn, store.TableRecord{Name: "crm_tickets", Area: "general", Description: "Support tickets.", CreatedBy: "p_bench-bot", CreatedAt: now})
+		return store.RegisterTable(ctx, conn, store.TableRecord{Name: "crm_tickets", Area: "general", Description: "Support tickets.", CreatedBy: store.TyrantID, CreatedAt: now})
 	})
 	t.Logf("generated %d notes (items indexed on insert) and %d rows in %s", notes, rows, time.Since(start).Round(time.Millisecond))
 
@@ -106,7 +105,7 @@ func txCost(t *testing.T, w *verbtest.World, gen *words) {
 		notes := func(round string) (time.Duration, error) {
 			t0 := time.Now()
 			for i := 0; i < n; i++ {
-				if _, err := store.InsertNote(ctx, conn, fmt.Sprintf("general/tx/%s-%d", round, i), "Tx "+round, gen.body("refunds", i), "p_bench-bot", now); err != nil {
+				if _, err := store.InsertNote(ctx, conn, fmt.Sprintf("general/tx/%s-%d", round, i), "Tx "+round, gen.body("refunds", i), store.TyrantID, now); err != nil {
 					return 0, err
 				}
 			}
@@ -189,11 +188,7 @@ func measure(t *testing.T, w *verbtest.World, bot workspace.Credential, what str
 // store, so these carry the index's share of the file's size too.
 func writeCost(t *testing.T, w *verbtest.World, bot workspace.Credential, gen *words) {
 	const n = 60
-	signer, err := identity.NewPATSigner([]byte("a bench signing secret of 32+ bytes"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := record.New(signer)
+	rec := record.New(verbtest.ConfirmKey)
 	run := func(round string) (time.Duration, time.Duration) {
 		var notes, rows time.Duration
 		for i := 0; i < n; i++ {

@@ -6,7 +6,7 @@ changes of shape, newest first (all 2):
   2026-11-26 09:00:00 · you · create table · c1
       after:  CREATE TABLE fin_leads (id INTEGER PRIMARY KEY, name TEXT, status TEXT, note TEXT)
 changes to rows, newest first (all 2):
-  c3 · 2026-11-26 09:02:00 · sales-bot · UPDATE fin_leads SET status = ?, note = ? WHERE id = ? · 1 updated · why: "they signed"
+  c3 · 2026-11-26 09:02:00 · human · UPDATE fin_leads SET status = ?, note = ? WHERE id = ? · 1 updated · why: "they signed"
   c2 · 2026-11-26 09:01:00 · you · INSERT INTO fin_leads VALUES (?, ?, ?, NULL), (?, ?, ?, NULL) · 2 added
 
 next:   record op=undo change=c3 dry_run=true · record op=describe table=fin_leads

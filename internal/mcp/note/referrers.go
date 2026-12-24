@@ -15,7 +15,7 @@ import (
 // path with #, from the references stored with each version.
 type referrers struct {
 	notes    int
-	readable []string // paths the caller may read, by path
+	readable []string // referrer paths, by path
 }
 
 func (s *session) referrersOf(ctx context.Context, path string, self int64) (referrers, error) {
@@ -26,27 +26,15 @@ func (s *session) referrersOf(ctx context.Context, path string, self int64) (ref
 	}
 	for _, r := range list {
 		out.notes++
-		if err := out.add(s, r.Path); err != nil {
-			return out, err
-		}
+		out.readable = append(out.readable, r.Path)
 	}
 	return out, nil
 }
 
-func (r *referrers) add(s *session, path string) error {
-	ok, err := s.gate.Readable(path)
-	if ok {
-		r.readable = append(r.readable, path)
-	}
-	return err
-}
-
 // rewriteReferrers keeps references right when a note's path changes: each
 // other live note that refers to #from gets a new version with #to,
-// attributed to the caller with a why that says so. The rewrite is part of
-// the change that moved the note, so it needs no Grant of its own on those
-// notes: it changes no meaning, only a name that would otherwise point at
-// nothing.
+// attributed to the caller with a why that says so. It changes no meaning,
+// only a name that would otherwise point at nothing.
 func (s *session) rewriteReferrers(ctx context.Context, from, to string, self int64) (referrers, error) {
 	var out referrers
 	list, err := store.ReferrersOf(ctx, s.tx.Conn, from, "note", 0, self)
@@ -69,7 +57,7 @@ func (s *session) rewriteReferrers(ctx context.Context, from, to string, self in
 		if err != nil {
 			return out, err
 		}
-		found, _, err := refcheck.References(ctx, s.tx, s.gate, saved.Body)
+		found, _, err := refcheck.References(ctx, s.tx, saved.Body)
 		if err != nil {
 			return out, err
 		}
@@ -77,9 +65,7 @@ func (s *session) rewriteReferrers(ctx context.Context, from, to string, self in
 			return out, err
 		}
 		out.notes++
-		if err := out.add(s, saved.Path); err != nil {
-			return out, err
-		}
+		out.readable = append(out.readable, saved.Path)
 	}
 	return out, nil
 }
@@ -106,7 +92,7 @@ func (r referrers) gone(path string) string {
 	return fmt.Sprintf("%s %s to #%s%s; %s nothing", answer.Count(r.notes, "note"), refer, path, r.shown(), it)
 }
 
-// shown lists the readable referrers, at most three, and counts the rest.
+// shown lists the referrers, at most three, and counts the rest.
 func (r referrers) shown() string {
 	var parts []string
 	for i, p := range r.readable {
@@ -115,9 +101,6 @@ func (r referrers) shown() string {
 			break
 		}
 		parts = append(parts, p)
-	}
-	if hidden := r.notes - len(r.readable); hidden > 0 {
-		parts = append(parts, answer.Count(hidden, "note")+" you hold no Grant to read")
 	}
 	if len(parts) == 0 {
 		return ""

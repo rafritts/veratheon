@@ -5,10 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/desk"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
@@ -19,11 +16,9 @@ type searcher struct {
 	tx      *workspace.Tx
 	r       request
 	people  *roster.People
-	gate    *grantcheck.Gate
 	areas   map[string]store.Area // every area, archived ones too
 	authors map[string]bool       // principal ids author= names; nil for any
 	threads map[string]store.Thread
-	opened  map[string]bool // thread readability, by thread id
 	tables  map[string]store.SearchEntry
 	indexed []store.IndexedTable // the tables whose rows the index holds, and those too big for it
 	forms   map[string][]string  // a word's forms in the index, by word
@@ -37,8 +32,7 @@ type searcher struct {
 	// they are read in full, and one few items in the filters hold
 	// narrows there (see scope.go).
 	scoped bool
-	// leftOut is how many comments and desk requests a listing by author
-	// left out.
+	// leftOut is how many comments a listing by author left out.
 	leftOut int
 	// rowsHeld is how many rows the index holds, which a word's rarity
 	// among rows is reckoned against.
@@ -57,8 +51,8 @@ func newSearcher(ctx context.Context, tx *workspace.Tx, r request) (*searcher, e
 	if err != nil {
 		return nil, err
 	}
-	s := &searcher{tx: tx, r: r, people: people, gate: grantcheck.NewGate(tx), areas: map[string]store.Area{},
-		threads: map[string]store.Thread{}, opened: map[string]bool{}, tables: map[string]store.SearchEntry{}, forms: map[string][]string{}}
+	s := &searcher{tx: tx, r: r, people: people, areas: map[string]store.Area{},
+		threads: map[string]store.Thread{}, tables: map[string]store.SearchEntry{}, forms: map[string][]string{}}
 	for _, a := range list {
 		s.areas[a.Name] = a
 	}
@@ -85,10 +79,6 @@ func newSearcher(ctx context.Context, tx *workspace.Tx, r request) (*searcher, e
 	}
 	return s, nil
 }
-
-// visitor says whether the caller reads a public workspace from outside:
-// it sees no comments, desk requests or groups.
-func (s *searcher) visitor() bool { return s.tx.Caller.Kind == store.KindVisitor }
 
 // areaOf is the area an item lies in: a note's or doc's from the deepest
 // area folder that holds its path; a table's or pointer's as recorded; a
@@ -162,60 +152,4 @@ func (s *searcher) anchorPath(ctx context.Context, e store.SearchEntry) (path, t
 		return "", table
 	}
 	return "", ""
-}
-
-// access says whether the caller may read an item; counted says, when it
-// may not, whether the item is a match to count as hidden (one a Grant
-// would open) rather than one that is simply someone else's.
-func (s *searcher) access(ctx context.Context, e store.SearchEntry, area string) (ok, counted bool, err error) {
-	if s.visitor() {
-		// A visitor of a public workspace reads all of its content, as the
-		// website's read routes serve it, and none of the team's own talk:
-		// comments, desk requests, groups.
-		if teamOnly(e.Kind) {
-			return false, false, nil
-		}
-		return true, false, nil
-	}
-	switch e.Kind {
-	case kindNote, kindDoc:
-		ok, err := s.gate.Readable(e.Name)
-		return ok, !ok, err
-	case kindTable:
-		ok := s.tx.May(grants.Read, grants.Table(e.Name))
-		return ok, !ok, nil
-	case kindPointer:
-		a, found := s.areas[area]
-		ok := found && s.tx.May(grants.Read, grants.Folder(a.Folder))
-		return ok, !ok, nil
-	case kindBot:
-		return true, false, nil
-	case kindGroup:
-		return true, false, nil
-	case kindComment:
-		if v, seen := s.opened[e.Scope]; seen {
-			return v, !v, nil
-		}
-		t, found := s.thread(ctx, e.Scope)
-		v := found && comment.ThreadReadable(s.tx, t)
-		s.opened[e.Scope] = v
-		return v, found && !v, nil
-	case kindIssue:
-		ok := s.tx.May(grants.Read, grants.Folder(store.FolderIssue))
-		return ok, !ok, nil
-	case kindItem:
-		ok := s.tx.May(grants.Read, grants.Folder(store.FolderQueue+e.Scope+"/"))
-		return ok, !ok, nil
-	case kindDesk:
-		// A desk request is its filer's, and the librarian's to resolve;
-		// another's is not hidden from the caller by a Grant, so it is not
-		// counted either.
-		return e.Scope == s.tx.Caller.ID || desk.Resolves(s.tx.Caller.Rank), false, nil
-	}
-	return false, false, nil
-}
-
-// tableReadable says whether the caller may read a table's rows.
-func (s *searcher) tableReadable(name string) bool {
-	return s.visitor() || s.tx.May(grants.Read, grants.Table(name))
 }

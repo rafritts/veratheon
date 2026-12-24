@@ -20,12 +20,12 @@ var forbidden = regexp.MustCompile(`(?i)\b(permissions?|polic(?:y|ies)|privilege
 
 // instead says which word to use for each forbidden one.
 var instead = map[string]string{
-	"permission":     "Grant (which bot may read / write / manage what)",
+	"permission":     "Grant (terminal write switch) or Rule",
 	"policy":         "Rule (what must be true of stored data) or Convention (how the workspace is run)",
-	"privilege":      "Grant, or rank for chief_of_staff / librarian",
-	"role":           "rank (chief_of_staff, librarian), or custodian / guest",
-	"acl":            "Grant",
-	"access control": "Grant",
+	"privilege":      "Rule or terminal write switch",
+	"role":           "tyrant or human (Veratheon is a single-agent workspace)",
+	"acl":            "Rule",
+	"access control": "Rule or terminal write switch",
 	"guideline":      "Convention",
 }
 
@@ -34,8 +34,6 @@ var instead = map[string]string{
 // names Veratheon does not choose: a third-party API field (Supabase's
 // "role" JWT claim), SQL syntax (CREATE POLICY), a library's identifier.
 var vocabularyAllowed = map[[2]string]string{
-	{"internal/guide/librarian.md", "roles"}:          "the owner's exact question to the human about Grants; the one place the word is allowed",
-	{"internal/mcp/enter/handoff.go", "roles"}:        "the same question, word for word, which the librarian's briefing puts on the desk for the human when there is nobody else to ask",
 	{"internal/app/http.go", "Policy"}:                "standard HTTP header names (Content-Security-Policy, Referrer-Policy)",
 	{"internal/app/http.go", "Access-Control"}:        "standard HTTP CORS header names (Access-Control-*)",
 	{"internal/app/cloud.go", "Access-Control"}:       "standard HTTP CORS header names (Access-Control-*)",
@@ -96,7 +94,7 @@ func TestVocabulary(t *testing.T) {
 		})
 	}
 	if len(bad) > 0 {
-		t.Errorf("Veratheon's words are Grant, Rule, Convention and rank (see CLAUDE.md, \"Words\").\n"+
+		t.Errorf("Veratheon's words are Rule and Convention (see CLAUDE.md, \"Words\").\n"+
 			"Reword these, or, for a name Veratheon does not choose, add it to vocabularyAllowed with a reason:\n  %s",
 			strings.Join(bad, "\n  "))
 	}

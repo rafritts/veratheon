@@ -52,14 +52,14 @@ func TestCallWritesOneLineForARefusal(t *testing.T) {
 	}
 	ctx, c := Begin(context.Background(), "mcp", "")
 	c.Workspace, c.Verb, c.Op = "ws1", "note", "read"
-	c.End(ctx, E(NoReadGrant, "read refused", nil))
+	c.End(ctx, E(NoWriteGrant, "write refused", nil))
 
 	got := lines(t, &buf)
 	if len(got) != 1 {
 		t.Fatalf("a refusal is one call line and no error line, got %d", len(got))
 	}
 	l := got[0]
-	if l["event"] != "call" || l["outcome"] != "refused" || l["code"] != "no_read_grant" {
+	if l["event"] != "call" || l["outcome"] != "refused" || l["code"] != "no_write_grant" {
 		t.Fatalf("unexpected line: %v", l)
 	}
 	if l["request_id"] == "" || l["service"] != "app" {

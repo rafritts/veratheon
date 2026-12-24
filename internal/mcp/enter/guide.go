@@ -16,9 +16,9 @@ import (
 func (e *enter) guideOp() verb.Op {
 	return verb.Op{
 		Name:    "guide",
-		Summary: "The guide for your rank: how to work here, and what your rank is for. topic= gives a chapter: " + strings.Join(guide.TopicNames(), ", ") + ".",
+		Summary: "The workspace guide for Tyrant. topic= gives a chapter: " + strings.Join(guide.TopicNames(), ", ") + ".",
 		Args: []verb.Arg{
-			{Name: "topic", Type: verb.String, Summary: "A chapter any bot may read: moving-in (bringing existing data in), settings (name, slug, archiving, deletion), issues, work (queues) or limits (every limit you can meet)."},
+			{Name: "topic", Type: verb.String, Summary: "A chapter: moving-in (bringing existing data in), settings (name, slug, archiving, deletion), issues, work (queues) or limits (every limit you can meet)."},
 		},
 		Build: func(args verb.Args) (verb.Work, error) {
 			topic, err := args.String("topic")
@@ -34,7 +34,7 @@ func (e *enter) guideOp() verb.Op {
 			return verb.Work{Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 				next := append([]answer.Call{answer.C("enter", "briefing")}, e.helpCalls()...)
 				if topic == "" {
-					return answer.Answer{Body: guide.For(tx.Caller.Rank).Text, Next: next}, nil
+					return answer.Answer{Body: guide.Main().Text, Next: next}, nil
 				}
 				d, _ := guide.Topic(topic)
 				body := d.Text
@@ -51,8 +51,6 @@ func (e *enter) guideOp() verb.Op {
 	}
 }
 
-// thisWorkspace is the limits page's last section when a bot reads it in
-// a workspace: the SQLite file's size now.
 func thisWorkspace(ctx context.Context, tx *workspace.Tx) (string, error) {
 	var b strings.Builder
 	b.WriteString("## This workspace\n\n")

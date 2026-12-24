@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
@@ -26,16 +24,14 @@ const maxQuoted = 40
 
 // reference answers at=@… or at=#…: the thing itself, at summary size.
 func (v *viewer) reference(ctx context.Context, r refs.Ref) (answer.Answer, error) {
-	rs := &refs.Resolver{Conn: v.tx.Conn, Readable: v.gate.Readable}
+	rs := &refs.Resolver{Conn: v.tx.Conn}
 	t, err := rs.Resolve(ctx, r)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	switch t.What {
 	case refs.Principal:
-		return v.principal(ctx, t.Principal)
-	case refs.Group:
-		return v.group(ctx, t.Group)
+		return v.principal(t.Principal)
 	case refs.Note:
 		if e := t.Effective(); e.VersionTo > 0 {
 			return v.change(ctx, t, e)
@@ -67,19 +63,23 @@ func (v *viewer) reference(ctx context.Context, r refs.Ref) (answer.Answer, erro
 	return answer.Answer{Refusal: ref, Next: []answer.Call{answer.C("look", "")}}, nil
 }
 
-// shortNoteBytes is the most indented text look shows whole. Four bots
-// looked at a 2.6 KB pipeline note, got its outline, and read it
-// next; under this a note's text costs less than that second call, and the
-// facts around it keep the answer within a screen.
+// principal is look at=@tyrant or at=@human.
+func (v *viewer) principal(p store.Principal) (answer.Answer, error) {
+	is := refs.Target{What: refs.Principal, Principal: p}.Is()
+	body := fmt.Sprintf("look: @%s  (%s)\n  joined %s", p.Name, is, answer.Ago(v.tx.Now, p.CreatedAt))
+	v.tx.Count(obs.Counts{RowsReturned: 1})
+	return answer.Answer{Body: body, Next: []answer.Call{answer.C("look", "")}}, nil
+}
+
+// shortNoteBytes is the most indented text look shows whole: under this,
+// a note's text costs less than the second read call that would follow,
+// and the facts around it keep the answer within a screen.
 const shortNoteBytes = 3 << 10
 
 // item is look at a note: its facts and outline, or a short note's text. A reference
 // to a range of lines quotes those lines, up to maxQuoted.
 func (v *viewer) item(ctx context.Context, n store.NoteInfo, r refs.Ref) (answer.Answer, error) {
 	tx := v.tx
-	if refusal, err := grantcheck.Allow(ctx, tx, v.people, grants.Read, grants.Item(n.Path)); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
-	}
 	full, err := store.NoteByPath(ctx, tx.Conn, n.Path)
 	if err != nil {
 		return answer.Answer{}, err
@@ -129,7 +129,7 @@ func (v *viewer) item(ctx context.Context, n store.NoteInfo, r refs.Ref) (answer
 			}
 		}
 	}
-	found, skipped, err := refcheck.References(ctx, tx, v.gate, full.Body)
+	found, skipped, err := refcheck.References(ctx, tx, full.Body)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -164,7 +164,7 @@ func (v *viewer) item(ctx context.Context, n store.NoteInfo, r refs.Ref) (answer
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
 
-	pl, err := locate.Path(ctx, tx, v.people, n.Path)
+	pl, err := locate.Path(ctx, tx, n.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

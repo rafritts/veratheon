@@ -45,19 +45,6 @@ type Op struct {
 	// Mutates decides the path the call takes: a checkout for a change, a
 	// plain read otherwise.
 	Mutates bool
-	// Rank, when set, is the lowest rank that may call the op at all. The
-	// door refuses others with obs.RankRequired before Build is called.
-	Rank string
-	// Redeems marks the one op that is called with a one-time code instead
-	// of a PAT (enter op=request). The door redeems the op's code argument
-	// in Supabase to learn the workspace, then runs the op with
-	// workspace.Credential{Redeeming: true}. Such an op must mutate.
-	Redeems bool
-	// NotForSupport marks an op veratheon-support may never make, in any
-	// workspace, because it hands out access or reaches past the file:
-	// making a one-time code, recovering from a retained copy. Gated
-	// refuses it with obs.NotForSupport.
-	NotForSupport bool
 	// Example, when set, is the op's example call as name, value pairs: a
 	// complete call that Build accepts, for an op whose required arguments
 	// alone do not make a useful call (record op=sql has no required
@@ -170,7 +157,6 @@ const (
 // instructions explain them once. See
 // ARCHITECTURE.md section 5.
 var Universal = []Arg{
-	{Name: "pat", Type: String, Summary: "Your PAT, if not in the header."},
 	{Name: "request_id", Type: String, Summary: "Retry key."},
 	{Name: "dry_run", Type: Boolean, Summary: "Preview only."},
 	{Name: "why", Type: String, Summary: "Your reason."},

@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/doc"
 	"github.com/rafritts/veratheon/internal/mcp/library"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 )
 
 // argsOf turns an example call back into what a bot would send: numbers,
@@ -43,11 +43,7 @@ func argsOf(t *testing.T, o verb.Op, pairs map[string]string) verb.Args {
 // with real values, never a <placeholder>: a bot sent help's example of
 // record op=sql as it stood, with no SQL in it, and was refused.
 func TestEveryExampleIsAValidCall(t *testing.T) {
-	s, err := identity.NewPATSigner([]byte("examples only; this signer signs nothing"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range Verbs(s, library.Config{}, doc.Config{}) {
+	for _, v := range Verbs(verbtest.ConfirmKey, library.Config{}, doc.Config{}) {
 		for _, o := range v.Ops {
 			c := verb.Example(v, o)
 			for _, a := range c.Args {

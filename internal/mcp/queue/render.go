@@ -203,7 +203,7 @@ func history(tx *workspace.Tx, people *roster.People, evs []store.QueueEvent, ma
 	var out []string
 	for _, a := range all {
 		if a.by == "" {
-			out = append(out, "requeued by a manager, attempts starting again: "+a.end)
+			out = append(out, "requeued, attempts starting again: "+a.end)
 			continue
 		}
 		if a.end == "" {

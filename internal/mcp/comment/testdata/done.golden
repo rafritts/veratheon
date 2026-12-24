@@ -1,6 +1,6 @@
 ── veratheon ───────────────────────────────────
   did:        comment done  c1  (done)
-  where:      on #general/q3 L4-5 (anchored at version 1) · area general · custodian keeper (the librarian)
+  where:      on #general/q3 L4-5 (anchored at version 1) · area general
   changed:    thread c1 is done · your note is posted in the thread as c3, for the human to see: "Corrected the figure in #general/q3 L4." · the human sees it done on the board
   checked:    references: #general/q3 L4 found
   undo:       comment op=reopen id=c1 note=…

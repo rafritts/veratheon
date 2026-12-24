@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -16,7 +14,7 @@ import (
 var undoOp = verb.Op{
 	Name: "undo",
 	Summary: "Take back your last change to a doc, as a new version: a revise, a description, a removal or its filing. " +
-		"Refused if someone has changed it since. The librarian and above undo anyone's last change.",
+		"Refused if someone has changed it since. The human can undo any last change.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "path", Type: verb.String, Required: true, Summary: "The doc, or where a removed doc was."},
@@ -42,9 +40,6 @@ func runUndo(ctx context.Context, tx *workspace.Tx, path, declare string, again 
 	s, err := newSession(ctx, tx, declare, again)
 	if err != nil {
 		return answer.Answer{}, err
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Read, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
 	}
 	cur, found, err := loadAny(ctx, tx, path)
 	if err != nil {
@@ -73,13 +68,6 @@ func runUndo(ctx context.Context, tx *workspace.Tx, path, declare string, again 
 		next.Text, next.HasText, next.TextNote, next.Removed = prev.Text, prev.HasText, prev.TextNote, prev.Removed
 	}
 	next.Event = store.DocUndo
-	level := grants.Write
-	if next.Removed != cur.Removed && target != 1 {
-		level = grants.Manage
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, level, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	if cur.Removed && !next.Removed {
 		if taken, err := s.pathTaken(ctx, path, cur.ID); err != nil || taken != nil {
 			return derefAnswer(taken), err
@@ -95,12 +83,11 @@ func runUndo(ctx context.Context, tx *workspace.Tx, path, declare string, again 
 }
 
 // undoTarget is the version undo takes back: the caller's own last change,
-// refused if anyone has changed the doc since; for the librarian and above,
-// the latest change, whoever made it.
+// refused if anyone has changed the doc since; for the human, the latest
+// change, whoever made it.
 func (s *session) undoTarget(ctx context.Context, cur store.Doc) (int, *answer.Answer, error) {
 	tx := s.tx
-	switch tx.Caller.Rank {
-	case store.RankLibrarian, store.RankChiefOfStaff, store.RankHuman:
+	if tx.Caller.Kind == store.KindHuman {
 		return cur.Version, nil, nil
 	}
 	vs, err := store.DocVersions(ctx, tx.Conn, cur.ID, 0, cur.Version)
@@ -116,7 +103,7 @@ func (s *session) undoTarget(ctx context.Context, cur store.Doc) (int, *answer.A
 	if mine == 0 {
 		fix := answer.C("doc", "history", "path", cur.Path)
 		return 0, &answer.Answer{Refusal: &answer.Refusal{Code: obs.NotFound, Fix: &fix, Why: fmt.Sprintf(
-			"You have made no change to %s, so there is nothing of yours to undo. Only the librarian and above undo another bot's change.", cur.Path)}}, nil
+			"You have made no change to %s, so there is nothing of yours to undo. Only the human can undo someone else's change.", cur.Path)}}, nil
 	}
 	if mine == cur.Version {
 		return mine, nil, nil
@@ -129,7 +116,7 @@ func (s *session) undoTarget(ctx context.Context, cur store.Doc) (int, *answer.A
 		"Your last change to %s was version %d, but %s changed it since. Undo takes back only a change nobody has built on, so nothing was changed. "+
 			"To bring back the doc as it was before your change, overwriting what came after, use restore.", cur.Path, mine, since)}
 	a := &answer.Answer{Refusal: r}
-	if !cur.Removed && mine > 1 && tx.May(grants.Write, grants.Item(cur.Path)) {
+	if !cur.Removed && mine > 1 {
 		fix := answer.C("doc", "restore", "path", cur.Path, "version", itoa(mine-1))
 		r.Fix = &fix
 	}

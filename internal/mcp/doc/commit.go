@@ -9,9 +9,7 @@ import (
 
 	"github.com/rafritts/veratheon/internal/blobs"
 	"github.com/rafritts/veratheon/internal/extract"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
@@ -103,9 +101,6 @@ func runCommit(ctx context.Context, tx *workspace.Tx, u *uploaded, c commitArgs)
 	}
 	defer func() { a, err = s.touched(a, err) }()
 	path := c.rev.path
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	if c.rev.basedOn == 0 {
 		if taken, err := s.pathTaken(ctx, path, 0); err != nil || taken != nil {
 			return derefAnswer(taken), err

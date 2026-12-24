@@ -8,7 +8,6 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/storage/memstore"
-	"github.com/rafritts/veratheon/internal/store"
 )
 
 func writeReq(cred Credential, path, body, id string) Request {
@@ -40,7 +39,8 @@ func TestAReusedRequestIDForAnotherCallIsRefused(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			m := newMachine(t, memstore.New(), Config{})
-			bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+			bot := tyrantCred()
+			m.initFile(t)
 			wantCode(t, m.svc.Do(context.Background(), writeReq(bot, "general/one", "1", "mv1"), writeNote("general/one", "1", nil)), obs.OK)
 
 			r, op := c.second(bot)
@@ -68,7 +68,8 @@ func TestAReusedRequestIDForAnotherCallIsRefused(t *testing.T) {
 
 func TestTheSameCallUnderTheSameIDIsReplayed(t *testing.T) {
 	m := newMachine(t, memstore.New(), Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	runs := 0
 	first := m.svc.Do(context.Background(), writeReq(bot, "general/one", "1", "mv1"), writeNote("general/one", "1", &runs))
 	// A credential sent as an argument is not part of the call.
@@ -87,7 +88,8 @@ func TestTheSameCallUnderTheSameIDIsReplayed(t *testing.T) {
 // a replay as from the first run.
 func TestAReplayCarriesTheFirstRunsData(t *testing.T) {
 	m := newMachine(t, memstore.New(), Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	op := writeNote("general/one", "1", nil)
 	run := op.Run
 	op.Run = func(ctx context.Context, tx *Tx) (answer.Answer, error) {
@@ -108,7 +110,8 @@ func TestAReplayCarriesTheFirstRunsData(t *testing.T) {
 // same call.
 func TestAStoredAnswerWithNoDigestIsReplayed(t *testing.T) {
 	m := newMachine(t, memstore.New(), Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	first := m.svc.Do(context.Background(), writeReq(bot, "general/one", "1", "mv1"), writeNote("general/one", "1", nil))
 	err := m.mgr.Write(context.Background(), wsID, func(ctx context.Context, conn *sql.Conn) error {
 		_, err := conn.ExecContext(ctx, `UPDATE v_log SET call_digest = NULL`)

@@ -34,12 +34,12 @@ var readOp = verb.Op{
 			if err != nil || ref != nil {
 				return answer.Answer{Refusal: ref}, err
 			}
-			return answer.Answer{Body: v.Render(tx), Where: v.Where, Next: v.next(tx)}, nil
+			return answer.Answer{Body: v.Render(tx), Where: v.Where, Next: v.next()}, nil
 		}}, nil
 	},
 }
 
-// Render is the thread as a bot reads it.
+// Render is the thread as a reader sees it.
 func (v View) Render(tx *workspace.Tx) string {
 	var b strings.Builder
 	t := v.Thread
@@ -140,18 +140,16 @@ func clipRunes(s string, n int) string {
 }
 
 // next is what makes sense after reading a thread.
-func (v View) next(tx *workspace.Tx) []answer.Call {
+func (v View) next() []answer.Call {
 	id := Ref(v.Thread.ID)
 	var out []answer.Call
 	if v.Thread.State == store.ThreadOpen {
-		if v.writable(tx) && v.Anchor.From > 0 {
+		if v.Anchor.Kind == OnNote && v.Anchor.From > 0 {
 			out = append(out, answer.C("note", "edit", "path", v.Anchor.Name, "edits", "…", "why", id+": …"))
 		}
 		out = append(out, answer.C("comment", "reply", "id", id, "body", "…"))
 		out = append(out, answer.C("comment", "done", "id", id, "note", "…"))
-		if mayAssign(tx) {
-			out = append(out, answer.C("comment", "assign", "id", id, "to", "@…"))
-		}
+		out = append(out, answer.C("comment", "assign", "id", id, "to", "@…"))
 	} else {
 		out = append(out, answer.C("comment", "reopen", "id", id, "note", "…"))
 	}

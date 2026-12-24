@@ -8,12 +8,9 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/upload"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -126,17 +123,6 @@ func (l loadArgs) begin() answer.Call {
 }
 
 func loadAddress(ctx context.Context, tx *workspace.Tx, files blobs.Store, l loadArgs, size int64) (answer.Answer, error) {
-	if l.into != "" {
-		people, err := roster.Load(ctx, tx)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		// A load into a folder the caller cannot write would be refused
-		// whole; say so before the bytes travel.
-		if r, err := grantcheck.Allow(ctx, tx, people, grants.Write, grants.Folder(l.into)); err != nil || r != nil {
-			return answer.Answer{Refusal: r}, err
-		}
-	}
 	what := "notes"
 	if l.into != "" {
 		what = "notes for " + l.into

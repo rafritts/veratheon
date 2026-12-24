@@ -13,8 +13,8 @@ import (
 // refused.
 func TestCloseAsDuplicateOfAnother(t *testing.T) {
 	s := newScene(t)
-	verbtest.Want(t, s.do(s.sales, "open", verb.Args{"title": "Q3 revenue totals disagree with the ledger"}), obs.OK)
-	verbtest.Want(t, s.do(s.ops, "open", verb.Args{"title": "Website checkout returns an error"}), obs.OK)
+	verbtest.Want(t, s.do(s.tyrant, "open", verb.Args{"title": "Q3 revenue totals disagree with the ledger"}), obs.OK)
+	verbtest.Want(t, s.do(s.human, "open", verb.Args{"title": "Website checkout returns an error"}), obs.OK)
 
 	for _, c := range []verb.Args{
 		{"id": "2", "note": "same", "as": "duplicate"},
@@ -26,14 +26,14 @@ func TestCloseAsDuplicateOfAnother(t *testing.T) {
 			t.Errorf("%v was accepted", c)
 		}
 	}
-	unknown := s.do(s.ops, "close", verb.Args{"id": "2", "note": "same", "as": "duplicate", "of": "#issues/9"})
+	unknown := s.do(s.human, "close", verb.Args{"id": "2", "note": "same", "as": "duplicate", "of": "#issues/9"})
 	verbtest.Want(t, unknown, obs.NotFound)
 	has(t, unknown.Render(), "There is no issue #issues/9")
 
-	closed := s.do(s.ops, "close", verb.Args{"id": "2", "note": "Same ledger gap.", "as": "duplicate", "of": "#issues/1"})
+	closed := s.do(s.human, "close", verb.Args{"id": "2", "note": "Same ledger gap.", "as": "duplicate", "of": "#issues/1"})
 	verbtest.Want(t, closed, obs.OK)
 	has(t, closed.Render(), "(dropped, duplicate of #issues/1)", `"duplicate of #issues/1: Same ledger gap."`, "#issues/1")
-	read := s.do(s.ops, "read", verb.Args{"id": "2"}).Render()
+	read := s.do(s.human, "read", verb.Args{"id": "2"}).Render()
 	has(t, read, "duplicate of #issues/1")
 
 	if got := duplicateNote(1, "duplicate of #issues/1, as said"); got != "duplicate of #issues/1, as said" {

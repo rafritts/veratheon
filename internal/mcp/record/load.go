@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/upload"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -18,9 +17,9 @@ import (
 )
 
 // record op=load takes the rows of an uploaded CSV or JSON file into a
-// table, all or nothing. Each row is an INSERT of ours run as the caller,
-// so a load meets the same Grants, guard, row history and table Rules as
-// the INSERT a bot would write, under the 60-second limit of large work.
+// table, all or nothing. Each row is an INSERT of ours run under the guard,
+// so a load meets the same guard, row history and table Rules as the INSERT
+// a bot would write, under the 60-second limit of large work.
 
 // maxReasons is how many refused rows a load names.
 const maxReasons = 5
@@ -107,7 +106,7 @@ func (r *records) loadAddress(ctx context.Context, tx *workspace.Tx, l loadArgs,
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if ref, err := s.table(ctx, l.table, grants.Write); err != nil || ref != nil {
+	if ref, err := s.table(ctx, l.table); err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
 	typ := "text/csv"
@@ -147,7 +146,7 @@ func (r *records) runLoad(ctx context.Context, tx *workspace.Tx, l loadArgs) (an
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if ref, err := s.table(ctx, l.table, grants.Write); err != nil || ref != nil {
+	if ref, err := s.table(ctx, l.table); err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
 	if tx.RequestID == "" && !tx.DryRun {
@@ -394,11 +393,7 @@ func (s *session) loadAnswer(ctx context.Context, l loadArgs, g *loading, ex *ex
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	where, err := s.where(ctx, l.table)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	st := &answer.Status{Did: fmt.Sprintf("record load  %s into %s from file %s (%s)", plural(g.read, "row"), l.table, l.file, g.format), Where: where}
+	st := &answer.Status{Did: fmt.Sprintf("record load  %s into %s from file %s (%s)", plural(g.read, "row"), l.table, l.file, g.format), Where: s.where(l.table)}
 	st.Changed = changedLine(ex, tables)
 	var missing []string
 	for _, c := range cols {

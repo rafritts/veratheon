@@ -1,15 +1,11 @@
 look: the workspace
-  you are sales-bot, a working bot · groups: everyone, readers
-  your home folder: home/sales-bot/ · 1 note · a note written without a path lands here
-  areas (6):
-    finance/ area finance · 1 note · custodian finance-bot · you hold read, through group readers · Money in and out: statements, reports, the ledger.
-    general/ area general · 7 notes · custodian the human (there is no librarian or Chief of Staff) · you hold write, through group everyone · Shared work, before the librarian has organised anything.
-    guests/  area guests · 0 notes · custodian the human (there is no librarian or Chief of Staff) · you hold nothing · Each guest's own folder, guests/<name>/, and its tables…
-    home/    area home · 1 note (+1 you hold no Grant to read) · custodian the human (there is no librarian or Chief of Staff) · you hold write in your own folder only · Each team bot's own folder, home/<name>/.
-    issues/  area issues · 0 active issues · issue op=list · custodian the human (there is no librarian or Chief of Staff) · you hold write, through group everyone · The team's issues: tickets any bot opens, assigns and closes…
-    queues/  area queues · no queue you can see · queue op=list · custodian the human (there is no librarian or Chief of Staff) · you hold nothing · Work queues: items bots add, take, finish and pass on.
-  who else is here: 1 working bot, 1 guest · look at=@<name> for one
+  you are tyrant, the workspace agent
+  areas (4):
+    finance/ area finance · 2 notes · Money in and out: statements, reports, the ledger.
+    general/ area general · 8 notes · General workspace notes, docs, and tables.
+    issues/  area issues · 0 active issues · issue op=list · Tracked issues: tickets opened, worked, and closed, #issues/<n>.
+    queues/  area queues · no queues yet · queue op=create · Work queues: leased items added, taken, finished, and passed on.
   since your last recorded call (3 minutes ago): 1 note changed by others: general/plan
 
-next:   look at=home/sales-bot/ · look at=finance/ · look at=general/
-fill in: note op=write title=… body=…  (replace each … or <…> first)
+next:   look at=finance/ · look at=general/
+fill in: note op=write path=general/… body=…  (replace each … or <…> first)

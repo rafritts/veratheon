@@ -10,25 +10,11 @@ import (
 
 // Kinds of change to the structure, as v_structure_changes keeps them.
 const (
-	StructGrant      = "grant"
-	StructGroup      = "group"
-	StructMembership = "membership"
-	StructCustody    = "custody"
 	StructRule       = "rule"
 	StructArea       = "area"
-	// StructConvention is a note under library/ created, changed, moved
-	// or removed: the Conventions are how the workspace is run.
 	StructConvention = "convention"
-	// StructRank is a rank taken or given up: a Chief of Staff or a
-	// librarian arriving, evicted or replaced.
-	StructRank = "rank"
-	// StructWorkspace is a change to the workspace's settings: its name,
-	// slug or description, archived or brought back, deletion requested or
-	// cancelled. Target is the setting.
-	StructWorkspace = "workspace"
-	// StructQueue is a queue created, changed, paused, resumed or removed.
-	// Target is the queue's folder; Before and After its settings.
-	StructQueue = "queue"
+	StructWorkspace  = "workspace"
+	StructQueue      = "queue"
 )
 
 // StructureChange is one row of v_structure_changes: what changed in how

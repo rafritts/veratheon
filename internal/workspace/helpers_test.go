@@ -8,9 +8,7 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/checkout"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/host"
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/sqlite"
@@ -20,16 +18,6 @@ import (
 
 const wsID = "6f1c2b9e-1d2a-4b3c-8d4e-5f6a7b8c9d0e"
 
-var signer = func() *identity.PATSigner {
-	s, err := identity.NewPATSigner([]byte("a test signing secret of 32+ bytes"))
-	if err != nil {
-		panic(err)
-	}
-	return s
-}()
-
-// machine is one Fly machine: a checkout Manager with its own cache, and a
-// Service over it.
 type machine struct {
 	mgr *checkout.Manager
 	svc *Service
@@ -57,61 +45,25 @@ func req(cred Credential, verb, op, target string) Request {
 	return Request{WorkspaceID: wsID, Credential: cred, Verb: verb, Op: op, Target: target}
 }
 
-// redeem stands in for enter op=request: it makes a principal and its PAT
-// and returns a credential carrying the parsed PAT.
-func (m machine) redeem(t *testing.T, name string, kind store.Kind, rank store.Rank, lapses time.Duration) Credential {
+func tyrantCred() Credential { return Credential{} }
+func humanCred() Credential  { return Credential{Human: true} }
+
+// initFile ensures the workspace file is seeded in storage.
+func (m machine) initFile(t *testing.T) {
 	t.Helper()
-	var token string
-	op := Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
-		tok, hash, err := signer.Issue(tx.WorkspaceID)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		id := store.NewID("p_")
-		name, err := store.FreeName(ctx, tx.Conn, name)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		p := store.Principal{ID: id, Name: name, Kind: kind, Rank: rank, CreatedAt: tx.Now}
-		if err := store.InsertPrincipal(ctx, tx.Conn, p); err != nil {
-			return answer.Answer{}, err
-		}
-		c := store.Credential{Hash: hash, PrincipalID: id, CreatedAt: tx.Now}
-		if lapses != 0 {
-			c.LapsesAt = tx.Now.Add(lapses)
-		}
-		if err := store.InsertCredential(ctx, tx.Conn, c); err != nil {
-			return answer.Answer{}, err
-		}
-		tx.Became(id)
-		token = tok
-		return answer.Answer{Body: "your PAT is " + tok}, nil
-	}}
-	a := m.svc.Do(context.Background(), req(Credential{Redeeming: true}, "enter", "request", ""), op)
+	a := m.svc.Do(context.Background(), req(tyrantCred(), "workspace", "init", ""), Op{
+		Mutates: true,
+		Run:     func(context.Context, *Tx) (answer.Answer, error) { return answer.Answer{Body: "ok"}, nil },
+	})
 	if a.Refused() {
-		t.Fatalf("redeem: %s", a.Render())
+		t.Fatalf("initFile: %s", a.Render())
 	}
-	return patCred(t, token)
 }
 
-func patCred(t *testing.T, token string) Credential {
-	t.Helper()
-	pat, err := signer.Parse(token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Credential{PAT: &pat}
-}
-
-// writeNote files a note, needing write on its folder. runs counts how many
-// times the op ran.
 func writeNote(path, body string, runs *int) Op {
 	return Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
 		if runs != nil {
 			*runs++
-		}
-		if err := tx.Allow(grants.Write, grants.Item(path)); err != nil {
-			return answer.Answer{}, err
 		}
 		if tx.DryRun {
 			return answer.Answer{Body: "would file " + path}, nil
@@ -127,9 +79,6 @@ func writeNote(path, body string, runs *int) Op {
 
 func readNote(path string) Op {
 	return Op{Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
-		if err := tx.Allow(grants.Read, grants.Item(path)); err != nil {
-			return answer.Answer{}, err
-		}
 		n, err := store.NoteByPath(ctx, tx.Conn, path)
 		if err != nil {
 			return answer.Answer{}, err
@@ -139,7 +88,6 @@ func readNote(path string) Op {
 	}}
 }
 
-// inFile reads the file as the store has it, through m.
 func inFile[T any](t *testing.T, m machine, fn func(ctx context.Context, conn *sql.Conn) (T, error)) T {
 	t.Helper()
 	var out T

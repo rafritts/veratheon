@@ -1,6 +1,6 @@
 ── veratheon ───────────────────────────────────
   did:        record sql  DELETE FROM fin_leads
-  where:      area finance · custodian you
+  where:      area finance
   changed:    fin_leads: 3 removed (e.g. removed (id=1, name="a", status="open"))
   checked:    Rules: none on fin_leads · marked copy: not needed, nothing was dropped
   undo:       record op=undo change=c3

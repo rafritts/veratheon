@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -15,9 +14,8 @@ import (
 )
 
 // ReadStuck answers queue op=read state=stuck without queue=: the stuck pile
-// of every queue the caller sees, each item with why it is there, who last
-// failed it and when, and its issue. A Chief of Staff told "stuck pile: 4
-// items" had to read queue by queue to find them.
+// of every queue, each item with why it is there, who last failed it and
+// when, and its issue.
 func ReadStuck(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	people, err := roster.Load(ctx, tx)
 	if err != nil {
@@ -34,12 +32,11 @@ func ReadStuck(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		}
 	}
 	if total == 0 {
-		return answer.Answer{Body: fmt.Sprintf("Nothing is stuck in the %s you see.", answer.Count(len(seen), "queue")),
+		return answer.Answer{Body: fmt.Sprintf("Nothing is stuck in %s.", answer.Count(len(seen), "queue")),
 			Next: []answer.Call{answer.C("queue", "list")}}, nil
 	}
-	issues := tx.May(grants.Read, grants.Folder(store.FolderIssue))
 	var b strings.Builder
-	fmt.Fprintf(&b, "stuck: %s in %s you see, oldest first in each\n", answer.Count(total, "item"), answer.Count(queues, "queue"))
+	fmt.Fprintf(&b, "stuck: %s in %s, oldest first in each\n", answer.Count(total, "item"), answer.Count(queues, "queue"))
 	shown := 0
 	var next []answer.Call
 	for _, s := range seen {
@@ -53,7 +50,7 @@ func ReadStuck(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		}
 		fmt.Fprintf(&b, "%s (%d):\n", s.Queue.Name, s.Counts.Stuck)
 		for _, it := range items {
-			l, err := stuckLine(ctx, tx, people, it, issues)
+			l, err := stuckLine(ctx, tx, people, it)
 			if err != nil {
 				return answer.Answer{}, err
 			}
@@ -62,11 +59,9 @@ func ReadStuck(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		shown += len(items)
 		if len(next) == 0 && len(items) > 0 {
 			id := ID(items[0].ID)
-			if s.Level == grants.Manage {
-				next = append(next, answer.C("queue", "requeue", "id", id, "why", "…"))
-				if issues && items[0].IssueID == 0 {
-					next = append(next, answer.C("issue", "open", "from", Ref(s.Queue.Name, items[0].ID), "title", "…"))
-				}
+			next = append(next, answer.C("queue", "requeue", "id", id, "why", "…"))
+			if items[0].IssueID == 0 {
+				next = append(next, answer.C("issue", "open", "from", Ref(s.Queue.Name, items[0].ID), "title", "…"))
 			}
 			next = append(next, answer.C("queue", "read", "id", id))
 		}
@@ -78,9 +73,7 @@ func ReadStuck(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 }
 
 // stuckPile is a take's count of the queue's stuck pile, with the call
-// that lists it, and for a bot that may manage the queue the call that
-// puts one back. "stuck pile: 4 items" alone said nothing of how
-// to see them.
+// that lists it and the call that puts one back.
 func stuckPile(s *session, n int) string {
 	if n == 0 {
 		return "0 items"
@@ -89,16 +82,13 @@ func stuckPile(s *session, n int) string {
 }
 
 func stuckCalls(s *session) string {
-	l := answer.C("queue", "read", "queue", s.q.Name, "state", "stuck").String() + " lists them"
-	if s.manages() {
-		l += "; " + answer.C("queue", "requeue", "id", "…", "why", "…").String() + " puts one back"
-	}
-	return l
+	return answer.C("queue", "read", "queue", s.q.Name, "state", "stuck").String() + " lists them; " +
+		answer.C("queue", "requeue", "id", "…", "why", "…").String() + " puts one back"
 }
 
-// stuckLine is one stuck item: why, who last failed it and when, and the
-// issue concerning it when the caller may read issues.
-func stuckLine(ctx context.Context, tx *workspace.Tx, people *roster.People, it store.QueueItem, issues bool) (string, error) {
+// stuckLine is one stuck item: why, who last failed it and when, and its
+// issue.
+func stuckLine(ctx context.Context, tx *workspace.Tx, people *roster.People, it store.QueueItem) (string, error) {
 	l := fmt.Sprintf("  %-6s stuck %s", Short(it.ID), answer.Ago(tx.Now, it.FinishedAt))
 	if it.Reason != "" {
 		l += ": " + quote(it.Reason, 100)
@@ -124,7 +114,7 @@ func stuckLine(ctx context.Context, tx *workspace.Tx, people *roster.People, it 
 		}
 		break
 	}
-	if it.IssueID != 0 && issues {
+	if it.IssueID != 0 {
 		l += fmt.Sprintf(" · issue #%d", it.IssueID)
 	}
 	if it.Title != "" {

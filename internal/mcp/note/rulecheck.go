@@ -128,9 +128,9 @@ func (v verdict) lead(dryRun bool) string {
 	if v.declare == "" || len(broken) == 0 {
 		return ""
 	}
-	recorded := "is recorded for the librarian"
+	recorded := "is recorded in the audit trail"
 	if dryRun {
-		recorded = "would be recorded for the librarian"
+		recorded = "would be recorded in the audit trail"
 	}
 	if len(broken) == 1 {
 		r := broken[0].Rule
@@ -167,7 +167,7 @@ func (v verdict) refusal(s *session, path string) (answer.Answer, error) {
 		fmt.Fprintf(&b, "  to satisfy:  %s\n", res.Fix.Text)
 	}
 	declare := s.again.with("declare", "<why this must break the Rule>")
-	fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded for the librarian)", declare)
+	fmt.Fprintf(&b, "to break it on purpose: %s (your reason is recorded in the audit trail)", declare)
 	if s.tx.DryRun {
 		b.WriteString("\n" + dryRunLead)
 	}

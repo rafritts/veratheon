@@ -10,6 +10,7 @@ import (
 	"github.com/rafritts/veratheon/internal/blobs/memblobs"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
@@ -24,7 +25,7 @@ var changeInText = regexp.MustCompile(`record op=undo change=(c[0-9]+)`)
 // withFiles gives the env's record verb blob storage in memory.
 func (e *env) withFiles() *memblobs.Store {
 	b := memblobs.New()
-	e.verb = NewWithFiles(signer, b)
+	e.verb = NewWithFiles(verbtest.ConfirmKey, b)
 	return b
 }
 

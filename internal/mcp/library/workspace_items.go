@@ -28,13 +28,8 @@ func ParseItemsKept(s string) (string, error) {
 }
 
 // setItemsKept changes how long finished work-queue items are kept. It is
-// the file's setting alone, so it needs no settings store. The librarian,
-// the Chief of Staff and the human change it; support may not, since it
-// decides what the owner keeps.
+// the file's setting alone, so it needs no external settings store.
 func setItemsKept(ctx context.Context, tx *workspace.Tx, value string) (answer.Answer, error) {
-	if r := mayChange(tx, nameRank, "items_kept", true); r != nil {
-		return answer.Answer{Refusal: r}, nil
-	}
 	was, err := store.ItemsKept(ctx, tx.Conn)
 	if err != nil {
 		return answer.Answer{}, err

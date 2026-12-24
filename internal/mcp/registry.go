@@ -1,13 +1,10 @@
-// Package mcp holds the registry: the verbs the service exposes, in the
-// order the tool list shows them. A verb exists for bots when, and only
-// when, it is in Verbs.
+// Package mcp holds the registry: the workspace verbs exposed alongside
+// the multiplexer's core verbs when a workspace is attached.
 package mcp
 
 import (
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/batch"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/desk"
 	"github.com/rafritts/veratheon/internal/mcp/doc"
 	"github.com/rafritts/veratheon/internal/mcp/enter"
 	"github.com/rafritts/veratheon/internal/mcp/find"
@@ -18,18 +15,15 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/queue"
 	"github.com/rafritts/veratheon/internal/mcp/record"
 	"github.com/rafritts/veratheon/internal/mcp/source"
-	"github.com/rafritts/veratheon/internal/mcp/staff"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/mcp/watch"
 )
 
-// Verbs returns every workspace verb. enter is built here because it issues PATs and
-// points new bots at the others; library and staff make one-time codes, so
-// they are given what that needs; record derives its confirmation codes'
-// key from the signer. batch runs steps of every other verb;
-// doc stores bytes in docs.Blobs, where record and note read their uploads.
-func Verbs(signer *identity.PATSigner, codes library.Config, docs doc.Config) []verb.Verb {
-	rec := record.NewWithFiles(signer, docs.Blobs)
+// Verbs returns every workspace verb. confirmKey signs record confirmation
+// codes; libCfg configures table recovery and workspace settings; docs
+// configures blob storage for doc, record, and note uploads.
+func Verbs(confirmKey []byte, libCfg library.Config, docs doc.Config) []verb.Verb {
+	rec := record.NewWithFiles(confirmKey, docs.Blobs)
 	dv := doc.New(docs)
 	nv := note.New(docs.Blobs)
 	others := []verb.Verb{
@@ -39,15 +33,13 @@ func Verbs(signer *identity.PATSigner, codes library.Config, docs doc.Config) []
 		dv,
 		source.Verb,
 		rec,
-		desk.Verb,
 		comment.Verb,
 		issue.Verb,
 		queue.Verb,
-		library.New(codes),
-		staff.New(codes),
+		library.New(libCfg),
 	}
-	others = append(others, watch.New(others))
-	names := []string{look.Verb.Name, nv.Name, dv.Name, desk.Verb.Name, rec.Name}
-	all := append([]verb.Verb{enter.New(signer, names)}, others...)
+	others = append(others, watch.New())
+	names := []string{look.Verb.Name, nv.Name, dv.Name, rec.Name}
+	all := append([]verb.Verb{enter.New(names)}, others...)
 	return append(all, batch.New(all))
 }

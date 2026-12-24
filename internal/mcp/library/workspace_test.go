@@ -15,8 +15,7 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// settingsScene is a workspace with every kind of caller and Supabase's
-// settings faked in memory.
+// settingsScene is a workspace with external settings faked in memory.
 type settingsScene struct {
 	*verbtest.World
 	v         verb.Verb
@@ -30,13 +29,8 @@ func newSettingsScene(t *testing.T) *settingsScene {
 	s := &settingsScene{World: w, sb: verbtest.NewSettings(w.Clock.Now)}
 	s.v = New(Config{Settings: s.sb, Forget: func(string) { s.forgotten++ }})
 	s.who = map[string]workspace.Credential{
-		"guest":     w.Redeem("coder", store.KindGuest, store.RankNone),
-		"working":   w.Redeem("ops-bot", store.KindBot, store.RankWorking),
-		"librarian": w.Redeem("keeper", store.KindBot, store.RankLibrarian),
-		"chief":     w.Redeem("chief", store.KindBot, store.RankChiefOfStaff),
-		"human":     {HumanID: "h1"},
-		"support":   {Support: "chk_1"},
-		"developer": {Developer: true},
+		"tyrant": w.Tyrant(),
+		"human":  w.Human(),
 	}
 	return s
 }
@@ -45,7 +39,7 @@ func (s *settingsScene) do(who string, args verb.Args) answer.Answer {
 	s.T.Helper()
 	args = clone(args)
 	if _, ok := args["why"]; !ok {
-		args["why"] = "the human asked for it"
+		args["why"] = "updating workspace settings"
 	}
 	a := s.Do(s.A, s.who[who], s.v, "workspace", args)
 	if n := len(a.Render()); n > maxAnswer {
@@ -75,9 +69,8 @@ func (s *settingsScene) trail() []store.StructureChange {
 	})
 }
 
-// Who may do what, every caller against every action, from a fresh
-// workspace each time (archived and deleting for the calls that undo them).
-func TestSettingsWhoMayDoWhat(t *testing.T) {
+// Both Tyrant and human have full access to every workspace settings action.
+func TestWorkspaceCallersHaveFullAccess(t *testing.T) {
 	actions := []struct {
 		name  string
 		args  verb.Args
@@ -87,56 +80,24 @@ func TestSettingsWhoMayDoWhat(t *testing.T) {
 		{"name", verb.Args{"name": "Money"}, nil},
 		{"description", verb.Args{"description": "Invoices and budgets."}, nil},
 		{"slug", verb.Args{"slug": "money"}, nil},
+		{"items_kept", verb.Args{"items_kept": "90d"}, nil},
 		{"archive", verb.Args{"archive": true}, nil},
 		{"unarchive", verb.Args{"archive": false}, func(s *settingsScene) {
-			verbtest.Want(s.T, s.do("chief", verb.Args{"archive": true}), obs.OK)
+			verbtest.Want(s.T, s.do("tyrant", verb.Args{"archive": true}), obs.OK)
 		}},
 		{"delete", verb.Args{"delete": true, "confirm": "finance"}, nil},
 		{"keep", verb.Args{"delete": false}, func(s *settingsScene) {
 			verbtest.Want(s.T, s.do("human", verb.Args{"delete": true, "confirm": "finance"}), obs.OK)
 		}},
 	}
-	ok, rank, support, dev := obs.OK, obs.RankRequired, obs.NotForSupport, obs.DeveloperReadOnly
-	// A bot's delete=true is answered ok, but only leaves a desk request
-	// for the human: checked below.
-	want := map[string][]obs.Code{
-		//            read name  desc  slug  arch  unarc del   keep
-		"guest":     {ok, rank, rank, rank, rank, rank, ok, rank},
-		"working":   {ok, rank, rank, rank, rank, rank, ok, rank},
-		"librarian": {ok, ok, ok, rank, rank, rank, ok, rank},
-		"chief":     {ok, ok, ok, ok, ok, ok, ok, ok},
-		"human":     {ok, ok, ok, ok, ok, ok, ok, ok},
-		"support":   {ok, ok, ok, support, support, support, support, support},
-		"developer": {ok, dev, dev, dev, dev, dev, dev, dev},
-	}
-	for who, codes := range want {
-		for i, act := range actions {
+	for _, who := range []string{"tyrant", "human"} {
+		for _, act := range actions {
 			t.Run(who+" "+act.name, func(t *testing.T) {
 				s := newSettingsScene(t)
 				if act.setup != nil {
 					act.setup(s)
 				}
-				before := s.sb.Calls
-				a := s.do(who, act.args)
-				verbtest.Want(t, a, codes[i])
-				if codes[i] != obs.OK && s.sb.Calls != before {
-					t.Errorf("a refused call changed Supabase")
-				}
-				if act.name == "delete" && s.who[who].HumanID == "" && codes[i] == obs.OK {
-					if s.sb.Calls != before || s.sb.S.Status == store.StatusDeleting {
-						t.Errorf("a bot asked for deletion and Supabase changed")
-					}
-					if r := a.Render(); !strings.Contains(r, "Not done: only a human can ask for this workspace to be deleted") ||
-						!strings.Contains(r, "on the website") || len(s.desk()) != 1 {
-						t.Errorf("no desk request for the human, or not said:\n%s", r)
-					}
-				}
-				if codes[i] == obs.RankRequired {
-					r := a.Render()
-					if !strings.Contains(r, "rank ") || !strings.Contains(r, "desk op=file") {
-						t.Errorf("the refusal names no rank or no desk route:\n%s", r)
-					}
-				}
+				verbtest.Want(t, s.do(who, act.args), obs.OK)
 			})
 		}
 	}
@@ -144,35 +105,29 @@ func TestSettingsWhoMayDoWhat(t *testing.T) {
 
 func TestSettingsChangeIsRecordedWithWhy(t *testing.T) {
 	s := newSettingsScene(t)
-	a := s.do("chief", verb.Args{"name": "Money", "slug": "Money-Team", "description": "Invoices.", "why": "renamed by the team"})
+	a := s.do("tyrant", verb.Args{"name": "Money", "slug": "Money-Team", "description": "Invoices.", "why": "renamed by the team"})
 	verbtest.Want(t, a, obs.OK)
 	r := a.Render()
 	for _, w := range []string{`name: "Finance" → "Money"`, `slug: "finance" → "money-team"`, "description: (none) → \"Invoices.\"",
-		"old address acme/finance", "library op=workspace", "slug=finance", "Override"} {
-		if w == "Override" {
-			if strings.Contains(r, "override") {
-				t.Errorf("a settings change is the Chief of Staff's own, not an override:\n%s", r)
-			}
-			continue
-		}
+		"old address acme/finance", "library op=workspace", "slug=finance"} {
 		if !strings.Contains(r, w) {
 			t.Errorf("answer lacks %q:\n%s", w, r)
 		}
 	}
 	if s.sb.S.Name != "Money" || s.sb.S.Slug != "money-team" || s.sb.S.Description != "Invoices." {
-		t.Fatalf("Supabase: %+v", s.sb.S)
+		t.Fatalf("settings store: %+v", s.sb.S)
 	}
 	rows := s.trail()
 	if len(rows) != 3 {
 		t.Fatalf("want three trail rows, got %+v", rows)
 	}
 	for _, row := range rows {
-		if row.Why != "renamed by the team" || row.PrincipalID != "p_chief" || row.Kind != store.StructWorkspace {
+		if row.Why != "renamed by the team" || row.PrincipalID != store.TyrantID || row.Kind != store.StructWorkspace {
 			t.Errorf("trail row: %+v", row)
 		}
 	}
 	// The same change again changes nothing and records nothing.
-	verbtest.Want(t, s.do("chief", verb.Args{"name": "Money"}), obs.OK)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"name": "Money"}), obs.OK)
 	if n := len(s.trail()); n != 3 {
 		t.Errorf("an unchanged value was recorded: %d rows", n)
 	}
@@ -181,10 +136,10 @@ func TestSettingsChangeIsRecordedWithWhy(t *testing.T) {
 func TestSettingsDryRunsChangeNothing(t *testing.T) {
 	s := newSettingsScene(t)
 	for _, args := range []verb.Args{
-		{"name": "Money"}, {"slug": "money"}, {"description": "x"}, {"archive": true},
+		{"name": "Money"}, {"slug": "money"}, {"description": "x"}, {"archive": true}, {"items_kept": "30d"},
 	} {
 		args["dry_run"] = true
-		a := s.do("chief", args)
+		a := s.do("tyrant", args)
 		verbtest.Want(t, a, obs.OK)
 		if !strings.Contains(a.Render(), "dry run") {
 			t.Errorf("%v: no dry run said:\n%s", args, a.Render())
@@ -194,12 +149,12 @@ func TestSettingsDryRunsChangeNothing(t *testing.T) {
 		t.Fatalf("a dry run changed something: calls %d archived %v trail %d", s.sb.Calls, s.archived(), len(s.trail()))
 	}
 	// A dry run still refuses what the change would refuse.
-	verbtest.Want(t, s.do("chief", verb.Args{"slug": "sales", "dry_run": true}), obs.Conflict)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"slug": "sales", "dry_run": true}), obs.Conflict)
 	verbtest.Want(t, s.do("human", verb.Args{"delete": true, "confirm": "nope", "dry_run": true}), obs.BadRequest)
 	a := s.do("human", verb.Args{"delete": true, "confirm": "finance", "dry_run": true})
 	verbtest.Want(t, a, obs.OK)
 	if !strings.Contains(a.Render(), "dry run") || s.sb.S.Status == store.StatusDeleting || len(s.trail()) != 0 {
-		t.Fatalf("the human's dry run of a deletion changed something:\n%s", a.Render())
+		t.Fatalf("dry run of deletion changed something:\n%s", a.Render())
 	}
 }
 
@@ -218,7 +173,7 @@ func TestSettingsSlugs(t *testing.T) {
 		{"money", obs.OK, `slug: "finance" → "money"`},
 	} {
 		s := newSettingsScene(t)
-		a := s.do("chief", verb.Args{"slug": c.slug})
+		a := s.do("tyrant", verb.Args{"slug": c.slug})
 		verbtest.Want(t, a, c.code)
 		if !strings.Contains(a.Render(), c.says) {
 			t.Errorf("slug %s: answer lacks %q:\n%s", c.slug, c.says, a.Render())
@@ -227,7 +182,7 @@ func TestSettingsSlugs(t *testing.T) {
 	// Taken by another workspace between the check and the change.
 	s := newSettingsScene(t)
 	s.sb.TakeOnChange = "money"
-	verbtest.Want(t, s.do("chief", verb.Args{"slug": "money"}), obs.Conflict)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"slug": "money"}), obs.Conflict)
 	if s.sb.S.Slug != "finance" || len(s.trail()) != 0 {
 		t.Fatalf("the race left a change: %s, %d rows", s.sb.S.Slug, len(s.trail()))
 	}
@@ -240,49 +195,73 @@ func TestSettingsArgumentsAreChecked(t *testing.T) {
 		{"description": strings.Repeat("d", 301)}, {"description": "a\rb"},
 		{"archive": true, "name": "x"},
 		{"confirm": "finance"}, {"delete": false, "confirm": "finance"}, {"archive": true, "delete": true, "confirm": "finance"},
+		{"delete": true}, {"delete": true, "confirm": ""},
+		{"items_kept": "0d"}, {"items_kept": "never"}, {"items_kept": "90d", "name": "Money"},
 	} {
-		verbtest.Want(t, s.do("chief", args), obs.BadRequest)
+		verbtest.Want(t, s.do("tyrant", args), obs.BadRequest)
 	}
-	// The slug typed back is the human's step: a human's deletion without
-	// it is refused when it runs.
-	for _, args := range []verb.Args{{"delete": true}, {"delete": true, "confirm": ""}} {
-		verbtest.Want(t, s.do("human", args), obs.BadRequest)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"name": strings.Repeat("é", 100)}), obs.OK)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"description": strings.Repeat("é", 300)}), obs.OK)
+}
+
+func TestItemsKept(t *testing.T) {
+	s := newSettingsScene(t)
+	r := s.do("tyrant", verb.Args{})
+	verbtest.Want(t, r, obs.OK)
+	has(t, r.Render(), "items_kept: forever")
+
+	a := s.do("tyrant", verb.Args{"items_kept": "90d"})
+	verbtest.Want(t, a, obs.OK)
+	has(t, a.Render(), "items_kept 90d (was forever)", "undo:       library op=workspace items_kept=forever")
+
+	r = s.do("human", verb.Args{})
+	verbtest.Want(t, r, obs.OK)
+	has(t, r.Render(), "items_kept: 90d")
+
+	// Same value again changes nothing.
+	same := s.do("tyrant", verb.Args{"items_kept": "90d"})
+	verbtest.Want(t, same, obs.OK)
+	has(t, same.Render(), "nothing: items_kept is already 90d")
+	if len(s.trail()) != 1 {
+		t.Fatalf("want 1 trail row, got %d", len(s.trail()))
 	}
-	verbtest.Want(t, s.do("chief", verb.Args{"name": strings.Repeat("é", 100)}), obs.OK)
-	verbtest.Want(t, s.do("chief", verb.Args{"description": strings.Repeat("é", 300)}), obs.OK)
+
+	// Reset back to forever.
+	verbtest.Want(t, s.do("human", verb.Args{"items_kept": "forever"}), obs.OK)
+	has(t, s.do("tyrant", verb.Args{}).Render(), "items_kept: forever")
 }
 
 func TestArchiveRefusesChangesUntilBroughtBack(t *testing.T) {
 	s := newSettingsScene(t)
-	a := s.do("chief", verb.Args{"archive": true, "why": "the project is over"})
+	a := s.do("tyrant", verb.Args{"archive": true, "why": "the project is over"})
 	verbtest.Want(t, a, obs.OK)
 	if !s.archived() || s.sb.S.ArchivedAt == nil {
-		t.Fatal("not archived in the file and in Supabase")
+		t.Fatal("not archived in the file and in the settings store")
 	}
 	// Archiving again is a change like any other, and refused.
-	verbtest.Want(t, s.do("chief", verb.Args{"archive": true}), obs.WorkspaceArchived)
-	// Every change is refused, saying since when, by whom and who brings it back.
-	for _, args := range []verb.Args{{"name": "Money"}, {"description": "x"}, {"slug": "money"}} {
-		r := s.do("chief", args)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"archive": true}), obs.WorkspaceArchived)
+	// Every change is refused, saying since when and how to bring it back.
+	for _, args := range []verb.Args{{"name": "Money"}, {"description": "x"}, {"slug": "money"}, {"items_kept": "30d"}} {
+		r := s.do("tyrant", args)
 		verbtest.Want(t, r, obs.WorkspaceArchived)
-		for _, w := range []string{"archived at", "by chief", "library op=workspace archive=false", "settings page"} {
+		for _, w := range []string{"archived at", "by tyrant", "library op=workspace archive=false"} {
 			if !strings.Contains(r.Render(), w) {
 				t.Errorf("archived refusal lacks %q:\n%s", w, r.Render())
 			}
 		}
 	}
 	// Reading works; the read says it is archived.
-	r := s.do("working", verb.Args{})
+	r := s.do("tyrant", verb.Args{})
 	verbtest.Want(t, r, obs.OK)
 	if !strings.Contains(r.Render(), "ARCHIVED at") {
 		t.Errorf("the settings do not say archived:\n%s", r.Render())
 	}
 	// Deletion works while archived, and its cancellation.
 	verbtest.Want(t, s.do("human", verb.Args{"delete": true, "confirm": "finance"}), obs.OK)
-	verbtest.Want(t, s.do("chief", verb.Args{"delete": false}), obs.OK)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"delete": false}), obs.OK)
 	// Brought back by the human; changes work again.
 	verbtest.Want(t, s.do("human", verb.Args{"archive": false}), obs.OK)
-	verbtest.Want(t, s.do("chief", verb.Args{"name": "Money"}), obs.OK)
+	verbtest.Want(t, s.do("tyrant", verb.Args{"name": "Money"}), obs.OK)
 	got := []string{}
 	for _, row := range s.trail() {
 		got = append(got, row.Target+":"+row.Before+">"+row.After)
@@ -297,19 +276,19 @@ func TestArchiveRefusesChangesUntilBroughtBack(t *testing.T) {
 // other, though the other's copy of the file was taken before.
 func TestArchiveRacesAWriteOnAnotherMachine(t *testing.T) {
 	s := newSettingsScene(t)
-	verbtest.Want(t, s.Do(s.B, s.who["chief"], s.v, "workspace", verb.Args{}), obs.OK) // B holds a copy now
-	verbtest.Want(t, s.Do(s.A, s.who["chief"], s.v, "workspace", verb.Args{"archive": true}), obs.OK)
-	a := s.Do(s.B, s.who["chief"], s.v, "workspace", verb.Args{"description": "late"})
+	verbtest.Want(t, s.Do(s.B, s.who["tyrant"], s.v, "workspace", verb.Args{}), obs.OK) // B holds a copy now
+	verbtest.Want(t, s.Do(s.A, s.who["tyrant"], s.v, "workspace", verb.Args{"archive": true}), obs.OK)
+	a := s.Do(s.B, s.who["tyrant"], s.v, "workspace", verb.Args{"description": "late"})
 	verbtest.Want(t, a, obs.WorkspaceArchived)
 	if s.sb.S.Description != "" {
-		t.Fatal("the late write reached Supabase")
+		t.Fatal("the late write reached the settings store")
 	}
 }
 
 func TestDeletionRequestAndCancel(t *testing.T) {
 	s := newSettingsScene(t)
-	verbtest.Want(t, s.do("chief", verb.Args{"delete": false}), obs.Conflict) // nothing to cancel
-	a := s.do("human", verb.Args{"delete": true, "confirm": "finance", "why": "the team moved"})
+	verbtest.Want(t, s.do("tyrant", verb.Args{"delete": false}), obs.Conflict) // nothing to cancel
+	a := s.do("tyrant", verb.Args{"delete": true, "confirm": "finance", "why": "the workspace is done"})
 	verbtest.Want(t, a, obs.OK)
 	deletes := s.Clock.Now().Add(30 * 24 * time.Hour).UTC().Format("2006-01-02 15:04 UTC")
 	if !strings.Contains(a.Render(), deletes) || s.sb.S.Status != store.StatusDeleting || s.forgotten != 1 {
@@ -320,77 +299,20 @@ func TestDeletionRequestAndCancel(t *testing.T) {
 	if n := len(s.trail()); n != 1 {
 		t.Fatalf("a repeated request was recorded: %d rows", n)
 	}
-	r := s.do("librarian", verb.Args{})
+	r := s.do("tyrant", verb.Args{})
 	if !strings.Contains(r.Render(), "DELETION REQUESTED") {
 		t.Errorf("the settings do not say deletion was requested:\n%s", r.Render())
 	}
-	verbtest.Want(t, s.do("chief", verb.Args{"delete": false}), obs.OK)
+	verbtest.Want(t, s.do("human", verb.Args{"delete": false}), obs.OK)
 	if s.sb.S.Status != store.StatusActive || s.forgotten != 3 {
 		t.Fatalf("cancel: %s forgotten %d", s.sb.S.Status, s.forgotten)
 	}
 	// Past the grace period, cancelling is refused.
 	verbtest.Want(t, s.do("human", verb.Args{"delete": true, "confirm": "finance"}), obs.OK)
 	s.Clock.Advance(31 * 24 * time.Hour)
-	r = s.do("chief", verb.Args{"delete": false})
+	r = s.do("tyrant", verb.Args{"delete": false})
 	verbtest.Want(t, r, obs.Conflict)
 	if !strings.Contains(r.Render(), "30 days") {
 		t.Errorf("refusal: %s", r.Render())
 	}
-}
-
-func (s *settingsScene) desk() []store.DeskRequest {
-	return verbtest.Read(s.World, func(ctx context.Context, conn *sql.Conn) ([]store.DeskRequest, error) {
-		d, _, err := store.DeskList(ctx, conn, store.DeskFilter{OpenOnly: true, Limit: 100})
-		return d, err
-	})
-}
-
-// Only the human asks for deletion or makes the workspace public (the
-// owner, 2026-12-10). A Chief of Staff told to by injected text gets a
-// desk request for the human and a plain "not done", whatever it sends;
-// asking again files no second request. The human still does both.
-func TestOnlyTheHumanPublishesOrDeletes(t *testing.T) {
-	s := newSettingsScene(t)
-	for _, args := range []verb.Args{
-		{"visibility": "public", "confirm": "finance"}, {"visibility": "public"}, {"visibility": "public", "confirm": "wrong"},
-	} {
-		a := s.do("chief", args)
-		verbtest.Want(t, a, obs.OK)
-		r := a.Render()
-		for _, w := range []string{"Not done: only a human can make this workspace public", "left on the desk for them as d1", "on the website", "desk op=list"} {
-			if !strings.Contains(r, w) {
-				t.Errorf("%v: answer lacks %q:\n%s", args, w, r)
-			}
-		}
-		if strings.Contains(r, "confirm=finance") {
-			t.Errorf("the answer hands the bot the slug to type back:\n%s", r)
-		}
-	}
-	a := s.do("chief", verb.Args{"delete": true, "confirm": "finance"})
-	verbtest.Want(t, a, obs.OK)
-	if r := a.Render(); !strings.Contains(r, "Not done: only a human can ask for this workspace to be deleted") || !strings.Contains(r, "d2") {
-		t.Errorf("deletion answer:\n%s", r)
-	}
-	if s.sb.Calls != 0 || s.sb.S.Visibility != store.VisibilityPrivate || s.sb.S.Status == store.StatusDeleting ||
-		s.fileVisibility() != "" || len(s.trail()) != 0 || s.forgotten != 0 {
-		t.Fatalf("a bot's call changed the workspace: calls %d visibility %s status %s", s.sb.Calls, s.sb.S.Visibility, s.sb.S.Status)
-	}
-	d := s.desk()
-	if len(d) != 2 || d[0].FiledBy != "p_chief" || !strings.Contains(d[0].Ask, "make this workspace public") ||
-		!strings.Contains(d[1].Ask, "deleted") || d[0].Why != "the human asked for it" {
-		t.Fatalf("desk: %+v", d)
-	}
-	// The human does both, and the bot's neighbouring powers stay.
-	verbtest.Want(t, s.do("human", goPublic), obs.OK)
-	if s.sb.S.Visibility != store.VisibilityPublic {
-		t.Fatal("the human could not make it public")
-	}
-	a = s.do("chief", goPrivate)
-	verbtest.Want(t, a, obs.OK)
-	if r := a.Render(); strings.Contains(r, "confirm=finance") || !strings.Contains(r, "only the human makes the workspace public again") {
-		t.Errorf("going private offers a bot an undo it cannot make:\n%s", r)
-	}
-	verbtest.Want(t, s.do("human", verb.Args{"delete": true, "confirm": "finance"}), obs.OK)
-	verbtest.Want(t, s.do("chief", verb.Args{"delete": false}), obs.OK)
-	verbtest.Want(t, s.do("chief", verb.Args{"archive": true}), obs.OK)
 }

@@ -7,10 +7,8 @@ columns:
 indexes:
   CREATE INDEX fin_leads_name ON fin_leads (name)
 Rules: none on this table
-custodian: you
-Grants held by: finance-bot
 last change of shape: create index by you, just now
 
-where:  area finance · custodian you
+where:  area finance
 next:   record op=sql sql="SELECT * FROM fin_leads" · record op=status table=fin_leads
 fill in: record op=describe table=fin_leads description=…  (replace each … or <…> first)

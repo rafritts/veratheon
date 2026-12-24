@@ -1,11 +1,9 @@
 package unified
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -60,9 +58,7 @@ func New(cfg Config) *Server {
 	}
 
 	if eng := cfg.App.Engine(); eng != nil {
-		all := vmcp.Verbs(eng.Signer, library.Config{
-			Codes:  eng,
-			MCPURL: fmt.Sprintf("http://127.0.0.1:%d/mcp", cfg.App.Port()),
+		all := vmcp.Verbs(eng.ConfirmKey, library.Config{
 			Copies: eng.Store,
 		}, doc.Config{Blobs: eng.Blobs})
 		for _, v := range all {
@@ -88,45 +84,13 @@ func New(cfg Config) *Server {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c, err := ResolveCaller(r.Header, s.hostToken, s.app.Engine())
 	if err != nil && s.hostToken != "" {
-		allowed := false
-		if obs.CodeOf(err) == obs.NoCredential && r.Method == http.MethodPost {
-			allowed = allowsUnauthenticatedRPC(r)
-		}
-		if !allowed {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusUnauthorized)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-			return
-		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
 	}
 	r = r.WithContext(context.WithValue(r.Context(), callerCtxKey{}, c))
 	s.httpHand.ServeHTTP(w, r)
-}
-
-func allowsUnauthenticatedRPC(r *http.Request) bool {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64*1024))
-	if err != nil {
-		return false
-	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-	var rpc struct {
-		Method string `json:"method"`
-		Params struct {
-			Name      string         `json:"name"`
-			Arguments map[string]any `json:"arguments"`
-		} `json:"params"`
-	}
-	if json.Unmarshal(body, &rpc) != nil {
-		return false
-	}
-	if rpc.Method == "initialize" || rpc.Method == "notifications/initialized" {
-		return true
-	}
-	if rpc.Method == "tools/call" && rpc.Params.Name == "enter" {
-		op, _ := rpc.Params.Arguments["op"].(string)
-		return op == "redeem" || op == "request"
-	}
-	return false
 }
 
 func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
@@ -137,16 +101,11 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 
 	// 6 Core multiplexer verbs (always exposed).
 	s.addCoreTool(ms, "enter",
-		"Orient yourself: unified status block (briefing/status), chaptered guide, open devices, or workspace code redeem.",
-		[]string{"briefing", "status", "guide", "devices", "redeem", "help"},
+		"Orient yourself: unified status block (briefing/status), chaptered guide, or open devices.",
+		[]string{"briefing", "status", "guide", "devices", "help"},
 		map[string]any{
 			"topic":   map[string]any{"type": "string"},
 			"session": map[string]any{"type": "string"},
-			"code":    map[string]any{"type": "string"},
-			"name":    map[string]any{"type": "string"},
-			"model":   map[string]any{"type": "string"},
-			"wants":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-			"reason":  map[string]any{"type": "string"},
 		},
 		s.handleEnter,
 	)
@@ -227,7 +186,7 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 
 	// Workspace verbs (exposed dynamically when a workspace is attached).
 	if includeWorkspace {
-		wsOrder := []string{"look", "find", "note", "doc", "source", "record", "desk", "comment", "issue", "queue", "library", "staff", "watch", "batch"}
+		wsOrder := []string{"look", "find", "note", "doc", "source", "record", "comment", "issue", "queue", "library", "watch", "batch"}
 		for _, name := range wsOrder {
 			if v, ok := s.wsVerbs[name]; ok {
 				s.addWorkspaceTool(ms, v)
@@ -359,10 +318,6 @@ func (s *Server) callWorkspaceVerb(ctx context.Context, c Caller, verbName, opNa
 }
 
 func (s *Server) runWorkspaceOp(ctx context.Context, c Caller, v verb.Verb, built mcpserver.BuiltCall, raw map[string]any) answer.Answer {
-	cred := workspace.Credential{HumanID: "local-owner"}
-	if c.PAT != nil {
-		cred = workspace.Credential{PAT: c.PAT}
-	}
 	eng := s.app.Engine()
 	wop := verb.WorkspaceOp(v, built.Op, built.Work)
 	waiter := verb.Waiter{Now: time.Now, Sleep: verb.Sleep}
@@ -374,7 +329,7 @@ func (s *Server) runWorkspaceOp(ctx context.Context, c Caller, v verb.Verb, buil
 	}
 	return waiter.Run(ctx, built.Work.Wait, workspace.Request{
 		WorkspaceID: c.WorkspaceID,
-		Credential:  cred,
+		Credential:  workspace.Credential{},
 		Verb:        v.Name,
 		Op:          built.Op.Name,
 		RequestID:   built.RequestID,

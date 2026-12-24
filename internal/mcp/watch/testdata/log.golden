@@ -1,15 +1,15 @@
 watch op=log: 9 calls · all recorded time · newest first · page 1 of 1
-  filtered to: bot runner
+  filtered to: who tyrant
   calls 1–9 of 9 (UTC):
-    11-26 10:20:00  runner          note write      ops/incidents  ok · 1 row changed · N ms
-    11-26 10:20:00  runner          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
-    11-26 10:00:00  runner          desk file       desk  ok · N ms
-    11-26 10:00:00  runner          note write      ops/incidents  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  runner          note write      ops/incidents  refused (no_write_grant) · N ms · missing write on ops/
-    11-26 10:00:00  runner          note read       ops/runbook  ok · N ms
-    11-26 10:00:00  runner          note read       ops/runbook  ok · N ms
-    11-26 10:00:00  runner          note read       ops/runbook  ok · N ms
-    11-26 09:00:00  runner          enter request   ok · N ms
+    11-26 10:20:00  tyrant          note write      ops/incidents  ok · 1 row changed · N ms
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note write      ops/incidents  refused (rule_broken) · N ms · missing Rule 1 on folder ops/ (title)
+    11-26 10:00:00  tyrant          note read       ops/runbook  ok · N ms
+    11-26 10:00:00  tyrant          note read       ops/runbook  ok · N ms
+    11-26 10:00:00  tyrant          note read       ops/runbook  ok · N ms
+    11-26 09:00:00  tyrant          note write      ops/runbook  ok · 1 row changed · N ms
   reads reach the trail with the next write or within 60 seconds, so the latest minute of reads may not be counted yet
 
-next:   watch op=refusals bot=@runner · watch op=stats bot=@runner
+next:   watch op=refusals who=@tyrant · watch op=stats who=@tyrant

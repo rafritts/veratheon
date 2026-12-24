@@ -32,13 +32,13 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
 const maxAnswerBytes = 8<<10 + 4<<10
 
 // env is a World with a blob store served over HTTP, the doc verb over it,
-// and the bots most tests need.
+// and the credentials most tests need.
 type env struct {
 	*verbtest.World
-	blobs          *memblobs.Store
-	srv            *httptest.Server
-	verb           verb.Verb
-	sales, finance workspace.Credential
+	blobs         *memblobs.Store
+	srv           *httptest.Server
+	verb          verb.Verb
+	tyrant, human workspace.Credential
 }
 
 func newEnv(t *testing.T) *env {
@@ -49,8 +49,8 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(srv.Close)
 	b.SetBase(srv.URL)
 	return &env{World: w, blobs: b, srv: srv, verb: New(Config{Blobs: b}),
-		sales:   w.Redeem("sales-bot", store.KindBot, store.RankWorking),
-		finance: w.Redeem("finance-bot", store.KindBot, store.RankWorking),
+		tyrant: w.Tyrant(),
+		human:  w.Human(),
 	}
 }
 
@@ -82,7 +82,7 @@ func (e *env) do(cred workspace.Credential, op string, args verb.Args) answer.An
 		a = verbtest.BuildRefusal(err)
 	} else {
 		req.Target = work.Target
-		a = e.A.Svc.Do(context.Background(), req, workspace.Op{Mutates: o.Mutates || work.Mutates, Run: verb.Gated(e.verb, o, work.Run), After: work.After})
+		a = e.A.Svc.Do(context.Background(), req, verb.WorkspaceOp(e.verb, o, work))
 	}
 	if n := len(a.Render()); n > maxAnswerBytes {
 		e.T.Errorf("doc op=%s answered %d bytes, over the %d budget", op, n, maxAnswerBytes)

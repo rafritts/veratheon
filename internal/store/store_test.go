@@ -50,23 +50,16 @@ func TestANewFileIsSeededPerSection9(t *testing.T) {
 		what string
 		q    string
 	}{
-		{"everyone group, built in", `SELECT count(*) FROM v_groups WHERE name = 'everyone' AND builtin = 1`},
+		{"tyrant principal", `SELECT count(*) FROM v_principals WHERE id = 'tyrant' AND kind = 'agent'`},
+		{"human principal", `SELECT count(*) FROM v_principals WHERE id = 'human' AND kind = 'human'`},
 		{"general area and folder", `SELECT count(*) FROM v_areas WHERE name = 'general' AND folder = 'general/'`},
-		{"home area", `SELECT count(*) FROM v_areas WHERE name = 'home' AND folder = 'home/'`},
-		{"guests area", `SELECT count(*) FROM v_areas WHERE name = 'guests' AND folder = 'guests/'`},
-		{"write on general to everyone", `SELECT count(*) FROM v_grants WHERE group_name = 'everyone' AND level = 'write' AND on_kind = 'area' AND target = 'general'`},
 		{"issues area, no tables", `SELECT count(*) FROM v_areas WHERE name = 'issues' AND folder = 'issues/' AND table_prefix IS NULL`},
 		{"queues area, no tables", `SELECT count(*) FROM v_areas WHERE name = 'queues' AND folder = 'queues/' AND table_prefix IS NULL`},
-		{"write on issues to everyone", `SELECT count(*) FROM v_grants WHERE group_name = 'everyone' AND level = 'write' AND on_kind = 'area' AND target = 'issues'`},
-		{"custody of every built-in folder with the librarian", `SELECT count(*) = 5 FROM v_custody WHERE kind = 'folder' AND custodian IS NULL AND target IN ('general/', 'home/', 'guests/', 'issues/', 'queues/')`},
 	}
 	for _, c := range checks {
 		if count(t, conn, c.q) != 1 {
 			t.Errorf("missing: %s", c.what)
 		}
-	}
-	if n := count(t, conn, `SELECT count(*) FROM v_grants`); n != 2 {
-		t.Errorf("a new file has exactly two Grants, got %d", n)
 	}
 
 	// Preparing again is a no-op: one query, nothing changed.
@@ -74,8 +67,8 @@ func TestANewFileIsSeededPerSection9(t *testing.T) {
 	if err != nil || keep {
 		t.Fatalf("prepare a current file: keep=%v err=%v", keep, err)
 	}
-	if n := count(t, conn, `SELECT count(*) FROM v_groups`); n != 1 {
-		t.Fatalf("seed ran twice: %d groups", n)
+	if n := count(t, conn, `SELECT count(*) FROM v_areas`); n != 3 {
+		t.Fatalf("seed ran twice: %d areas", n)
 	}
 }
 
@@ -156,64 +149,29 @@ func TestMeta(t *testing.T) {
 	}
 }
 
-func TestPrincipalsCredentialsCodesNotes(t *testing.T) {
+func TestPrincipalsAndNotes(t *testing.T) {
 	ctx := context.Background()
 	conn := open(t)
 	if _, err := Prepare(ctx, conn, false); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	bot := Principal{ID: "p1", Name: "Writer", Kind: KindBot, Rank: RankWorking, CreatedAt: now}
-	if err := InsertPrincipal(ctx, conn, bot); err != nil {
-		t.Fatal(err)
+	if _, err := PrincipalByID(ctx, conn, TyrantID); err != nil {
+		t.Fatalf("seeded tyrant: %v", err)
 	}
-	if name, _ := FreeName(ctx, conn, "writer"); name != "writer-2" {
-		t.Fatalf("names compare without case: got %q", name)
-	}
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "p2", Name: "x", Kind: KindGuest, Rank: RankWorking, CreatedAt: now}); err == nil {
-		t.Fatal("a guest has no rank; the table must refuse one")
-	}
-	h, err := EnsureHuman(ctx, conn, "sb-user", now)
-	if err != nil || h.Rank != RankHuman || h.Name != "human" {
+	h, err := EnsureHuman(ctx, conn, HumanID, now)
+	if err != nil || h.Kind != KindHuman || h.Name != HumanName {
 		t.Fatalf("human: %+v %v", h, err)
 	}
-	if again, _ := EnsureHuman(ctx, conn, "sb-user", now); again.Name != "human" {
+	if again, _ := EnsureHuman(ctx, conn, HumanID, now); again.Name != HumanName {
 		t.Fatal("a human is recorded once")
 	}
-	groups, _ := GroupsOf(ctx, conn, bot)
-	if len(groups) != 1 || groups[0] != GroupEveryone {
-		t.Fatalf("a team bot is in everyone: %v", groups)
-	}
 
-	cred := Credential{Hash: "h1", PrincipalID: "p1", CreatedAt: now, LapsesAt: now.Add(time.Hour)}
-	if err := InsertCredential(ctx, conn, cred); err != nil {
-		t.Fatal(err)
-	}
-	got, err := CredentialByHash(ctx, conn, "h1")
-	if err != nil || !got.LapsesAt.Equal(cred.LapsesAt) || got.Lapsed(now) || !got.Lapsed(now.Add(time.Hour)) {
-		t.Fatalf("credential: %+v %v", got, err)
-	}
-	if _, err := CredentialByHash(ctx, conn, "nope"); obs.CodeOf(err) != obs.NotFound {
-		t.Fatalf("unknown hash: %v", err)
-	}
-
-	code := Code{Hash: "c1", Makes: RankNone, Groups: []string{"g"}, Purpose: "p", CreatedAt: now, LapsesAt: now.Add(5 * time.Minute)}
-	if err := InsertCode(ctx, conn, code); err != nil {
-		t.Fatal(err)
-	}
-	taken, err := TakeCode(ctx, conn, "c1", now)
-	if err != nil || taken.Makes != RankNone || len(taken.Groups) != 1 {
-		t.Fatalf("take code: %+v %v", taken, err)
-	}
-	if _, err := TakeCode(ctx, conn, "c1", now); obs.CodeOf(err) != obs.NotFound {
-		t.Fatalf("a code is taken once: %v", err)
-	}
-
-	n, err := InsertNote(ctx, conn, "general/a", "A", "one", "p1", now)
+	n, err := InsertNote(ctx, conn, "general/a", "A", "one", TyrantID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := InsertNote(ctx, conn, "general/a", "A", "dup", "p1", now); obs.CodeOf(err) != obs.Conflict {
+	if _, err := InsertNote(ctx, conn, "general/a", "A", "dup", TyrantID, now); obs.CodeOf(err) != obs.Conflict {
 		t.Fatalf("second note at a path: %v", err)
 	}
 	n.Body = "two"

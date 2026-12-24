@@ -10,30 +10,29 @@ import (
 // The arguments ops share. One name means one thing on every op, so the
 // merged schema in the tool list stays short.
 var (
-	argBot     = verb.Arg{Name: "bot", Type: verb.String, Summary: "A bot: @runner."}
-	argGroup   = verb.Arg{Name: "group", Type: verb.String, Summary: "Bots in this group."}
+	argWho     = verb.Arg{Name: "who", Type: verb.String, Summary: "A caller: @tyrant or @human."}
 	argVerb    = verb.Arg{Name: "verb", Type: verb.String, Summary: `"note" or "note write".`}
 	argTarget  = verb.Arg{Name: "target", Type: verb.String, Summary: "A path or folder/."}
-	argOutcome = verb.Arg{Name: "outcome", Type: verb.String, Summary: "ok, refused (by a Grant, a rank, a Rule or a cap), invalid (refused because the call could not run as sent: bad arguments, rows that would not go in), retry, failed, override (a bot by rank), human (the human's own calls)."}
+	argOutcome = verb.Arg{Name: "outcome", Type: verb.String, Summary: "ok, refused (by a Rule or a cap), invalid (refused because the call could not run as sent: bad arguments, rows that would not go in), retry, failed, human (the human's own calls)."}
 	argSince   = verb.Arg{Name: "since", Type: verb.String, Summary: "24h, 7d, 2026-11-20, last."}
 	argUntil   = verb.Arg{Name: "until", Type: verb.String, Summary: "As since."}
-	argAt      = verb.Arg{Name: "at", Type: verb.String, Summary: "A path, folder/ or table x."}
+	argAt      = verb.Arg{Name: "at", Type: verb.String, Summary: "A path, folder/, table x or area x."}
 	argPage    = verb.Arg{Name: "page", Type: verb.Integer, Summary: "Page, from 1."}
 	argDays    = verb.Arg{Name: "days", Type: verb.Integer, Summary: "Days counted as long."}
 )
 
-// filterArgs are the trail filters of log, refusals and stats.
-var filterArgs = []verb.Arg{argBot, argGroup, argVerb, argTarget, argOutcome, argSince, argUntil}
+// filterArgs are the trail filters of log and stats.
+var filterArgs = []verb.Arg{argWho, argVerb, argTarget, argOutcome, argSince, argUntil}
 
-// botName reads a bot= argument: "@runner" or "runner"; "" when not sent.
-func botName(args verb.Args, name string) (string, error) {
+// callerName reads a who= argument: "@tyrant", "tyrant", "@human", "human"; "" when not sent.
+func callerName(args verb.Args, name string) (string, error) {
 	s, err := args.String(name)
 	if err != nil {
 		return "", err
 	}
 	s = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "@"))
 	if strings.ContainsAny(s, " \t\n/#@") {
-		return "", obs.Ef(obs.BadRequest, nil, "argument %s must name one bot, such as @runner", name)
+		return "", obs.Ef(obs.BadRequest, nil, "argument %s must name one caller, such as @tyrant or @human", name)
 	}
 	return s, nil
 }

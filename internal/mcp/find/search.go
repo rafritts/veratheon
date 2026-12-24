@@ -16,15 +16,15 @@ import (
 
 var searchOp = verb.Op{
 	Name:    "search",
-	Summary: "Search everything you may read (notes, Conventions, docs, tables and their rows, pointers, bots, groups, comments, your desk requests) by words or a sentence, best first, with the matching lines.",
+	Summary: "Search the workspace (notes, Conventions, docs, tables and their rows, pointers, comments, issues, queue items) by words or a sentence, best first, with the matching lines.",
 	Args: []verb.Arg{
 		{Name: "q", Type: verb.String, Summary: "Words, a sentence, \"an exact phrase\", a number, or a start* of a word. At most 500 bytes.", Example: "refund annual plans"},
-		{Name: "kind", Type: verb.String, Summary: "note, convention, doc, table, row, pointer, bot, guest, group, comment, desk, issue or item (a queue item); several split by commas."},
+		{Name: "kind", Type: verb.String, Summary: "note, convention, doc, table, row, pointer, comment, issue or item (a queue item); several split by commas."},
 		{Name: "area", Type: verb.String, Summary: "Only this area; area=library is the Conventions."},
 		{Name: "under", Type: verb.List, Summary: "Only notes and docs under one of these folders: runbooks/outage/; -archive/ leaves a folder out."},
 		{Name: "current", Type: verb.Boolean, Summary: "true: leave out stale material (archived areas, archive and drafts folders, notes replaced by another)."},
 		{Name: "table", Type: verb.String, Summary: "Only this table and its rows."},
-		{Name: "author", Type: verb.String, Summary: "Only what this bot changed last (or made): @juno, or me."},
+		{Name: "author", Type: verb.String, Summary: "Only what this principal changed last (or made): @tyrant, @human, or me."},
 		{Name: "since", Type: verb.String, Summary: "Changed at or after: 2026-03-01, 7d, 12h, 3 weeks, yesterday."},
 		{Name: "before", Type: verb.String, Summary: "Changed before: same forms as since."},
 		{Name: "in", Type: verb.List, Summary: "Where the words must be: title, path, body, rows."},
@@ -100,7 +100,7 @@ func run(ctx context.Context, tx *workspace.Tx, r request) (*result, *answer.Ref
 		return nil, nil, err
 	}
 	notExpr := search.Or(exprsOf(notTerms))
-	items, closed, err := s.items(ctx, ms, anyM, notExpr)
+	items, err := s.items(ctx, ms, anyM, notExpr)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -111,14 +111,13 @@ func run(ctx context.Context, tx *workspace.Tx, r request) (*result, *answer.Ref
 	if notExpr != "" {
 		also += " NOT " + notExpr
 	}
-	rows, closedRows, tooBig, err := s.rows(ctx, ms, also)
+	rows, tooBig, err := s.rows(ctx, ms, also)
 	if err != nil {
 		return nil, nil, err
 	}
-	closed.merge(closedRows)
 	hits := append(items, rows...)
 	s.order(ctx, hits)
-	res := &result{s: s, matches: ms, related: related, hits: hits, closed: closed, tooBig: tooBig}
+	res := &result{s: s, matches: ms, related: related, hits: hits, tooBig: tooBig}
 	res.page()
 	if err := res.prepare(ctx); err != nil {
 		return nil, nil, err
@@ -151,9 +150,7 @@ func (s *searcher) check() *answer.Refusal {
 		if _, ok := s.tables[r.table]; !ok {
 			names := make([]string, 0, len(s.tables))
 			for n := range s.tables {
-				if s.tableReadable(n) {
-					names = append(names, n)
-				}
+				names = append(names, n)
 			}
 			return s.notFound("table", "There is no table called "+r.table+".", r.table, names)
 		}
@@ -170,7 +167,7 @@ func (s *searcher) check() *answer.Refusal {
 			for _, x := range s.people.All() {
 				names = append(names, x.Name)
 			}
-			return s.notFound("author", "No bot or guest here is called "+r.author+".", r.author, names)
+			return s.notFound("author", "No one here is called "+r.author+".", r.author, names)
 		}
 		s.authors = map[string]bool{p.ID: true}
 	}

@@ -6,9 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
-	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/store"
 )
 
@@ -53,21 +50,8 @@ func (s *session) references(ctx context.Context) (string, error) {
 			by = append(by, "  "+Ref(r.FromID)+" (issue)")
 		}
 	}
-	gate := grantcheck.NewGate(tx)
-	hidden := 0
 	for _, n := range notes {
-		ok, err := gate.Readable(n.Path)
-		if err != nil {
-			return "", err
-		}
-		if !ok {
-			hidden++
-			continue
-		}
 		by = append(by, "  #"+n.Path+" (note)")
-	}
-	if hidden > 0 {
-		by = append(by, fmt.Sprintf("  and %s you do not have the Grant to read", answer.Count(hidden, "note")))
 	}
 	if len(by) > 0 {
 		if b.Len() > 0 {
@@ -96,16 +80,13 @@ func (s *session) nowNamed(ctx context.Context, r store.WorkRef) string {
 	switch r.ToKind {
 	case "note":
 		if n, err := store.NoteInfoByID(ctx, tx.Conn, id); err == nil {
-			if !tx.May(grants.Read, grants.Item(n.Path)) {
-				return r.Written + "  note you do not have the Grant to read"
-			}
 			if w, _, _ := strings.Cut(r.Written, " "); w != "#"+n.Path {
 				return fmt.Sprintf("%s  now note #%s · call: note op=read path=%s", r.Written, n.Path, n.Path)
 			}
 			return fmt.Sprintf("%s  note · call: note op=read path=%s", r.Written, n.Path)
 		}
 	case "doc":
-		if d, err := store.DocInfoByID(ctx, tx.Conn, id); err == nil && tx.May(grants.Read, grants.Item(d.Path)) {
+		if d, err := store.DocInfoByID(ctx, tx.Conn, id); err == nil {
 			return fmt.Sprintf("%s  doc #%s · call: doc op=read path=%s", r.Written, d.Path, d.Path)
 		}
 	case "issue":
@@ -113,25 +94,13 @@ func (s *session) nowNamed(ctx context.Context, r store.WorkRef) string {
 			return fmt.Sprintf("%s  issue, %s: %s · call: issue op=read id=%d", r.Written, Words(i.Status), quote(i.Title, 60), i.ID)
 		}
 	case "table", "row":
-		table, _, _ := strings.Cut(r.ToKey, "/")
-		if !tx.May(grants.Read, grants.Table(table)) {
-			return r.Written + "  " + r.ToKind + " of a table you do not have the Grant to read"
-		}
 		return r.Written + "  " + r.ToKind + " · call: look at=" + r.Written
 	case "queue":
 		if q, err := store.QueueByName(ctx, tx.Conn, r.ToKey); err == nil && q.RemovedAt.IsZero() {
-			if !tx.May(grants.Read, grants.Folder(q.Folder())) {
-				return r.Written + "  queue you do not have the Grant to read"
-			}
 			return fmt.Sprintf("%s  queue · call: queue op=read queue=%s", r.Written, q.Name)
 		}
 	case "item":
-		// An item on the stuck pile was once said to name
-		// nothing, as items had no case here.
 		if it, err := store.QueueItemByID(ctx, tx.Conn, id); err == nil {
-			if !tx.May(grants.Read, grants.Folder(store.FolderQueue+it.Queue+"/")) {
-				return r.Written + "  item of a queue you do not have the Grant to read"
-			}
 			title := ""
 			if it.Title != "" {
 				title = ": " + quote(it.Title, 60)

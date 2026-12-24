@@ -36,7 +36,6 @@ type result struct {
 	matches  []match
 	related  []string
 	hits     []hit
-	closed   hidden
 	tooBig   []string
 	shown    []shown
 	from, to int // the page, from 1, inclusive; to < from when empty
@@ -44,21 +43,15 @@ type result struct {
 	rowsHeld int64
 	blind    []store.SearchEntry // docs with little or no text, when nothing was found
 	looser   *looser
-	near     []nearWord // index words near those that matched nothing
-	show     string     // how much of each hit: showPaths, showLines or showFull
-	// hiddenWho is who answers for the area holding the most hidden
-	// matches, and the groups holding a Grant there.
-	hiddenWho string
-	lineup    []int       // indexes into hits, alike ones folded: what pages are cut from
-	alike     map[int]int // how many hits fold into a hit, by its index
+	near     []nearWord  // index words near those that matched nothing
+	show     string      // how much of each hit: showPaths, showLines or showFull
+	lineup   []int       // indexes into hits, alike ones folded: what pages are cut from
+	alike    map[int]int // how many hits fold into a hit, by its index
 	// outside is the words no hit holds that something outside the filters
 	// does, by position; unsearched names what a word in nothing may still
 	// be in.
 	outside    map[int]bool
 	unsearched string
-	// guests is how many guests the caller may see, counted when the
-	// search asks for bots or names guests (see guests.go).
-	guests int
 }
 
 // shown is one hit on the page, with what it says beyond its entry.
@@ -70,7 +63,6 @@ type shown struct {
 	little   bool      // a doc with little text for its size
 	on       string    // what a comment's thread is on
 	alike    int       // hits titled alike folded into this one
-	purpose  string    // a bot's or group's purpose, when no line of it matched
 	brief    bool      // shown as paths: past the first page of a search shown whole
 	said     *saidLine // a comment in its open threads holding the words
 }
@@ -144,21 +136,13 @@ func (res *result) prepare(ctx context.Context) error {
 				max, width = min(len(terms), 3), passageWidth
 			}
 			h.passages = search.Passages(text, terms, max, width)
-			switch {
-			case len(h.passages) == 0 && (h.e.Kind == kindBot || h.e.Kind == kindGroup):
-				// A roster (kind=guest, no words) says what each is for.
-				first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-				h.purpose = clipped(first, lineWidth)
-			case len(h.passages) == 0 && h.e.Extra != "" && anyCovered(h.e.Extra, terms):
+			if len(h.passages) == 0 && h.e.Extra != "" && anyCovered(h.e.Extra, terms) {
 				h.extra = clipped(h.e.Extra, extraWidth)
 			}
 		}
 		var err error
 		switch h.e.Kind {
 		case kindNote, kindDoc:
-			if s.visitor() {
-				break // threads are the team's own talk
-			}
 			if h.threads, err = store.OpenThreadsOn(ctx, conn, h.e.Kind, h.e.Name); err != nil {
 				return err
 			}
@@ -176,15 +160,6 @@ func (res *result) prepare(ctx context.Context) error {
 	}
 	res.counts = s.counts
 	res.rowsHeld = s.rowsHeld
-	if s.r.guestsPointed() {
-		var err error
-		if res.guests, err = s.countGuests(ctx); err != nil {
-			return err
-		}
-	}
-	if err := res.hiddenAbout(ctx); err != nil {
-		return err
-	}
 	if err := res.explainWords(ctx); err != nil {
 		return err
 	}

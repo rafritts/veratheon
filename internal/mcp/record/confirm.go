@@ -15,8 +15,8 @@ import (
 
 // Confirmation codes for risky statements.
 //
-// A code is stateless: an HMAC, under a key derived from the PAT signing
-// secret, over the workspace, the caller, the exact statement text, a
+// A code is stateless: an HMAC-SHA256, under the confirmation key, over the
+// workspace, the caller, the exact statement text, a
 // fingerprint of the rows the statement would change (their keys and
 // values before) and an expiry ten minutes on. The preview therefore
 // writes nothing to the file, and any machine can check the code. Because

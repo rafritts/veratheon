@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -17,9 +16,8 @@ import (
 
 var structureOp = verb.Op{
 	Name:    "structure",
-	Summary: "The shape of the workspace: areas, prefixes, tables, Rules, groups, custodians; where it is inconsistent; and who changed the structure since= (default 7d).",
+	Summary: "The shape of the workspace: areas, prefixes, tables, Rules; where it is inconsistent; and what changed in the structure since= (default 7d).",
 	Args:    []verb.Arg{argSince},
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -33,27 +31,15 @@ var structureOp = verb.Op{
 
 // shape is what the workspace is made of, read once.
 type shape struct {
-	areas   []store.Area
-	groups  []store.Group
-	grants  []store.Grant
-	custody []store.Custody
-	rules   []rules.Rule
-	tables  map[string]string // name → area
+	areas  []store.Area
+	rules  []rules.Rule
+	tables map[string]string // name → area
 }
 
 func readShape(ctx context.Context, tx *workspace.Tx) (shape, error) {
 	var s shape
 	var err error
 	if s.areas, err = store.Areas(ctx, tx.Conn); err != nil {
-		return s, err
-	}
-	if s.groups, err = store.Groups(ctx, tx.Conn); err != nil {
-		return s, err
-	}
-	if s.grants, err = store.AllGrants(ctx, tx.Conn); err != nil {
-		return s, err
-	}
-	if s.custody, err = store.AllCustody(ctx, tx.Conn); err != nil {
 		return s, err
 	}
 	if s.rules, err = rules.InForce(ctx, tx.Conn); err != nil {
@@ -84,10 +70,7 @@ func structure(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.A
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	odd, err := inconsistencies(ctx, tx, people, s)
-	if err != nil {
-		return answer.Answer{}, err
-	}
+	odd := inconsistencies(s)
 	live := 0
 	for _, a := range s.areas {
 		if !a.Archived {
@@ -95,9 +78,9 @@ func structure(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.A
 		}
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "watch op=structure: %s (%d archived) · %s · %s · %s in force · %s · %s · %s",
-		count(int64(live), "area"), len(s.areas)-live, count(int64(len(s.groups)), "group"), count(int64(len(s.grants)), "Grant"),
-		count(int64(len(s.rules)), "Rule"), count(int64(len(s.custody)), "custody row"), count(int64(len(s.tables)), "table"),
+	fmt.Fprintf(&b, "watch op=structure: %s (%d archived) · %s in force · %s · %s",
+		count(int64(live), "area"), len(s.areas)-live,
+		count(int64(len(s.rules)), "Rule"), count(int64(len(s.tables)), "table"),
 		count(int64(len(odd)), "inconsistency"))
 	fmt.Fprintf(&b, "\n  areas (%s):", ofTotal(min(live, MaxList), live))
 	shown := 0
@@ -110,17 +93,8 @@ func structure(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.A
 			break
 		}
 		shown++
-		b.WriteString("\n    " + s.areaLine(ctx, tx, people, a))
+		b.WriteString("\n    " + s.areaLine(a))
 	}
-	var gl []string
-	for _, g := range s.groups {
-		ms, err := groupSize(ctx, tx, people, g.Name)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		gl = append(gl, fmt.Sprintf("%s (%d, %s)", g.Name, ms, count(int64(s.grantsTo(g.Name)), "Grant")))
-	}
-	fmt.Fprintf(&b, "\n  groups (members, Grants): %s", orNone(capJoin(gl, 8)))
 	fmt.Fprintf(&b, "\n  inconsistencies (%s):", ofTotal(min(len(odd), MaxList), len(odd)))
 	if len(odd) == 0 {
 		b.WriteString(" none found: every check below came back clean")
@@ -131,20 +105,16 @@ func structure(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.A
 		}
 		b.WriteString("\n    " + o)
 	}
-	if si := standIns(s); len(si) > 0 {
-		fmt.Fprintf(&b, "\n  no custodian named, so %s answers (%d): %s · to name one: library op=custody on=<folder/> to=@bot",
-			people.Custodian(tx, ""), len(si), capJoin(si, 6))
-	}
-	b.WriteString("\n  checked: custodians evicted, Grants to evicted bots, Grants and Rules on what is gone, groups with no members, tables outside every area")
+	b.WriteString("\n  checked: Rules on archived or missing areas, Rules on unregistered tables, tables outside every area")
 	if err := structureChanges(ctx, tx, people, &b, spec); err != nil {
 		return answer.Answer{}, err
 	}
 	tx.Count(obs.Counts{RowsReturned: int64(shown + len(odd))})
-	return answer.Answer{Body: b.String(), Next: []answer.Call{answer.C("watch", "tree"), answer.C("watch", "grants"),
+	return answer.Answer{Body: b.String(), Next: []answer.Call{answer.C("watch", "tree"),
 		answer.C("library", "view"), answer.C("watch", "log", "verb", "library", "since", "7d")}}, nil
 }
 
-func (s shape) areaLine(ctx context.Context, tx *workspace.Tx, people *roster.People, a store.Area) string {
+func (s shape) areaLine(a store.Area) string {
 	line := a.Folder + "  area " + a.Name
 	if a.TablePrefix != "" {
 		n := 0
@@ -162,41 +132,8 @@ func (s shape) areaLine(ctx context.Context, tx *workspace.Tx, people *roster.Pe
 			rs++
 		}
 	}
-	gs := 0
-	for _, g := range s.grants {
-		if (g.OnKind == "area" && g.Target == a.Name) || (g.OnKind == "folder" && strings.HasPrefix(g.Target, a.Folder)) {
-			gs++
-		}
-	}
-	line += fmt.Sprintf(" · %s · %s", count(int64(rs), "Rule"), count(int64(gs), "Grant"))
-	if loc, err := locate.Path(ctx, tx, people, a.Folder); err == nil {
-		line += " · custodian " + loc.Custodian
-	}
+	line += fmt.Sprintf(" · %s", count(int64(rs), "Rule"))
 	return line
-}
-
-func (s shape) grantsTo(group string) int {
-	n := 0
-	for _, g := range s.grants {
-		if g.Group == group {
-			n++
-		}
-	}
-	return n
-}
-
-func groupSize(ctx context.Context, tx *workspace.Tx, people *roster.People, name string) (int, error) {
-	ids, _, err := groupMembers(ctx, tx, people, name)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, id := range ids {
-		if p, ok := byID(people, id); ok && !p.Evicted {
-			n++
-		}
-	}
-	return n, nil
 }
 
 // structureChanges lists the changes to the structure in the window, each

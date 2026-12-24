@@ -10,5 +10,5 @@ Send the bytes in one request, exactly as below, then commit. Nothing is filed u
 
 then file it: doc op=commit upload=u<UPLOAD-ID> path=general/reports/annual.docx size=13654 type=application/vnd.openxmlformats-officedocument.wordprocessingml.document description="The annual report"
 
-where:  area general · custodian the human (there is no librarian or Chief of Staff)
+where:  area general
 next:   doc op=commit upload=u<UPLOAD-ID> path=general/reports/annual.docx size=13654 type=application/vnd.openxmlformats-officedocument.wordprocessingml.document description="The annual report"

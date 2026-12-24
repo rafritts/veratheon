@@ -14,10 +14,7 @@ var searchTextQuery = map[string]string{
 	"doc":     `SELECT coalesce(text, '') FROM v_docs WHERE id = CAST(? AS INTEGER)`,
 	"table":   `SELECT description FROM v_tables WHERE name = ?`,
 	"pointer": `SELECT description FROM v_pointers WHERE id = CAST(? AS INTEGER)`,
-	"bot":     `SELECT purpose FROM v_principals WHERE id = ?`,
-	"group":   `SELECT purpose FROM v_groups WHERE name = ?`,
 	"comment": `SELECT body FROM v_comments WHERE id = CAST(? AS INTEGER)`,
-	"desk":    `SELECT ask || char(10) || why || char(10) || note FROM v_desk WHERE id = CAST(? AS INTEGER)`,
 	// As the index holds it (v_issues_search_update): the text, then every
 	// comment of the discussion.
 	"issue": `SELECT i.body || coalesce(char(10) || (SELECT group_concat(text, char(10)) FROM (

@@ -19,7 +19,8 @@ import (
 func TestARefusalAtTheSizeCapIsStillLogged(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	full := Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
 		if _, err := store.InsertNote(ctx, tx.Conn, "general/half", "", "x", tx.Caller.ID, tx.Now); err != nil {
 			return answer.Answer{}, err

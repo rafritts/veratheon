@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,10 +16,10 @@ import (
 
 var showOp = verb.Op{
 	Name:    "show",
-	Summary: "Look at the workspace, or at=<folder, note or doc path, area, table, @bot, @group or #reference>. Shows a view and the calls that go deeper, never a whole listing; a note of up to 3 KB whole.",
+	Summary: "Look at the workspace, or at=<folder, note or doc path, area, table, or #reference>. Shows a view and the calls that go deeper, never a whole listing; a note of up to 3 KB whole.",
 	Args: []verb.Arg{
-		{Name: "at", Type: verb.String, Summary: "What to look at. Leave it out to see the whole workspace as you can touch it."},
-		{Name: "from", Type: verb.Integer, Summary: "In a folder or group with more than fits, how many to skip."},
+		{Name: "at", Type: verb.String, Summary: "What to look at. Leave it out to see the whole workspace."},
+		{Name: "from", Type: verb.Integer, Summary: "In a folder with more than fits, how many to skip."},
 	},
 	Unknown: unknownShow,
 	Build:   buildShow,
@@ -45,7 +44,7 @@ func buildShow(args verb.Args) (verb.Work, error) {
 	case at[0] == '@' || at[0] == '#':
 		var ok bool
 		if ref, ok = refs.ParseOne(at); !ok {
-			return verb.Work{}, obs.E(obs.BadRequest, "argument at is not a reference such as @sales-bot or #finance/q3-summary L21-34", nil)
+			return verb.Work{}, obs.E(obs.BadRequest, "argument at is not a reference such as @tyrant or #general/plan L21-34", nil)
 		}
 	case at == "/":
 		at = ""
@@ -74,10 +73,9 @@ func buildShow(args verb.Args) (verb.Work, error) {
 type viewer struct {
 	tx     *workspace.Tx
 	people *roster.People
-	gate   *grantcheck.Gate
-	notes  []store.NoteInfo // every live note, by path; filtered per view
+	notes  []store.NoteInfo // every live note, by path
 	docs   []store.Doc      // every live doc, by path, without text
-	from   int              // how many entries of a folder or group to skip
+	from   int              // how many entries of a folder to skip
 }
 
 func newViewer(ctx context.Context, tx *workspace.Tx) (*viewer, error) {
@@ -93,27 +91,18 @@ func newViewer(ctx context.Context, tx *workspace.Tx) (*viewer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &viewer{tx: tx, people: people, gate: grantcheck.NewGate(tx), notes: all, docs: docs}, nil
+	return &viewer{tx: tx, people: people, notes: all, docs: docs}, nil
 }
 
-// under splits the notes under folder into those the caller may read and
-// a count of the rest.
-func (v *viewer) under(folder string) (seen []store.NoteInfo, hidden int, err error) {
+// under returns the notes under folder.
+func (v *viewer) under(folder string) []store.NoteInfo {
+	var seen []store.NoteInfo
 	for _, n := range v.notes {
-		if !strings.HasPrefix(n.Path, folder) {
-			continue
-		}
-		ok, err := v.gate.Readable(n.Path)
-		if err != nil {
-			return nil, 0, err
-		}
-		if ok {
+		if strings.HasPrefix(n.Path, folder) {
 			seen = append(seen, n)
-		} else {
-			hidden++
 		}
 	}
-	return seen, hidden, nil
+	return seen
 }
 
 // place answers at= for anything that is not a reference: a folder, an
@@ -165,9 +154,6 @@ func (v *viewer) place(ctx context.Context, at string, from int) (answer.Answer,
 			return v.folder(ctx, path+"/", from)
 		}
 	}
-	if home := v.tx.Caller.HomeFolder(); home == path+"/" {
-		return v.folder(ctx, home, from)
-	}
 	if !strings.Contains(path, "/") {
 		if a, ok, err := v.pointer(ctx, path); err != nil || ok {
 			return a, err
@@ -179,13 +165,10 @@ func (v *viewer) place(ctx context.Context, at string, from int) (answer.Answer,
 	return v.nothingAt(ctx, path)
 }
 
-// nothingAt refuses a name that is nothing, offering the closest names the
-// caller could have seen: readable notes, their folders, and areas.
+// nothingAt refuses a name that is nothing, offering the closest names in
+// the workspace: notes, their folders, and areas.
 func (v *viewer) nothingAt(ctx context.Context, path string) (answer.Answer, error) {
-	seen, _, err := v.under("")
-	if err != nil {
-		return answer.Answer{}, err
-	}
+	seen := v.under("")
 	names := map[string]bool{}
 	for _, n := range seen {
 		names[n.Path] = true

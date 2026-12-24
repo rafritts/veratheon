@@ -17,10 +17,10 @@ const maxVocabScan = 20000
 // match is what one term of the query matched.
 type match struct {
 	term search.Term
-	df   int // items holding it where in= looks, readable or not
-	// rowsDF is how many indexed rows hold it, readable or not, when rows
-	// are searched: a floor when rowsMore. rowTables is how many in each
-	// table, complete unless rowsMore.
+	df   int // items holding it where in= looks
+	// rowsDF is how many indexed rows hold it, when rows are searched: a
+	// floor when rowsMore. rowTables is how many in each table, complete
+	// unless rowsMore.
 	rowsDF    int64
 	rowsMore  bool
 	rowTables map[int64]int64
@@ -173,10 +173,9 @@ func (s *searcher) partialName(ctx context.Context, t search.Term) (map[int64]bo
 // nearSpelling is the index word nearest a misspelt one, tried only when
 // the word matches nothing at all: five letters or more, within
 // search.Reach edits and a quarter of its length, the same first letter,
-// held by the most items or rows, and matching something the caller may
-// read. A word only a closed area holds is never offered: the correction
-// would name what is in it. Another ending of the word, or the word cut
-// short or run on ("comet" and "come", "shorten" and "shorter"), is not a
+// held by the most items or rows, and matching something under the
+// request's filters. Another ending of the word, or the word cut short or
+// run on ("comet" and "come", "shorten" and "shorter"), is not a
 // misspelling of it.
 func (s *searcher) nearSpelling(ctx context.Context, t search.Term) (string, bool, error) {
 	if t.Phrase() || t.Prefix || t.Exact {
@@ -234,8 +233,8 @@ func plausibleFix(w, v string) bool {
 }
 
 // nearWords is up to n index words near w, nearest first, for a search
-// that found nothing: the workspace's own vocabulary, of what the caller
-// may read, by the rules a correction keeps to (plausibleFix).
+// that found nothing: the workspace's own vocabulary, matching under the
+// request's filters, by the rules a correction keeps to (plausibleFix).
 func (s *searcher) nearWords(ctx context.Context, t search.Term, n int) ([]string, error) {
 	w := t.Words[0]
 	reach := search.Reach(w)
@@ -268,7 +267,7 @@ func (s *searcher) nearVocab(ctx context.Context, w string, reach int) ([]store.
 const maxReadableChecks = 8
 
 // readableWords is up to n of the candidates, in order, that t does not
-// already match and that match something the caller may read.
+// already match and that match something under the request's filters.
 func (s *searcher) readableWords(ctx context.Context, t search.Term, near []store.VocabTerm, n int) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
@@ -294,7 +293,7 @@ func (s *searcher) readableWords(ctx context.Context, t search.Term, near []stor
 }
 
 // readable says whether a search for the one word w, under the request's
-// filters, shows the caller anything.
+// filters, matches anything.
 func (s *searcher) readable(ctx context.Context, w string) (bool, error) {
 	terms := search.Parse(w, 1).Terms
 	if len(terms) == 0 {
@@ -304,11 +303,11 @@ func (s *searcher) readable(ctx context.Context, w string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	items, _, err := s.items(ctx, ms, nil, "")
+	items, err := s.items(ctx, ms, nil, "")
 	if err != nil || len(items) > 0 {
 		return len(items) > 0, err
 	}
-	rows, _, _, err := s.rows(ctx, ms, "")
+	rows, _, err := s.rows(ctx, ms, "")
 	return len(rows) > 0, err
 }
 

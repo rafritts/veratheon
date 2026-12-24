@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
@@ -17,22 +15,21 @@ import (
 )
 
 var addOp = verb.Op{
-	Name:          "add",
-	NotForSupport: true,
-	Summary:       "Add items to a queue: payload= for one, items=[…] or from_sql= for up to 100, all or none unless partial=true. Needs read on the queue, and to be named by its adders Rule if it has one. A key already there adds nothing.",
+	Name:    "add",
+	Summary: "Add items to a queue: payload= for one, items=[…] or from_sql= for up to 100, all or none unless partial=true. A key already there adds nothing.",
 	Args: []verb.Arg{
 		{Name: "queue", Type: verb.String, Required: true, Summary: "The queue's name.", Example: "research"},
-		{Name: "payload", Type: verb.String, Summary: "What the taker needs: text or JSON, at most 8 KB. Reference big things (#sales/leads/1103) instead of copying them. The payload is a copy from when it was added: carry the key to look up what may change, copy what will not.", Example: `{"lead": "#sales_leads/1103"}`},
+		{Name: "payload", Type: verb.String, Summary: "What the taker needs: text or JSON, at most 8 KB. Reference big things (#general_leads/1103) instead of copying them. The payload is a copy from when it was added: carry the key to look up what may change, copy what will not.", Example: `{"lead": "#general_leads/1103"}`},
 		{Name: "title", Type: verb.String, Summary: "One line a person reads in lists; at most 200 bytes."},
 		{Name: "key", Type: verb.String, Summary: "Your name for the item, such as lead-1103: adding the same key again adds nothing, even after it is done."},
 		{Name: "not_before", Type: verb.String, Summary: "Not taken before this time (2026-12-01T09:00:00Z) or span (2h, 3d); at most 30 days."},
 		{Name: "items", Type: verb.List, Summary: `Several items: [{"payload":…, "title":…, "key":…, "not_before":…}], up to 100.`},
 		fromSQLArg,
 		{Name: "partial", Type: verb.Boolean, Summary: "With items=, add the ones that pass and list the ones refused, instead of adding none."},
-		{Name: "declare", Type: verb.String, Summary: "Break a Rule on the queue on purpose, saying why; recorded for the librarian."},
+		{Name: "declare", Type: verb.String, Summary: "Break a Rule on the queue on purpose, saying why; recorded in the audit trail."},
 	},
 	Mutates: true,
-	Example: []string{"queue", "research", "payload", `{"lead": "#sales_leads/1103"}`, "title", "Qualify Northwind", "key", "lead-1103"},
+	Example: []string{"queue", "research", "payload", `{"lead": "#general_leads/1103"}`, "title", "Qualify Northwind", "key", "lead-1103"},
 	Build: func(args verb.Args) (verb.Work, error) {
 		name, err := queueArg(args)
 		if err != nil {
@@ -105,18 +102,13 @@ var addOp = verb.Op{
 // and are not failures; an add that only met such keys changes nothing and
 // uploads nothing. args is the call as sent, for the declare= retry.
 func Add(ctx context.Context, tx *workspace.Tx, name string, ins []newItem, partial bool, declare string, args map[string]any) (answer.Answer, error) {
-	s, ref, err := open(ctx, tx, name, grants.Read)
-	if err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
-	may, ref, err := s.mayAdd(ctx, "")
+	s, ref, err := open(ctx, tx, name)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
 	if _, err := settle(ctx, tx, s.q); err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
 	var added []placed
 	var dups, refused []string
 	var stop *verdict
@@ -125,7 +117,7 @@ func Add(ctx context.Context, tx *workspace.Tx, name string, ins []newItem, part
 		if _, err := tx.Conn.ExecContext(ctx, `SAVEPOINT item`); err != nil {
 			return answer.Answer{}, obs.E(obs.Internal, "begin item savepoint", err)
 		}
-		p, err := put(ctx, tx, gate, s.q, in, nil, declare, "add")
+		p, err := put(ctx, tx, s.q, in, nil, declare, "add")
 		bad := ""
 		switch {
 		case err != nil && !partial:
@@ -181,7 +173,7 @@ func Add(ctx context.Context, tx *workspace.Tx, name string, ins []newItem, part
 		body := fmt.Sprintf("queue add %s: every key was already there; nothing was added, and nothing was written.\n  %s", s.q.Name, strings.Join(dups, "\n  "))
 		return answer.Answer{Body: body, Next: []answer.Call{answer.C("queue", "list")}}, nil
 	}
-	return s.addReceipt(ctx, added, dups, refused, checks, may)
+	return s.addReceipt(ctx, added, dups, refused, checks)
 }
 
 func brokenNames(v verdict) []string {
@@ -192,7 +184,7 @@ func brokenNames(v verdict) []string {
 	return out
 }
 
-func (s *session) addReceipt(ctx context.Context, added []placed, dups, refused []string, last verdict, may string) (answer.Answer, error) {
+func (s *session) addReceipt(ctx context.Context, added []placed, dups, refused []string, last verdict) (answer.Answer, error) {
 	tx, q := s.tx, s.q
 	w, err := s.where(ctx)
 	if err != nil {
@@ -215,7 +207,6 @@ func (s *session) addReceipt(ctx context.Context, added []placed, dups, refused 
 		changed += " · the queue is paused, so nothing is taken until it is resumed"
 	}
 	var checks answer.Checks
-	checks.Add("may add", may)
 	checks.Add("Rules", last.rulesFinding(tx.DryRun))
 	if r := addRefs(added); r != "" {
 		checks.Add("references", r)
@@ -242,13 +233,11 @@ func (s *session) addReceipt(ctx context.Context, added []placed, dups, refused 
 			undo = answer.C("queue", "drop", "items", "["+strings.Join(ids, ", ")+"]", "why", "…")
 		}
 		st.Undo = &undo
-		if !s.manages() {
-			st.UndoNote = "you may drop an item you added while nobody has taken it"
-		}
 	}
-	next := []answer.Call{answer.C("queue", "list"), answer.C("queue", "end", "queue", q.Name)}
-	if s.takes() {
-		next = append(next, answer.C("queue", "take", "queue", q.Name, "request_id", "<new>"))
+	next := []answer.Call{
+		answer.C("queue", "list"),
+		answer.C("queue", "end", "queue", q.Name),
+		answer.C("queue", "take", "queue", q.Name, "request_id", "<new>"),
 	}
 	return finish(tx, answer.Answer{Body: strings.Join(body, "\n"), Status: st, Next: next}), nil
 }

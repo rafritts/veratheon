@@ -15,9 +15,9 @@ import (
 
 	"github.com/rafritts/veratheon/internal/checkout"
 	"github.com/rafritts/veratheon/internal/host"
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/sqlite"
 	"github.com/rafritts/veratheon/internal/storage"
@@ -37,17 +37,7 @@ const wsID = "6f1c2b9e-1d2a-4b3c-8d4e-5f6a7b8c9d0e"
 
 var start = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 
-var secret = []byte("a test signing secret of 32+ bytes")
-
-var signer = func() *identity.PATSigner {
-	s, err := identity.NewPATSigner(secret)
-	if err != nil {
-		panic(err)
-	}
-	return s
-}()
-
-var testVerb = New(signer)
+var testVerb = New(verbtest.ConfirmKey)
 
 type clock struct {
 	mu  sync.Mutex
@@ -104,37 +94,8 @@ func (w *world) machine() machine {
 	return machine{mgr: mgr, svc: svc}
 }
 
-// redeem makes a principal and its PAT, as enter op=request does.
-func (w *world) redeem(name string, kind store.Kind, rank store.Rank) workspace.Credential {
-	t := w.t
-	t.Helper()
-	var token string
-	op := workspace.Op{Mutates: true, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
-		tok, hash, err := signer.Issue(tx.WorkspaceID)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		id := "p_" + name
-		if err := store.InsertPrincipal(ctx, tx.Conn, store.Principal{ID: id, Name: name, Kind: kind, Rank: rank, CreatedAt: tx.Now}); err != nil {
-			return answer.Answer{}, err
-		}
-		if err := store.InsertCredential(ctx, tx.Conn, store.Credential{Hash: hash, PrincipalID: id, CreatedAt: tx.Now}); err != nil {
-			return answer.Answer{}, err
-		}
-		tx.Became(id)
-		token = tok
-		return answer.Answer{Body: "ok"}, nil
-	}}
-	a := w.a.svc.Do(context.Background(), workspace.Request{WorkspaceID: wsID, Credential: workspace.Credential{Redeeming: true}, Verb: "enter", Op: "request"}, op)
-	if a.Refused() {
-		t.Fatalf("redeem: %s", a.Render())
-	}
-	pat, err := signer.Parse(token)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return workspace.Credential{PAT: &pat}
-}
+func (w *world) Tyrant() workspace.Credential { return workspace.Credential{} }
+func (w *world) Human() workspace.Credential  { return workspace.Credential{Human: true} }
 
 // setup changes the file directly, as the service, for what no verb does.
 func (w *world) setup(stmts ...string) {
@@ -257,7 +218,7 @@ func (w *world) run(m machine, cred workspace.Credential, verbName string, o ver
 		return answer.Answer{Refusal: r}
 	}
 	req.Target = work.Target
-	a := m.svc.Do(context.Background(), req, workspace.Op{Mutates: o.Mutates || work.Mutates, Run: verb.Gated(verb.Verb{Name: verbName}, o, work.Run), After: work.After})
+	a := m.svc.Do(context.Background(), req, verb.WorkspaceOp(verb.Verb{Name: verbName}, o, work))
 	if !a.Refused() && !req.DryRun {
 		w.searchAgrees()
 	}
@@ -267,7 +228,7 @@ func (w *world) run(m machine, cred workspace.Credential, verbName string, o ver
 	}
 	// Every call offered is one that exists today.
 	for _, m := range offered.FindAllStringSubmatch(text, -1) {
-		if m[1] == "desk" && m[2] == "file" || m[1] == "library" && (m[2] == "recover" || m[2] == "describe") {
+		if m[1] == "library" && (m[2] == "recover" || m[2] == "describe") {
 			continue
 		}
 		if m[1] != "record" {
@@ -379,25 +340,23 @@ func golden(t *testing.T, name string, a answer.Answer) {
 	}
 }
 
-// env is a world with the principals most tests need: a finance bot with
-// an area of its own, a sales bot with nothing there, and the librarian.
+// env is a world with seeded principals (tyrant and human) and two custom
+// areas (finance and hr) alongside the built-in general area.
 type env struct {
 	*world
-	fin, sales, lib workspace.Credential
+	tyrant, human workspace.Credential
 }
 
 func newEnv(t *testing.T) *env {
 	w := newWorld(t)
 	e := &env{world: w,
-		fin:   w.redeem("finance-bot", store.KindBot, store.RankWorking),
-		sales: w.redeem("sales-bot", store.KindBot, store.RankWorking),
-		lib:   w.redeem("librarian", store.KindBot, store.RankLibrarian),
+		tyrant: w.Tyrant(),
+		human:  w.Human(),
 	}
 	at := store.FormatTime(start)
 	w.setup(
 		`INSERT INTO v_areas (name, purpose, folder, table_prefix, created_at) VALUES ('finance', 'money', 'finance/', 'fin_', '`+at+`')`,
 		`INSERT INTO v_areas (name, purpose, folder, table_prefix, created_at) VALUES ('hr', 'people', 'hr/', 'hr_', '`+at+`')`,
-		`INSERT INTO v_grants (principal_id, level, on_kind, target, made_at) VALUES ('p_finance-bot', 'write', 'area', 'finance', '`+at+`')`,
 	)
 	return e
 }

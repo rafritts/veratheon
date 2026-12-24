@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -16,7 +14,7 @@ import (
 
 var removeOp = verb.Op{
 	Name:    "remove",
-	Summary: "Remove a note (needs manage, and based_on the version you read). It is hidden, not destroyed: note op=restore brings it back.",
+	Summary: "Remove a note (needs based_on the version you read). It is hidden, not destroyed: note op=restore brings it back.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "path", Type: verb.String, Required: true, Summary: "The note to remove."},
@@ -51,15 +49,12 @@ func runRemove(ctx context.Context, tx *workspace.Tx, path string, basedOn int) 
 		return answer.Answer{}, err
 	}
 	defer func() { a, err = s.touched(a, err) }()
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Manage, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := load(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	if !found {
-		return noSuchNote(ctx, tx, s.gate, path, func(c string) answer.Call { return answer.C("note", "status", "path", c) })
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call { return answer.C("note", "status", "path", c) })
 	}
 	if refusal, err := s.notMovedOn(ctx, cur, basedOn, "removed"); err != nil || refusal != nil {
 		return derefAnswer(refusal), err

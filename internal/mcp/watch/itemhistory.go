@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -87,7 +86,7 @@ func docLine(ctx context.Context, tx *workspace.Tx, people *roster.People, b *st
 	return nil
 }
 
-// tableHistory writes the headline and history of a bot-made table.
+// tableHistory writes the headline and history of a workspace table.
 func tableHistory(ctx context.Context, tx *workspace.Tx, people *roster.People, b *strings.Builder, name string) error {
 	rec, found, err := store.TableRecordByName(ctx, tx.Conn, name)
 	if err != nil {
@@ -145,14 +144,14 @@ func tableHistory(ctx context.Context, tx *workspace.Tx, people *roster.People, 
 
 // folderOfPlace is the folder a folder or area target stands for.
 func folderOfPlace(ctx context.Context, tx *workspace.Tx, pl place) (string, error) {
-	if pl.target.Kind == grants.KindArea {
-		a, err := store.AreaByName(ctx, tx.Conn, pl.target.Name)
+	if pl.kind == placeArea {
+		a, err := store.AreaByName(ctx, tx.Conn, pl.name)
 		if err != nil {
 			return "", err
 		}
 		return a.Folder, nil
 	}
-	return pl.target.Name, nil
+	return pl.name, nil
 }
 
 // folderHistory writes the headline of a folder or area and what changed

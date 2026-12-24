@@ -1,6 +1,6 @@
-queues (2) · you may take from 2
-  research     nothing waiting · 3 done (3 passed on to writing) · you take · One company. Done means a summary note under general/research/. · last added 09:00 UTC by @sales-bot, 3 in all
-  writing      4 waiting, oldest just now · you take
+queues (2)
+  research     nothing waiting · 3 done (3 passed on to writing) · One company. Done means a summary note under general/research/. · last added 09:00 UTC by @human, 3 in all
+  writing      4 waiting, oldest just now
 
 next:   queue op=read queue=research
 fill in: queue op=take queue=writing n=… request_id=<new>  (replace each … or <…> first)

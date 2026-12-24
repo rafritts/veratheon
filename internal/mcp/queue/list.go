@@ -5,18 +5,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
-	"github.com/rafritts/veratheon/internal/rules"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 var listOp = verb.Op{
 	Name:    "list",
-	Summary: "The queues you can see, one line each: what waits, what is taken, the stuck pile, and whether you may take. mine=true: the items you hold.",
+	Summary: "Every queue, one line each: what waits, what is taken, and the stuck pile. mine=true: the items you hold.",
 	Args: []verb.Arg{
 		{Name: "mine", Type: verb.Boolean, Summary: "true lists the items you hold, in every queue."},
 	},
@@ -34,17 +32,13 @@ var listOp = verb.Op{
 	},
 }
 
-// Seen is one queue as a list shows it to the caller.
+// Seen is one queue as a list shows it.
 type Seen struct {
 	Queue  store.Queue
 	Counts store.QueueCounts
-	Level  grants.Level // the most the caller holds on it: read, write or manage
-	// Override says Level comes from the Chief of Staff's rank, not a
-	// Grant: an override, recorded when used.
-	Override bool
 }
 
-// Visible is every queue the caller may read, with its counts.
+// Visible is every queue, with its counts and routes.
 func Visible(ctx context.Context, tx *workspace.Tx) ([]Seen, error) {
 	all, err := store.Queues(ctx, tx.Conn)
 	if err != nil {
@@ -57,23 +51,9 @@ func Visible(ctx context.Context, tx *workspace.Tx) ([]Seen, error) {
 	if err := store.AddQueueRoutes(ctx, tx.Conn, counts, ""); err != nil {
 		return nil, err
 	}
-	var out []Seen
-	for _, q := range all {
-		t := folder(q.Name)
-		if !tx.May(grants.Read, t) {
-			continue
-		}
-		lvl := grants.Read
-		if tx.May(grants.Manage, t) {
-			lvl = grants.Manage
-		} else if tx.May(grants.Write, t) {
-			lvl = grants.Write
-		}
-		d, err := tx.Decide(lvl, t)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, Seen{Queue: q, Counts: counts[q.Name], Level: lvl, Override: d.Override})
+	out := make([]Seen, len(all))
+	for k, q := range all {
+		out[k] = Seen{Queue: q, Counts: counts[q.Name]}
 	}
 	return out, nil
 }
@@ -89,8 +69,8 @@ func List(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		return answer.Answer{}, err
 	}
 	if len(seen) == 0 {
-		body := "No queue you can see. Queues are made with queue op=create, which needs manage on queues/."
-		return answer.Answer{Body: body, Next: []answer.Call{answer.C("enter", "guide", "topic", "work")}}, nil
+		body := "No queues yet. Queues are made with queue op=create."
+		return answer.Answer{Body: body, Next: []answer.Call{answer.C("queue", "create", "name", "…"), answer.C("enter", "guide", "topic", "work")}}, nil
 	}
 	var b strings.Builder
 	var next []answer.Call
@@ -100,21 +80,9 @@ func List(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gs, err := LoadGrants(ctx, tx)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	head, err := mayTake(ctx, tx, people, gs, seen)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	adders, err := addersRules(ctx, tx)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	fmt.Fprintf(&b, "queues (%d) · %s\n", len(seen), head)
+	fmt.Fprintf(&b, "queues (%d)\n", len(seen))
 	for _, s := range seen {
-		l := listLine(tx, people, s, adders[s.Queue.Name])
+		l := listLine(tx, people, s)
 		if s.Counts.Waiting+s.Counts.Later+s.Counts.Taken+s.Counts.Stuck == 0 {
 			last, err := lastAdded(ctx, tx, people, s.Queue.Name)
 			if err != nil {
@@ -122,34 +90,26 @@ func List(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 			}
 			l += " · " + last
 		}
-		if s.Override {
-			as, err := gs.Of(ctx, tx, s.Queue)
-			if err != nil {
-				return answer.Answer{}, err
-			}
-			takers, _ := accessLines(people, as)
-			l += " · takers by Grant: " + takers
-		}
 		if h := heldLine(tx, people, held[s.Queue.Name]); h != "" {
 			l += " · " + h
 		}
 		b.WriteString(l + "\n")
 		ready := s.Counts.Waiting > 0 && s.Queue.PausedAt.IsZero()
-		if ready && s.Level != grants.Read && len(next) == 0 {
+		if ready && len(next) == 0 {
 			next = append(next, answer.C("queue", "take", "queue", s.Queue.Name, "n", answer.Placeholder, "request_id", "<new>"))
 		}
-		if s.Counts.Waiting == 0 && s.Queue.PausedAt.IsZero() && s.Queue.EndedAt.IsZero() && s.Level != grants.Read && idle == "" {
+		if s.Counts.Waiting == 0 && s.Queue.PausedAt.IsZero() && s.Queue.EndedAt.IsZero() && idle == "" {
 			idle = s.Queue.Name
 		}
-		if s.Counts.Stuck > 0 && s.Level == grants.Manage && stuckIn == "" {
+		if s.Counts.Stuck > 0 && stuckIn == "" {
 			stuckIn = s.Queue.Name
 		}
 		if s.Counts.Stuck > 0 {
 			stuckQueues++
 		}
 	}
-	// Only while nothing waits for the caller anywhere: with work to
-	// take, the take is the next step, not a wait.
+	// Only while nothing waits anywhere: with work to take, the take is
+	// the next step, not a wait.
 	if idle != "" && len(next) == 0 {
 		fmt.Fprintf(&b, "wait: %s\n", waitsFor(idle))
 	}
@@ -171,8 +131,8 @@ func List(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	return answer.Answer{Body: strings.TrimRight(b.String(), "\n"), Next: next}, nil
 }
 
-// listLine is one queue's line: counts, then what the caller may do.
-func listLine(tx *workspace.Tx, people *roster.People, s Seen, adders *rules.Rule) string {
+// listLine is one queue's line: counts and description.
+func listLine(tx *workspace.Tx, people *roster.People, s Seen) string {
 	c, q := s.Counts, s.Queue
 	var parts []string
 	if !q.PausedAt.IsZero() {
@@ -202,14 +162,7 @@ func listLine(tx *workspace.Tx, people *roster.People, s Seen, adders *rules.Rul
 	if c.Done > 0 {
 		parts = append(parts, doneCount(c))
 	}
-	may := map[grants.Level]string{grants.Read: "you see it and add", grants.Write: "you take", grants.Manage: "you manage"}[s.Level]
-	if s.Level == grants.Read && adders != nil && !names(adders, tx.Caller) {
-		may = "you see it; only " + rules.AddersNamed(adders.Params.Who) + " and its takers add"
-	}
-	if s.Override {
-		may += " by your rank, as an override"
-	}
-	l := fmt.Sprintf("  %-12s %s · %s", q.Name, strings.Join(parts, " · "), may)
+	l := fmt.Sprintf("  %-12s %s", q.Name, strings.Join(parts, " · "))
 	if q.Description != "" {
 		l += " · " + shortDescription(q.Name, q.Description, 80)
 	}
@@ -235,7 +188,7 @@ func Mine(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	for _, it := range held {
 		lease := "lease until " + leaseEnd(tx.Now, it.LeaseUntil)
 		if !it.LeaseUntil.After(tx.Now) {
-			lease = "lease lapsed " + answer.Ago(tx.Now, it.LeaseUntil) + "; another bot may take it"
+			lease = "lease lapsed " + answer.Ago(tx.Now, it.LeaseUntil) + "; free to take"
 		}
 		l := fmt.Sprintf("  %-6s %s · %s", Short(it.ID), it.Queue, lease)
 		if it.Title != "" {
@@ -253,22 +206,15 @@ func Mine(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	return answer.Answer{Body: strings.TrimRight(b.String(), "\n"), Next: next}, nil
 }
 
-// Words is what a listing of areas says the queues area holds: the
-// queues the caller can see (every queue, for watch's overview) and their
-// work, in place of a count of notes.
-func Words(ctx context.Context, tx *workspace.Tx, every bool) (string, error) {
+// Words is what a listing of areas says the queues area holds: the queues
+// and their work, in place of a count of notes.
+func Words(ctx context.Context, tx *workspace.Tx, _ bool) (string, error) {
 	seen, err := Visible(ctx, tx)
-	if every {
-		seen, err = everyQueue(ctx, tx)
-	}
 	if err != nil {
 		return "", err
 	}
 	if len(seen) == 0 {
-		if every {
-			return "no queues yet · queue op=create", nil
-		}
-		return "no queue you can see · queue op=list", nil
+		return "no queues yet · queue op=create", nil
 	}
 	var waiting, taken, stuck int
 	for _, s := range seen {
@@ -277,25 +223,9 @@ func Words(ctx context.Context, tx *workspace.Tx, every bool) (string, error) {
 	return fmt.Sprintf("%s: %d waiting, %d taken, %d stuck · queue op=list", answer.Count(len(seen), "queue"), waiting, taken, stuck), nil
 }
 
-func everyQueue(ctx context.Context, tx *workspace.Tx) ([]Seen, error) {
-	all, err := store.Queues(ctx, tx.Conn)
-	if err != nil {
-		return nil, err
-	}
-	counts, err := store.AllQueueCounts(ctx, tx.Conn, tx.Now, "")
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Seen, len(all))
-	for k, q := range all {
-		out[k] = Seen{Queue: q, Counts: counts[q.Name], Level: grants.Manage}
-	}
-	return out, nil
-}
-
 // heldLine names who holds a queue's items under a live lease, with how
 // many and the soonest lease end; "" when nobody does. The count is
-// written as items: "held by vetter-1 1" read as a typo.
+// written as items.
 func heldLine(tx *workspace.Tx, people *roster.People, hs []store.QueueHolding) string {
 	if len(hs) == 0 {
 		return ""

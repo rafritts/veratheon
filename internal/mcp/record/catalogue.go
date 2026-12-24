@@ -13,17 +13,16 @@ import (
 )
 
 // SQLite's catalogue (sqlite_master, sqlite_schema) names every table in
-// the file: Veratheon's own and those of areas the caller holds nothing
-// on, with their CREATE statements. A bot reading it is shown the
-// catalogue it may see instead: in a select, each name of the catalogue is
-// replaced by a list of the catalogue's rows for the tables the caller may
-// read, so the statement runs as written over those rows. The guard closes
-// the real catalogue for every select, so a spelling not replaced here is
-// refused, not served; and a statement that is not a select (CREATE TABLE
-// … AS, INSERT … SELECT) may not name it at all.
+// the file, including Veratheon's own, with their CREATE statements. A
+// select reading it is shown only the workspace's user tables instead: each
+// name of the catalogue is replaced by a list of the catalogue's rows for
+// user tables, so the statement runs as written over those rows. The guard
+// closes the real catalogue for every select, so a spelling not replaced
+// here is refused, not served; and a statement that is not a select
+// (CREATE TABLE … AS, INSERT … SELECT) may not name it at all.
 
 // catalogueNote heads a result that read the catalogue.
-const catalogueNote = "The catalogue here shows only the tables you may read, never Veratheon's own; record op=tables lists them with their rows and areas."
+const catalogueNote = "The catalogue here shows only workspace tables, never Veratheon's own; record op=tables lists them with their rows and areas."
 
 var catalogueNames = map[string]bool{"sqlite_master": true, "sqlite_schema": true, "sqlite_temp_master": true, "sqlite_temp_schema": true}
 
@@ -68,7 +67,7 @@ func (s *session) catalogueSource(ctx context.Context, conn *sql.Conn) (string, 
 		if err := rows.Scan(&typ, &name, &table, &root, &text); err != nil {
 			return "", obs.E(obs.Internal, "scan the catalogue", err)
 		}
-		if reservedName(table) || reservedName(name) && !strings.HasPrefix(strings.ToLower(name), "sqlite_autoindex_") || !s.access.CanRead(table) {
+		if reservedName(table) || reservedName(name) && !strings.HasPrefix(strings.ToLower(name), "sqlite_autoindex_") {
 			continue
 		}
 		sqlText := "NULL"

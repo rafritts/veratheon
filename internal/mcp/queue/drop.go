@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,9 +16,8 @@ import (
 )
 
 var dropOp = verb.Op{
-	Name:          "drop",
-	NotForSupport: true,
-	Summary:       "Drop items that should not be done: each is finished as dropped, kept for the record and pruned like done items. Needs manage on the queue, or that you added it and nobody has taken it. why= is required.",
+	Name:    "drop",
+	Summary: "Drop items that should not be done: each is finished as dropped, kept for the record and pruned like done items. why= is required.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Summary: "The item: 482 or i482.", Example: "455"},
 		{Name: "items", Type: verb.List, Summary: "Several: [455, 456], up to 100, all or none; the undo of a queue op=add of many."},
@@ -81,11 +79,10 @@ func dropIDs(args verb.Args) ([]int64, error) {
 
 // dropped is what dropping one item did.
 type dropped struct {
-	s        *session
-	id       int64
-	changed  string
-	standing string
-	already  bool
+	s       *session
+	id      int64
+	changed string
+	already bool
 }
 
 // Drop finishes items as dropped, all or none.
@@ -104,14 +101,13 @@ func Drop(ctx context.Context, tx *workspace.Tx, ids []int64, why string) (answe
 		}
 		done = append(done, d)
 	}
-	var shorts, changed, standing []string
+	var shorts, changed []string
 	for _, d := range done {
 		if d.already {
 			continue
 		}
 		shorts = append(shorts, Short(d.id))
 		changed = append(changed, d.changed)
-		standing = append(standing, d.standing)
 	}
 	if len(shorts) == 0 {
 		tx.Unchanged()
@@ -127,42 +123,27 @@ func Drop(ctx context.Context, tx *workspace.Tx, ids []int64, why string) (answe
 		return answer.Answer{}, err
 	}
 	var checks answer.Checks
-	checks.Add("standing", strings.Join(dedupe(standing), "; "))
+	checks.Add("dropped", answer.Count(len(shorts), "item"))
 	if n := len(done) - len(shorts); n > 0 {
 		checks.Add("already dropped", fmt.Sprint(n))
 	}
-	st := &answer.Status{Did: "queue drop  " + strings.Join(shorts, ", "), Where: w, Changed: strings.Join(changed, " · "), Checked: checks}
-	if s.manages() {
-		undo := answer.C("queue", "requeue", "id", ID(done[0].id), "why", "…")
-		st.Undo = &undo
-		if len(shorts) > 1 {
-			st.UndoNote = "one queue op=requeue for each item"
-		}
-	} else {
-		st.NoUndo = "final for you: only " + s.managers(ctx) + " can requeue it; add it again with a new key if it was dropped by mistake"
+	undo := answer.C("queue", "requeue", "id", ID(done[0].id), "why", "…")
+	st := &answer.Status{Did: "queue drop  " + strings.Join(shorts, ", "), Where: w, Changed: strings.Join(changed, " · "), Checked: checks, Undo: &undo}
+	if len(shorts) > 1 {
+		st.UndoNote = "one queue op=requeue for each item"
 	}
 	return touched(finish(tx, answer.Answer{Status: st, Next: []answer.Call{answer.C("queue", "list")}}), nil, Touched{Queue: s.q.Name, Items: ids})
 }
 
 // dropOne drops one item, or says why it may not.
 func dropOne(ctx context.Context, tx *workspace.Tx, id int64, why string) (dropped, *answer.Answer, error) {
-	s, it, ref, err := loadItem(ctx, tx, id, grants.Read)
+	s, it, ref, err := loadItem(ctx, tx, id)
 	if err != nil || ref != nil {
 		return dropped{}, &answer.Answer{Refusal: ref}, err
 	}
 	d := dropped{s: s, id: id}
 	if err := settleItem(ctx, tx, s.q, &it); err != nil {
 		return d, nil, err
-	}
-	if d.standing, err = s.ownAdd(ctx, it); err != nil {
-		return d, nil, err
-	}
-	if d.standing == "" {
-		var ref *answer.Refusal
-		d.standing, ref, err = s.mayManage(ctx, "Dropping "+Short(id)+", which you did not add or which has been taken,")
-		if err != nil || ref != nil {
-			return d, &answer.Answer{Refusal: ref}, err
-		}
 	}
 	if !work.Open(it.State) {
 		if it.State == work.Dropped {

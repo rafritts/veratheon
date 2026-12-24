@@ -20,8 +20,6 @@ type loadReport struct {
 	read       int // lines that hold a note, read or not
 	bad        []string
 	dups       []string
-	noGrant    []string
-	grant      *answer.Refusal // the first missing Grant, in full
 	clashes    []string
 	unresolved []string
 	refs       int // references found, resolved or not
@@ -29,11 +27,10 @@ type loadReport struct {
 	broken     []brokenRule
 	checked    int // Rule checks made, one per Rule per note
 
-	folders   []string
-	counts    map[string]int // notes per folder
-	areas     []string
-	byArea    map[string]int
-	custodian string // when every note is in one area
+	folders []string
+	counts  map[string]int // notes per folder
+	areas   []string
+	byArea  map[string]int
 
 	bytes, lines, sources int
 }
@@ -57,7 +54,7 @@ func (r *loadReport) rule(res rules.Result, it loadItem) {
 
 // blocked says the load must be refused whole.
 func (r *loadReport) blocked(declare string) bool {
-	return len(r.bad)+len(r.dups)+len(r.noGrant)+len(r.clashes) > 0 || (len(r.broken) > 0 && declare == "")
+	return len(r.bad)+len(r.dups)+len(r.clashes) > 0 || (len(r.broken) > 0 && declare == "")
 }
 
 // examples is "3: a · b · c" with at most maxExamples shown.
@@ -83,7 +80,6 @@ func (r *loadReport) findings(declare string) []string {
 	add("lines that cannot be filed (over a limit or malformed)", r.bad)
 	add("paths sent twice", r.dups)
 	add("paths where a note already exists (a load only creates notes; replace one with note op=write)", r.clashes)
-	add("paths you hold no write Grant on", r.noGrant)
 	for _, b := range r.broken {
 		label := fmt.Sprintf("Rule %d on %s (%s), %s; notes that break it", b.rule.ID, b.rule.On, b.rule.Requires(), strings.TrimSuffix(b.wrong, "."))
 		if declare != "" {
@@ -130,8 +126,6 @@ func (r *loadReport) refusal(s *session, l loadArgs) answer.Answer {
 	switch {
 	case len(r.bad)+len(r.dups)+len(r.clashes) > 0:
 		ref.Fix = &fix
-	case len(r.noGrant) > 0:
-		ref.Code, ref.Missing, ref.Have, ref.Custodian, ref.Fix = r.grant.Code, r.grant.Missing, r.grant.Have, r.grant.Custodian, r.grant.Fix
 	case len(r.broken) > 0:
 		ref.Code = obs.RuleBroken
 		var missing []string
@@ -152,7 +146,7 @@ func (r *loadReport) refusal(s *session, l loadArgs) answer.Answer {
 
 // problemNotes counts the notes named by a blocking problem, each once.
 func (r *loadReport) problemNotes(declare string) int {
-	n := len(r.bad) + len(r.dups) + len(r.noGrant) + len(r.clashes)
+	n := len(r.bad) + len(r.dups) + len(r.clashes)
 	if declare == "" {
 		seen := map[string]bool{}
 		for _, b := range r.broken {
@@ -178,15 +172,15 @@ func (r *loadReport) answer(ctx context.Context, s *session, l loadArgs, id int6
 		st.Did += " into " + l.into
 	}
 	if len(r.areas) == 1 {
-		st.Where = "area " + r.areas[0] + " · custodian " + r.custodian
 		if r.areas[0] == "(no area)" {
-			st.Where = "no area · custodian " + r.custodian
+			st.Where = "no area"
+		} else {
+			st.Where = "area " + r.areas[0]
 		}
 	} else {
 		st.Where = "areas: " + r.areaLine()
 	}
 	st.Checked.Add("paths", fmt.Sprintf("%d new, none taken, none sent twice", n))
-	st.Checked.Add("Grants", "write on every path")
 	rulesLine := "none apply"
 	switch {
 	case len(r.broken) > 0:
@@ -198,7 +192,7 @@ func (r *loadReport) answer(ctx context.Context, s *session, l loadArgs, id int6
 		if tx.DryRun {
 			recorded = "would be recorded"
 		}
-		rulesLine = "broken on purpose, your reason " + recorded + " for the librarian: " + strings.Join(ids, ", ")
+		rulesLine = "broken on purpose, your reason " + recorded + " in the audit trail: " + strings.Join(ids, ", ")
 	case r.checked > 0:
 		rulesLine = fmt.Sprintf("%d checks, all met", r.checked)
 	}

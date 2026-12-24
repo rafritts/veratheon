@@ -1,5 +1,5 @@
 // Package roster names a workspace's principals for one call: by id, by
-// name, as "you", and as the custodian a caller reads.
+// name, and as "you".
 package roster
 
 import (
@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
@@ -59,24 +58,4 @@ func (p *People) Who(tx *workspace.Tx, id string) string {
 		return "you"
 	}
 	return p.Name(id)
-}
-
-// rankHolder is the active holder of a one-bot rank, "" when none.
-func (p *People) rankHolder(r store.Rank) string {
-	for _, x := range p.sorted {
-		if x.Rank == r && !x.Evicted {
-			return x.Name
-		}
-	}
-	return ""
-}
-
-// Custodian is who answers for a place whose custody row names id ("" for
-// nobody), as the caller reads it: answer.Custodian, the one wording.
-func (p *People) Custodian(tx *workspace.Tx, id string) string {
-	named := ""
-	if id != "" {
-		named = p.Name(id)
-	}
-	return answer.Custodian(named, tx.Caller.Name, p.rankHolder(store.RankLibrarian), p.rankHolder(store.RankChiefOfStaff))
 }

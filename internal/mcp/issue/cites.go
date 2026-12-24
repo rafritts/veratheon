@@ -6,19 +6,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// A bot opened an issue on rows five active issues already
-// cited, under a title none of them shared, and the title check said none.
-// So the check at open also offers active issues that have cited what the
-// new one cites: rows, tables, notes, docs, issues, queues and items. It
-// names only issues and references the caller may read, with the same
-// Grant checks a read of an issue's references makes.
+// The check at open also offers active issues that have cited what the
+// new one cites: rows, tables, notes, docs, issues, queues and items.
 
 // citesShown is the most shared references one line names.
 const citesShown = 4
@@ -37,14 +32,11 @@ type Citing struct {
 // row, note or other single thing found names: the dupShown sharing most.
 // An issue that shares only whole tables is left out.
 func SharedCitations(ctx context.Context, tx *workspace.Tx, found []refs.Target, skip map[int64]bool) ([]Citing, error) {
-	if !tx.May(grants.Read, grants.Folder(store.FolderIssue)) {
-		return nil, nil
-	}
 	byIssue := map[int64]*Citing{}
 	var order []int64
 	for _, t := range found {
 		kind, key := refKey(t)
-		if kind == "" || kind == "principal" || kind == "group" || !readableTarget(tx, t) {
+		if kind == "" || kind == "principal" {
 			continue
 		}
 		rs, err := store.WorkRefsTo(ctx, tx.Conn, kind, key)
@@ -96,26 +88,6 @@ func SharedCitations(ctx context.Context, tx *workspace.Tx, found []refs.Target,
 		out = out[:dupShown]
 	}
 	return out, nil
-}
-
-// readableTarget says whether the caller may read what t names, as an
-// issue's references are shown (nowNamed).
-func readableTarget(tx *workspace.Tx, t refs.Target) bool {
-	switch t.What {
-	case refs.Note:
-		return tx.May(grants.Read, grants.Item(t.Note.Path))
-	case refs.Doc:
-		return tx.May(grants.Read, grants.Item(t.Doc.Path))
-	case refs.Table, refs.Row:
-		return tx.May(grants.Read, grants.Table(t.Table))
-	case refs.Issue:
-		return true // the issues folder was checked by the caller
-	case refs.Queue:
-		return tx.May(grants.Read, grants.Folder(t.Queue.Folder()))
-	case refs.Item:
-		return tx.May(grants.Read, grants.Folder(store.FolderQueue+t.Item.Queue+"/"))
-	}
-	return false
 }
 
 func rowTable(t refs.Target) string {

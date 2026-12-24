@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/issue"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/queue"
@@ -18,14 +16,9 @@ import (
 // notes: look shows what each holds and hands over to the issue or queue
 // verb, rather than listing an empty folder.
 
-var issuesFolder = grants.Folder(store.FolderIssue)
-
 // issue is look at #issues/14: its line, at summary size, and the call that
 // reads it.
 func (v *viewer) issue(ctx context.Context, i store.Issue) (answer.Answer, error) {
-	if refusal, err := grantcheck.Allow(ctx, v.tx, v.people, grants.Read, issuesFolder); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
-	}
 	body := "look: " + issue.Line(v.tx, v.people, i)
 	return answer.Answer{Body: body, Next: []answer.Call{answer.C("issue", "read", "id", issue.ID(i.ID))}}, nil
 }
@@ -37,18 +30,15 @@ func (v *viewer) workFolder(ctx context.Context, folder string) (answer.Answer, 
 		a.Body = "look: queues/\n" + a.Body
 		return a, err
 	}
-	if refusal, err := grantcheck.Allow(ctx, v.tx, v.people, grants.Read, issuesFolder); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
-	}
 	words, err := v.issueWords(ctx)
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	pl, err := locate.Path(ctx, v.tx, v.people, folder)
+	pl, err := locate.Path(ctx, v.tx, folder)
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	body := fmt.Sprintf("look: issues/\n  the team's issues: %s\n  where: %s", words, pl)
+	body := fmt.Sprintf("look: issues/\n  issues: %s\n  where: %s", words, pl)
 	return answer.Answer{Body: body, Next: []answer.Call{answer.C("issue", "list", "for", "me"), answer.C("issue", "list")}}, nil
 }
 
@@ -57,9 +47,6 @@ func (v *viewer) workFolder(ctx context.Context, folder string) (answer.Answer, 
 func (v *viewer) workWords(ctx context.Context, a store.Area) (string, error) {
 	if a.Folder == store.FolderQueue {
 		return queue.Words(ctx, v.tx, false)
-	}
-	if !v.tx.May(grants.Read, issuesFolder) {
-		return "issues, which you do not have the Grant to read", nil
 	}
 	return v.issueWords(ctx)
 }

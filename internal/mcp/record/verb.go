@@ -1,23 +1,20 @@
 // Package record is the record verb: a bot works with tables in SQL,
 // safely. See VERATHEON_APP.md section 6 ("Running a bot's SQL") and, in
-// section 5, "Concurrent writers", "Risky changes", "History of data" and
-// "Custody, groups and Grants".
+// section 5, "Concurrent writers", "Risky changes" and "History of data".
 //
 // SQL is an argument, not an interface. Every statement is checked by the
-// authorizer (internal/sqlguard) while SQLite prepares it, against the
-// caller's Grants; it runs under a time limit; what it read and changed is
-// reported back as ground truth. A select answers with a view of the
-// result that fits in working memory, never the pile. A change answers with
-// the status block, records every changed row and every change of shape in
-// the same transaction, and a risky one is previewed and needs a second,
-// confirming call.
+// authorizer (internal/sqlguard) while SQLite prepares it; it runs under a
+// time limit; what it read and changed is reported back as ground truth. A
+// select answers with a view of the result that fits in working memory,
+// never the pile. A change answers with the status block, records every
+// changed row and every change of shape in the same transaction, and a
+// risky one is previewed and needs a second, confirming call.
 package record
 
 import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
@@ -33,18 +30,18 @@ var fileLimit = limits.LongCallSeconds * time.Second
 
 // New returns the record verb without blob storage: export, load and SQL
 // files answer that this door cannot carry files.
-func New(signer *identity.PATSigner) verb.Verb { return NewWithFiles(signer, nil) }
+func New(confirmKey []byte) verb.Verb { return NewWithFiles(confirmKey, nil) }
 
-// NewWithFiles returns the record verb. The key for confirmation codes is
-// derived from the PAT signing secret, so any machine can check a code
+// NewWithFiles returns the record verb. confirmKey signs confirmation codes
+// with HMAC-SHA256, so any machine with the same key can check a code
 // another made. files is where exports are written and uploads read.
-func NewWithFiles(signer *identity.PATSigner, files blobs.Store) verb.Verb {
-	r := &records{key: signer.DeriveKey("record confirmation codes"), files: files}
+func NewWithFiles(confirmKey []byte, files blobs.Store) verb.Verb {
+	r := &records{key: append([]byte(nil), confirmKey...), files: files}
 	return verb.Verb{
 		Name:    "record",
-		Summary: "Tables in SQL, under your Grants: record op=sql sql=…",
+		Summary: "Tables in SQL: record op=sql sql=…",
 		Forms: "SQL here is SQLite's. " + RequestIDRule + " Values are shown whole while the answer fits; past that the longest are cut and named, with the call that reads them. " +
-			"The shape pragmas (table_info, table_xinfo, index_list, index_info, foreign_key_list, also as pragma_foreign_key_list('t')) work on a table you can read.",
+			"The shape pragmas (table_info, table_xinfo, index_list, index_info, foreign_key_list, also as pragma_foreign_key_list('t')) work on any workspace table.",
 		Ops: []verb.Op{r.sqlOp(), tablesOp, describeOp, statusOp, historyOp, r.undoOp(), r.exportOp(), r.loadOp()},
 	}
 }

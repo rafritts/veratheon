@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/limits"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/refcheck"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
@@ -26,13 +25,13 @@ type body struct {
 	refs     []string
 	mentions string
 	finding  string
-	absent   []string      // row references whose row the writer cannot see now
+	absent   []string      // row references whose row does not exist now
 	found    []refs.Target // what each stored reference names
 }
 
 // Text is what a piece of discussion names, read as a comment's body is
 // read: its references in canonical form, what each names, whom it
-// mentions with @ (" p:<id> g:<name> "), and the checked: line's words on
+// mentions with @ (" p:<id> "), and the checked: line's words on
 // them. The issue verb reads an issue's text and comments with it.
 type Text struct {
 	Refs     []string
@@ -42,8 +41,8 @@ type Text struct {
 }
 
 // ReadText reads text's references, checking at most max of them.
-func ReadText(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text string, max int) (Text, error) {
-	b, err := readRefs(ctx, tx, gate, text, max)
+func ReadText(ctx context.Context, tx *workspace.Tx, text string, max int) (Text, error) {
+	b, err := readRefs(ctx, tx, text, max)
 	return Text{Refs: b.refs, Found: b.found, Mentions: b.mentions, Finding: b.finding}, err
 }
 
@@ -61,15 +60,15 @@ func bodyArg(text string, required bool) (string, error) {
 
 // readBody finds and resolves the references in text. Only references that
 // name something are stored; the rest are reported, with the nearest name.
-func readBody(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text string) (body, error) {
-	return readRefs(ctx, tx, gate, text, maxRefs)
+func readBody(ctx context.Context, tx *workspace.Tx, text string) (body, error) {
+	return readRefs(ctx, tx, text, maxRefs)
 }
 
-func readRefs(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text string, max int) (body, error) {
+func readRefs(ctx context.Context, tx *workspace.Tx, text string, max int) (body, error) {
 	var b body
 	found, skipped := []refs.Target{}, 0
 	seen := map[string]bool{}
-	rs := &refs.Resolver{Conn: tx.Conn, Readable: gate.Readable, Sees: grantcheck.Sees(tx)}
+	rs := &refs.Resolver{Conn: tx.Conn}
 	mentions := map[string]bool{}
 	for _, r := range refs.Parse(text) {
 		key := r.String()
@@ -85,8 +84,8 @@ func readRefs(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text
 		if err != nil {
 			return body{}, err
 		}
-		// "#14 in leads" that names nothing the writer sees is prose; one
-		// that does is kept as the reference it is, #leads/14.
+		// "#14 in leads" that names nothing is prose; one that does is kept
+		// as the reference it is, #leads/14.
 		if t.Prose() || t.Ref.String() != key && seen[t.Ref.String()] {
 			continue
 		}
@@ -97,7 +96,7 @@ func readRefs(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text
 		case refs.Missing:
 			continue
 		case refs.Row:
-			there, err := grantcheck.RowVisible(ctx, tx, t.Table, t.RowID)
+			there, err := rowExists(ctx, tx, t.Table, t.RowID)
 			if err != nil {
 				return body{}, err
 			}
@@ -106,8 +105,6 @@ func readRefs(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text
 			}
 		case refs.Principal:
 			mentions["p:"+t.Principal.ID] = true
-		case refs.Group:
-			mentions["g:"+t.Group.Name] = true
 		}
 		b.refs = append(b.refs, key)
 		b.found = append(b.found, t)
@@ -131,11 +128,23 @@ func readRefs(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, text
 	return b, nil
 }
 
+func rowExists(ctx context.Context, tx *workspace.Tx, table, id string) (bool, error) {
+	key, err := refs.RowKey(ctx, tx.Conn, table)
+	if err != nil {
+		return false, err
+	}
+	if key == "rowid" {
+		if has, err := refs.HasRowid(ctx, tx.Conn, table); err != nil || !has {
+			return false, err
+		}
+	}
+	return refs.RowExists(ctx, tx.Conn, table, key, id)
+}
+
 // refsFinding is the checked: line's word on references, as a note write
 // says it: "#general/plan found", "#general/plan found, 1 not found
-// (@sales-bto; nearest: @sales-bot)", and "" when the text has none.
-// absent are row references whose row the writer cannot see now, as a
-// note write says them.
+// (@tyrnt; nearest: @tyrant)", and "" when the text has none.
+// absent are row references whose row does not exist now.
 func refsFinding(found []refs.Target, absent []string, skipped int) string {
 	if len(found) == 0 {
 		return ""
@@ -177,19 +186,7 @@ func refsFinding(found []refs.Target, absent []string, skipped int) string {
 	return strings.Join(parts, ", ")
 }
 
-// mentions reports whether a comment's mentions name the principal or one
-// of its groups.
-func mentions(m, principalID string, groups []string) bool {
-	if m == "" {
-		return false
-	}
-	if strings.Contains(m, " p:"+principalID+" ") {
-		return true
-	}
-	for _, g := range groups {
-		if strings.Contains(m, " g:"+g+" ") {
-			return true
-		}
-	}
-	return false
+// mentions reports whether a comment's mentions name the principal.
+func mentions(m, principalID string) bool {
+	return m != "" && strings.Contains(m, " p:"+principalID+" ")
 }

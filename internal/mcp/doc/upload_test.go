@@ -41,7 +41,7 @@ func bigDocx() []byte {
 func TestBeginUploadCommit(t *testing.T) {
 	e := newEnv(t)
 	data := bigDocx()
-	begin := e.ok(e.sales, "begin", verb.Args{"path": "general/reports/annual.docx", "size": len(data), "description": "The annual report"})
+	begin := e.ok(e.tyrant, "begin", verb.Args{"path": "general/reports/annual.docx", "size": len(data), "description": "The annual report"})
 	golden(t, "begin", begin.Render())
 
 	if st := e.put(signed(t, begin.Render()), extract.TypeDocx, data); st != 200 {
@@ -50,7 +50,7 @@ func TestBeginUploadCommit(t *testing.T) {
 	args := commitArgsFrom(t, begin.Render(), len(data), extract.TypeDocx)
 	args["path"] = "general/reports/annual.docx"
 	args["description"] = "The annual report"
-	commit := e.ok(e.sales, "commit", args)
+	commit := e.ok(e.tyrant, "commit", args)
 	golden(t, "commit", commit.Render())
 
 	d := e.doc("general/reports/annual.docx")
@@ -65,18 +65,18 @@ func TestBeginUploadCommit(t *testing.T) {
 
 func TestCommitRefusesAMissingOrShortUpload(t *testing.T) {
 	e := newEnv(t)
-	begin := e.ok(e.sales, "begin", verb.Args{"path": "general/big.pdf", "size": 2000})
+	begin := e.ok(e.tyrant, "begin", verb.Args{"path": "general/big.pdf", "size": 2000})
 	args := commitArgsFrom(t, begin.Render(), 2000, "application/pdf")
 	args["path"] = "general/big.pdf"
 
-	missing := e.do(e.sales, "commit", args)
+	missing := e.do(e.tyrant, "commit", args)
 	verbtest.Want(t, missing, obs.NotFound)
 	golden(t, "commit_missing", missing.Render())
 
 	if st := e.put(signed(t, begin.Render()), "application/pdf", []byte("only part of it")); st != 200 {
 		t.Fatalf("upload: http %d", st)
 	}
-	short := e.do(e.sales, "commit", args)
+	short := e.do(e.tyrant, "commit", args)
 	verbtest.Want(t, short, obs.Conflict)
 	if !strings.Contains(short.Render(), "The upload holds 15 bytes, but 2000 were declared") {
 		t.Fatal(short.Render())
@@ -88,7 +88,7 @@ func TestCommitRefusesAMissingOrShortUpload(t *testing.T) {
 
 func TestBeginRefusals(t *testing.T) {
 	e := newEnv(t)
-	e.ok(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
 	for _, c := range []struct {
 		name string
 		args verb.Args
@@ -101,7 +101,7 @@ func TestBeginRefusals(t *testing.T) {
 		{"stale revise", verb.Args{"path": "general/cv.pdf", "size": 10, "based_on": 3}, obs.NotFound, "has no version 3"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			a := e.do(e.sales, "begin", c.args)
+			a := e.do(e.tyrant, "begin", c.args)
 			verbtest.Want(t, a, c.code)
 			if !strings.Contains(a.Render(), c.want) {
 				t.Fatalf("missing %q:\n%s", c.want, a.Render())
@@ -112,16 +112,16 @@ func TestBeginRefusals(t *testing.T) {
 
 func TestRevisingThroughAnUpload(t *testing.T) {
 	e := newEnv(t)
-	e.ok(e.sales, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
+	e.ok(e.tyrant, "add", verb.Args{"path": "general/cv.pdf", "bytes": b64(resume)})
 	data := extracttest.PDF([][]string{{"Ada Lovelace", "Revised"}})
-	begin := e.ok(e.sales, "begin", verb.Args{"path": "general/cv.pdf", "size": len(data), "based_on": 1})
+	begin := e.ok(e.tyrant, "begin", verb.Args{"path": "general/cv.pdf", "size": len(data), "based_on": 1})
 	if !strings.Contains(begin.Render(), "based_on=1") {
 		t.Fatal(begin.Render())
 	}
 	e.put(signed(t, begin.Render()), "application/pdf", data)
 	args := commitArgsFrom(t, begin.Render(), len(data), "application/pdf")
 	args["path"], args["based_on"] = "general/cv.pdf", "1"
-	a := e.ok(e.sales, "commit", args)
+	a := e.ok(e.tyrant, "commit", args)
 	if !strings.Contains(a.Render(), "doc revise  general/cv.pdf  (version 2)") {
 		t.Fatal(a.Render())
 	}

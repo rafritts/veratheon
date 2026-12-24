@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -15,18 +14,16 @@ import (
 
 // Source is an item an issue is opened from: issue op=open
 // from=#queues/vetting/431. The issue says what the item is and why it is
-// stuck, so a person can act on it; the item stays where it is, and a
-// manager requeues or drops it once the issue is settled.
+// stuck; the item stays where it is until requeued or dropped once settled.
 type Source struct {
 	Item         store.QueueItem
 	Title, Body  string // what the issue is opened with when the call gives none
 	Ref, Changed string
 }
 
-// ForIssue finds the item an issue is opened from. Reading its queue is
-// enough: anyone who sees an item may raise it.
+// ForIssue finds the item an issue is opened from.
 func ForIssue(ctx context.Context, tx *workspace.Tx, id int64) (Source, *answer.Refusal, error) {
-	s, it, ref, err := loadItem(ctx, tx, id, grants.Read)
+	s, it, ref, err := loadItem(ctx, tx, id)
 	if err != nil || ref != nil {
 		return Source{}, ref, err
 	}

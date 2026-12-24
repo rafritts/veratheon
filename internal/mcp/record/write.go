@@ -114,27 +114,10 @@ func (r *records) runWrite(ctx context.Context, tx *workspace.Tx, p plan) (answe
 	if _, err := tx.Conn.ExecContext(ctx, `RELEASE record`); err != nil {
 		return answer.Answer{}, obs.E(obs.Internal, "release record savepoint", err)
 	}
-	// Where the change landed: a table that is gone afterwards (dropped,
-	// or renamed, whose custody moves with it) is described as it was
-	// before the registry follows the change; the rest as they are after,
-	// so a new table names its creator as custodian.
-	names := beforeNames(ex)
-	before := map[string]string{}
-	for _, t := range names {
-		w, err := s.where(ctx, t)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		before[t] = w
-	}
 	if err := r.keep(ctx, s, p, ex); err != nil {
 		return answer.Answer{}, err
 	}
-	where, err := s.whereNow(ctx, names, before)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	return s.changeAnswer(ctx, p, ex, where)
+	return s.changeAnswer(ctx, p, ex, s.whereAll(beforeNames(ex)))
 }
 
 // beforeNames are the touched tables under the names they had before the
@@ -171,7 +154,7 @@ func rollback(ctx context.Context, conn *sql.Conn) error {
 // are read one at a time, so a file of any size never sits in memory whole.
 func (s *session) execute(ctx context.Context, p plan, log *changeLog) (*execution, *answer.Refusal, error) {
 	conn := s.tx.Conn
-	g, unguard, err := guard(conn, s.access)
+	g, unguard, err := guard(conn)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -227,7 +210,7 @@ func (s *session) execute(ctx context.Context, p plan, log *changeLog) (*executi
 			}
 		}
 		if c, ok := createTarget(st); ok && !strings.EqualFold(c.schema, "temp") &&
-			(c.schema != "" && !strings.EqualFold(c.schema, "main") || !s.access.Placed(c.name)) {
+			(c.schema != "" && !strings.EqualFold(c.schema, "main") || !s.placed(c.name)) {
 			return nil, s.unplacedCreate(p, i, n, c), nil
 		}
 		capt.start(i)
@@ -235,8 +218,7 @@ func (s *session) execute(ctx context.Context, p plan, log *changeLog) (*executi
 		capt.stop()
 		switch {
 		case r.denial != nil:
-			ref, err := s.denied(ctx, st, i, n, r.denial)
-			return nil, ref, err
+			return nil, s.denied(i, n, r.denial), nil
 		case r.stopped:
 			return nil, timedOutAfter(i, n, limit), nil
 		case r.err != nil:
@@ -278,8 +260,7 @@ func (s *session) execute(ctx context.Context, p plan, log *changeLog) (*executi
 				continue
 			}
 			if d := g.guard.CheckView(ctx, c.Name); d != nil {
-				ref, err := s.denied(ctx, st, i, n, d)
-				return nil, ref, err
+				return nil, s.denied(i, n, d), nil
 			}
 		}
 		switch {
@@ -326,7 +307,7 @@ func mb(n int) string { return strconv.Itoa(n>>20) + " MB" }
 
 // checkRenames applies to a rename what the authorizer cannot see: SQLite
 // reports only the table being renamed, not its new name. The new name
-// must be one the caller could create, and never a reserved one.
+// must fall under an active area's table prefix, and never be a reserved one.
 func (s *session) checkRenames(changes []shapeChange, i, n int) *answer.Refusal {
 	for _, c := range changes {
 		if c.kind != "rename_table" {
@@ -337,17 +318,11 @@ func (s *session) checkRenames(changes []shapeChange, i, n int) *answer.Refusal 
 			return &answer.Refusal{Code: obs.SQLNotAllowed, Why: which(i, n) + " renames " + c.table + " to " + c.renamedTo +
 				", a reserved name (v_, sqlite_ and pragma_ are Veratheon's and SQLite's). " + nothingApplied(n)}
 		}
-		if !s.access.CanCreate(c.renamedTo) {
-			r := &answer.Refusal{Code: obs.NoWriteGrant,
-				Why: which(i, n) + " renames " + c.table + " to " + c.renamedTo + ", a name you could not create. " + nothingApplied(n)}
-			if a, ok := s.access.AreaOf(c.renamedTo); ok {
-				r.Missing = "write on area " + a.Name
-				r.Fix = askFor(r.Missing)
-			} else {
-				r.Why = which(i, n) + " renames " + c.table + " to " + c.renamedTo + ", a name no area's table prefix covers: a table in no area could be read by nobody but the librarian. " + nothingApplied(n)
-			}
-			if p := s.access.CreatablePrefixes(); len(p) > 0 {
-				r.Why += " You can name tables starting with " + strings.Join(p, ", ") + "."
+		if !s.placed(c.renamedTo) {
+			r := &answer.Refusal{Code: obs.BadRequest,
+				Why: which(i, n) + " renames " + c.table + " to " + c.renamedTo + ", a name no area's table prefix covers. " + nothingApplied(n)}
+			if p := s.tablePrefixes(); len(p) > 0 {
+				r.Why += " Name tables starting with " + strings.Join(p, ", ") + "."
 			}
 			return r
 		}

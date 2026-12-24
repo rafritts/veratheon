@@ -83,7 +83,7 @@ func (r *run) report(tx *workspace.Tx) answer.Answer {
 		wheres = append(wheres[:3], fmt.Sprintf("and %d more places", len(wheres)-3))
 	}
 	var checks answer.Checks
-	checks.Add("each step", "its Grants, Rules and arguments, as if sent alone")
+	checks.Add("each step", "its Rules and arguments, as if sent alone")
 	if refused > 0 {
 		checks.Add("refused", fmt.Sprintf("%d, left out; the others were applied", refused))
 	}

@@ -24,7 +24,7 @@ func New(files blobs.Store) verb.Verb {
 		Summary: "Notes: Markdown working material, every version kept.",
 		// A Convention over the limit reached briefings by title only, and
 		// its writer was never told there is a limit.
-		Forms: "A note under library/ is a Convention, in every bot's briefing: shown whole up to 600 bytes, past that by its title.",
+		Forms: "A note under library/ is a Convention, shown in the briefing: whole up to 600 bytes, past that by its title.",
 		Ops:   []verb.Op{writeOp, editOp, readOp, statusOp, listOp, moveOp, removeOp, historyOp, diffOp, restoreOp, undoOp, loadOp(files)},
 	}
 }

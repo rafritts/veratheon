@@ -2,8 +2,6 @@ package find
 
 import (
 	"bufio"
-	"context"
-	"database/sql"
 	"encoding/json"
 	"os"
 	"sort"
@@ -12,36 +10,28 @@ import (
 
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
-	"github.com/rafritts/veratheon/internal/store"
 )
 
-// TestSearchReplay replays find calls against a real workspace file, as
-// one of its principals, and writes each answer, its bytes and its time:
-// how a change to find is measured against the search benchmark's own
-// workspace before and after. It runs only when VERATHEON_SEARCH_REPLAY
-// names a copy of a workspace file (it is upgraded in the test store, never
-// in place). VERATHEON_SEARCH_REPLAY_AS names the principal (scout by
-// default), VERATHEON_SEARCH_REPLAY_CALLS a JSON-lines file of calls
+// TestSearchReplay replays find calls against a real workspace file and
+// writes each answer, its bytes and its time: how a change to find is
+// measured against the search benchmark's own workspace before and after.
+// It runs only when VERATHEON_SEARCH_REPLAY names a copy of a workspace
+// file (it is upgraded in the test store, never in place).
+// VERATHEON_SEARCH_REPLAY_AS selects "human" or "tyrant" (default).
+// VERATHEON_SEARCH_REPLAY_CALLS is a JSON-lines file of calls
 // ({"task", "verb": "find", "args"}; other verbs are skipped), and
-// VERATHEON_SEARCH_REPLAY_OUT where the answers go.
+// VERATHEON_SEARCH_REPLAY_OUT is where the answers go.
 func TestSearchReplay(t *testing.T) {
 	path := os.Getenv("VERATHEON_SEARCH_REPLAY")
 	if path == "" {
 		t.Skip("set VERATHEON_SEARCH_REPLAY to a copy of a workspace file to replay find against it")
 	}
-	as := os.Getenv("VERATHEON_SEARCH_REPLAY_AS")
-	if as == "" {
-		as = "scout"
-	}
 	w := verbtest.New(t)
 	w.Adopt(path)
-	start := time.Now()
-	id := verbtest.Read(w, func(ctx context.Context, conn *sql.Conn) (string, error) {
-		p, err := store.PrincipalByName(ctx, conn, as)
-		return p.ID, err
-	})
-	t.Logf("opened (and upgraded, if behind) in %s", time.Since(start).Round(time.Millisecond))
-	cred := w.Issue(id)
+	cred := w.Tyrant()
+	if os.Getenv("VERATHEON_SEARCH_REPLAY_AS") == "human" {
+		cred = w.Human()
+	}
 
 	type call struct {
 		Task string    `json:"task"`

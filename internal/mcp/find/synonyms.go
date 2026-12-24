@@ -19,8 +19,7 @@ const SynonymsPath = note.ConventionsFolder + "search-synonyms"
 const maxSynonyms = 6
 
 // synonyms adds to each term the other forms the synonyms Convention
-// gives it, when there is one the caller may read, and says which terms
-// gained what.
+// gives it, when there is one, and says which terms gained what.
 func (s *searcher) synonyms(ctx context.Context, terms []search.Term) ([]search.Term, []string, error) {
 	if len(terms) == 0 {
 		return terms, nil, nil
@@ -33,9 +32,6 @@ func (s *searcher) synonyms(ctx context.Context, terms []search.Term) ([]search.
 		return nil, nil, err
 	}
 	s.synonymsHeld = true
-	if ok, err := s.gate.Readable(SynonymsPath); err != nil || !ok {
-		return terms, nil, err
-	}
 	sets := readSynonyms(n.Body)
 	out := make([]search.Term, len(terms))
 	var related []string

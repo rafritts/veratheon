@@ -19,18 +19,6 @@ func (c *cond) add(sql string, args ...any) {
 	c.args = append(c.args, args...)
 }
 
-// in adds col IN (ids…); an empty list matches nothing.
-func (c *cond) in(col string, ids []string) {
-	if len(ids) == 0 {
-		c.add("0")
-		return
-	}
-	c.parts = append(c.parts, col+" IN ("+strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")+")")
-	for _, id := range ids {
-		c.args = append(c.args, id)
-	}
-}
-
 // prefix adds col starts with p, as a range an index can serve: the
 // upper bound is p with its last byte raised by one, exact under SQLite's
 // binary comparison of text.

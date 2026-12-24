@@ -72,13 +72,13 @@ func TestNextIsCappedAtFive(t *testing.T) {
 }
 
 func TestRefusalCarriesItsFix(t *testing.T) {
-	fix := C("desk", "file", "ask", "write on finance/reports/", "why", "to file the Q3 summary")
-	a := Answer{Refusal: &Refusal{Code: obs.NoWriteGrant, Missing: "write on finance/reports/", Fix: &fix}}
+	fix := C("note", "read", "path", "finance/reports/q3")
+	a := Answer{Refusal: &Refusal{Code: obs.RuleBroken, Missing: "Rule 1 on finance/reports/", Fix: &fix}}
 	got := a.Render()
 	for _, want := range []string{
-		"refused (no_write_grant): You do not have the Grant to write here.",
-		"missing: write on finance/reports/",
-		`fix:     desk op=file ask="write on finance/reports/" why="to file the Q3 summary"`,
+		"refused (rule_broken): This would break a Rule on where it is stored. Nothing was changed.",
+		"missing: Rule 1 on finance/reports/",
+		`fix:     note op=read path=finance/reports/q3`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -137,16 +137,15 @@ func TestEveryCodeIsExplainedInOurWords(t *testing.T) {
 	}
 }
 
-func TestAMissingGrantSaysWhatIsHeldAndHowToAsk(t *testing.T) {
+func TestRefusalRendersHaveAndAsk(t *testing.T) {
 	a := Answer{Refusal: &Refusal{
-		Code: obs.NoWriteGrant, Missing: "write on resumes/", Have: "read, through group cs-reps",
-		Custodian: "resume-bot", Ask: "ask the librarian for write on resumes/",
+		Code: obs.NoWriteGrant, Missing: "write on terminal/*", Have: "read only",
+		Ask: "turn on terminal typing in Settings",
 	}}
 	want := "refused (no_write_grant): You do not have the Grant to write here.\n" +
-		"  missing: write on resumes/\n" +
-		"  you have: read, through group cs-reps\n" +
-		"  custodian: resume-bot\n" +
-		"  to ask:  ask the librarian for write on resumes/"
+		"  missing: write on terminal/*\n" +
+		"  you have: read only\n" +
+		"  to ask:  turn on terminal typing in Settings"
 	if got := a.Render(); got != want {
 		t.Fatalf("got:\n%s", got)
 	}
@@ -179,9 +178,9 @@ func TestShapesAreShownApartFromReadyCalls(t *testing.T) {
 	if r := st.Render(); strings.Contains(r, "next:") || !strings.Contains(r, "  fill in:    note op=write body=…") {
 		t.Fatalf("status block:\n%s", r)
 	}
-	fix := C("desk", "file", "ask", "a", "why", "…")
-	r := Answer{Refusal: &Refusal{Code: obs.NoReadGrant, Why: "w", Fix: &fix}}
-	if !strings.Contains(r.Render(), "fix:     desk op=file ask=a why=…  (replace each … or <…> first)") {
+	fix := C("note", "write", "path", "general/a", "body", "…")
+	r := Answer{Refusal: &Refusal{Code: obs.RuleBroken, Why: "w", Fix: &fix}}
+	if !strings.Contains(r.Render(), "fix:     note op=write path=general/a body=…  (replace each … or <…> first)") {
 		t.Fatalf("fix:\n%s", r.Render())
 	}
 }

@@ -115,7 +115,7 @@ func TestLoadFilesHundredsOfNotes(t *testing.T) {
 		body := fmt.Sprintf("# Note %d\nSee #general/imported/n%d.\n", i, (i+1)%300)
 		lines = append(lines, line(fmt.Sprintf("n%d", i), body, "sources", []string{"old wiki page " + fmt.Sprint(i)}))
 	}
-	a := l.load(l.sales, lines, verb.Args{"into": "general/imported/", "why": "moving in from the old wiki"})
+	a := l.load(l.tyrant, lines, verb.Args{"into": "general/imported/", "why": "moving in from the old wiki"})
 	verbtest.Want(t, a, obs.OK)
 	text := a.Render()
 	has(t, text, "note load  300 notes from file", "into general/imported/", "area general",
@@ -152,12 +152,12 @@ func TestLoadDryRunReportsEverything(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return store.RegisterTable(ctx, conn, store.TableRecord{Name: "general_leads", Area: "general", CreatedBy: "p_sales-bot", CreatedAt: now})
+		return store.RegisterTable(ctx, conn, store.TableRecord{Name: "general_leads", Area: "general", CreatedBy: store.TyrantID, CreatedAt: now})
 	})
-	l.ok(l.sales, "write", verb.Args{"path": "general/kb/taken", "body": "already here"})
+	l.ok(l.tyrant, "write", verb.Args{"path": "general/kb/taken", "body": "already here"})
 	l.addRule(rules.On{Kind: rules.OnFolder, Name: "general/kb/cited/"}, rules.Sources, rules.Params{}, "Cite your sources.")
 
-	clean := l.load(l.sales, []string{
+	clean := l.load(l.tyrant, []string{
 		line("a", "fine, see #general_leads/1 and #general_leads/99 and #general/kb/nowhere"),
 		line("deep/b", "fine too"),
 	}, verb.Args{"into": "general/kb/", "dry_run": true})
@@ -166,11 +166,11 @@ func TestLoadDryRunReportsEverything(t *testing.T) {
 		t.Fatalf("a dry run filed notes: %d under general/kb/, want only the one already there", n)
 	}
 	has(t, clean.Render(), "general/kb/ 1 · general/kb/deep/ 1",
-		"#general_leads/99 (no row there that you can read now)", "#general/kb/nowhere", "3 found, 1 resolve")
+		"#general_leads/99 (no row there now)", "#general/kb/nowhere", "3 found, 1 resolve")
 	hasNot(t, clean.Render(), "#general_leads/1 (")
 
 	big := strings.Repeat("x", limits.NoteBodyBytes+1)
-	a := l.load(l.sales, []string{
+	a := l.load(l.tyrant, []string{
 		line("taken", "clashes"),
 		line("cited/x", "no sources"),
 		line("huge", big),
@@ -192,8 +192,8 @@ func TestLoadDryRunReportsEverything(t *testing.T) {
 // A path where a note already is refuses the whole load.
 func TestLoadClashRefusesWhole(t *testing.T) {
 	l := newLoader(t)
-	l.ok(l.sales, "write", verb.Args{"path": "general/x/b", "body": "mine"})
-	a := l.load(l.sales, []string{line("a", "new"), line("b", "clash"), line("c", "new")}, verb.Args{"into": "general/x/"})
+	l.ok(l.tyrant, "write", verb.Args{"path": "general/x/b", "body": "mine"})
+	a := l.load(l.tyrant, []string{line("a", "new"), line("b", "clash"), line("c", "new")}, verb.Args{"into": "general/x/"})
 	verbtest.Want(t, a, obs.BadRequest)
 	has(t, a.Render(), "Nothing was filed: a load is all or nothing", "1 of the file's 3 notes cannot go in", "line 2: general/x/b")
 	if l.live("general/x/") != 1 || l.note("general/x/b").Body != "mine" {
@@ -205,7 +205,7 @@ func TestLoadClashRefusesWhole(t *testing.T) {
 // note op=write keeps it; the load goes in.
 func TestLoadBrokenReferenceIsReportedNotRefused(t *testing.T) {
 	l := newLoader(t)
-	a := l.load(l.sales, []string{line("general/r/a", "see #general/r/nowhere and @nobody-here")}, verb.Args{})
+	a := l.load(l.tyrant, []string{line("general/r/a", "see #general/r/nowhere and @nobody-here")}, verb.Args{})
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), "references: 2 found, 0 resolve; not resolving (kept as written, as a write keeps them) 2: line 1: #general/r/nowhere")
 	refs := verbtest.Read(l.World, func(ctx context.Context, conn *sql.Conn) ([]store.StoredRef, error) {
@@ -217,7 +217,7 @@ func TestLoadBrokenReferenceIsReportedNotRefused(t *testing.T) {
 }
 
 // A problem midway through the file (a line past a limit, a path sent
-// twice, a Grant missing, the time limit) files nothing at all.
+// twice, the time limit) files nothing at all.
 func TestLoadAllOrNothingMidway(t *testing.T) {
 	l := newLoader(t)
 	var lines []string
@@ -226,32 +226,27 @@ func TestLoadAllOrNothingMidway(t *testing.T) {
 	}
 	bad := append([]string(nil), lines...)
 	bad[120] = line("general/m/n120", "x", "title", strings.Repeat("t", limits.NoteTitleBytes+1))
-	verbtest.Want(t, l.load(l.sales, bad, verb.Args{}), obs.BadRequest)
+	verbtest.Want(t, l.load(l.tyrant, bad, verb.Args{}), obs.BadRequest)
 	if n := l.live("general/m/"); n != 0 {
 		t.Fatalf("%d notes filed by a refused load", n)
 	}
 
 	dup := append(append([]string(nil), lines...), line("general/m/n3", "again"))
-	a := l.load(l.sales, dup, verb.Args{})
+	a := l.load(l.tyrant, dup, verb.Args{})
 	verbtest.Want(t, a, obs.BadRequest)
 	has(t, a.Render(), "paths sent twice 1: lines 4 and 201: general/m/n3")
-
-	grant := append(append([]string(nil), lines...), line("finance/secret", "no Grant"))
-	a = l.load(l.sales, grant, verb.Args{})
-	verbtest.Want(t, a, obs.NoWriteGrant)
-	has(t, a.Render(), "paths you hold no write Grant on 1: line 201: finance/secret", "missing: write on")
 
 	old := loadLimit
 	loadLimit = time.Nanosecond
 	defer func() { loadLimit = old }()
-	a = l.load(l.sales, lines, verb.Args{})
+	a = l.load(l.tyrant, lines, verb.Args{})
 	verbtest.Want(t, a, obs.Timeout)
 	has(t, a.Render(), "ran past its time limit", "Nothing was filed")
 	loadLimit = old
 	if n := l.live("general/m/"); n != 0 {
 		t.Fatalf("%d notes filed by refused loads", n)
 	}
-	verbtest.Want(t, l.load(l.sales, lines, verb.Args{}), obs.OK)
+	verbtest.Want(t, l.load(l.tyrant, lines, verb.Args{}), obs.OK)
 	if n := l.live("general/m/"); n != 200 {
 		t.Fatalf("%d notes filed, want 200", n)
 	}
@@ -263,55 +258,52 @@ func TestLoadRulesAndDeclare(t *testing.T) {
 	l := newLoader(t)
 	l.addRule(reports, rules.Sources, rules.Params{}, "Anything filed here must cite its sources.")
 	lines := []string{line("general/reports/a", "a"), line("general/reports/b", "b", "sources", []string{"the old drive"}), line("general/reports/c", "c")}
-	a := l.load(l.sales, lines, verb.Args{})
+	a := l.load(l.tyrant, lines, verb.Args{})
 	verbtest.Want(t, a, obs.RuleBroken)
 	has(t, a.Render(), "missing: Rule 1 on folder general/reports/ (sources)", "line 1: general/reports/a · line 3: general/reports/c", "declare=")
 	if l.live("general/reports/") != 0 {
 		t.Fatal("a Rule refusal files nothing")
 	}
-	a = l.load(l.sales, lines, verb.Args{"declare": "the old pile has no sources; the librarian will add them"})
+	a = l.load(l.tyrant, lines, verb.Args{"declare": "the old pile has no sources yet"})
 	verbtest.Want(t, a, obs.OK)
-	has(t, a.Render(), "broken on purpose, your reason recorded for the librarian: Rule 1 on folder general/reports/ by 2 notes")
+	has(t, a.Render(), "broken on purpose, your reason recorded in the audit trail: Rule 1 on folder general/reports/ by 2 notes")
 	if d := l.declarations(); len(d) != 2 || d[0].Op != "load" {
 		t.Fatalf("one declaration per breaking note: %+v", d)
 	}
 }
 
 // One undo takes back the whole load; it is refused whole when one of the
-// notes changed since, refused to another working bot, and done once.
+// notes changed since, and done once.
 func TestUndoWholeLoad(t *testing.T) {
 	l := newLoader(t)
 	var lines []string
 	for i := 0; i < 50; i++ {
 		lines = append(lines, line(fmt.Sprintf("general/u/n%d", i), "body"))
 	}
-	a := l.load(l.sales, lines, verb.Args{})
+	a := l.load(l.tyrant, lines, verb.Args{})
 	verbtest.Want(t, a, obs.OK)
 	id := loadID(t, a)
 
-	verbtest.Want(t, l.call(l.finance, "undo", verb.Args{"load": id}), obs.RankRequired)
-
-	l.ok(l.finance, "write", verb.Args{"path": "general/u/n7", "mode": "append", "body": "more"})
-	r := l.call(l.sales, "undo", verb.Args{"load": id})
+	l.ok(l.human, "write", verb.Args{"path": "general/u/n7", "mode": "append", "body": "more"})
+	r := l.call(l.tyrant, "undo", verb.Args{"load": id})
 	verbtest.Want(t, r, obs.Conflict)
-	has(t, r.Render(), "1 note of note load 1 changed since", "general/u/n7 (version 2, last by finance-bot)")
+	has(t, r.Render(), "1 note of note load 1 changed since", "general/u/n7 (version 2, last by human)")
 	if l.live("general/u/") != 50 {
 		t.Fatal("a refused undo changes nothing")
 	}
-	l.ok(l.finance, "undo", verb.Args{"path": "general/u/n7"})
+	l.ok(l.human, "undo", verb.Args{"path": "general/u/n7"})
 
-	r = l.call(l.sales, "undo", verb.Args{"load": id})
+	r = l.call(l.tyrant, "undo", verb.Args{"load": id})
 	verbtest.Want(t, r, obs.Conflict) // n7 is at version 3 now, still not as loaded
-	l.librarian = l.Redeem("keeper", store.KindBot, store.RankLibrarian)
 
 	// A fresh load, untouched, goes back whole.
 	var more []string
 	for i := 0; i < 40; i++ {
 		more = append(more, line(fmt.Sprintf("general/v/n%d", i), "body"))
 	}
-	a = l.load(l.sales, more, verb.Args{})
+	a = l.load(l.tyrant, more, verb.Args{})
 	id = loadID(t, a)
-	r = l.call(l.sales, "undo", verb.Args{"load": id, "why": "wrong structure"})
+	r = l.call(l.tyrant, "undo", verb.Args{"load": id, "why": "wrong structure"})
 	verbtest.Want(t, r, obs.OK)
 	has(t, r.Render(), "note undo  load 2  (40 notes removed)", "general/v/ 40")
 	if l.live("general/v/") != 0 {
@@ -323,10 +315,10 @@ func TestUndoWholeLoad(t *testing.T) {
 	if n.Version != 2 {
 		t.Fatalf("the removal is a new version: %+v", n)
 	}
-	verbtest.Want(t, l.call(l.sales, "undo", verb.Args{"load": id}), obs.Conflict)
-	verbtest.Want(t, l.call(l.sales, "undo", verb.Args{"load": "99"}), obs.NotFound)
+	verbtest.Want(t, l.call(l.tyrant, "undo", verb.Args{"load": id}), obs.Conflict)
+	verbtest.Want(t, l.call(l.tyrant, "undo", verb.Args{"load": "99"}), obs.NotFound)
 	// The path is free again, so the same notes load again.
-	verbtest.Want(t, l.load(l.sales, more, verb.Args{}), obs.OK)
+	verbtest.Want(t, l.load(l.tyrant, more, verb.Args{}), obs.OK)
 }
 
 func TestLoadRefusals(t *testing.T) {
@@ -335,19 +327,18 @@ func TestLoadRefusals(t *testing.T) {
 	for i := 0; i <= limits.LoadNotes; i++ {
 		many = append(many, line(fmt.Sprintf("general/big/n%d", i), "b"))
 	}
-	a := l.load(l.sales, many, verb.Args{})
+	a := l.load(l.tyrant, many, verb.Args{})
 	verbtest.Want(t, a, obs.TooLarge)
 	has(t, a.Render(), fmt.Sprintf("more than %d notes", limits.LoadNotes))
 
-	id := l.upload(l.sales, []string{line("general/q/a", "a")}, "")
-	a = l.call(l.sales, "load", verb.Args{"file": id})
+	id := l.upload(l.tyrant, []string{line("general/q/a", "a")}, "")
+	a = l.call(l.tyrant, "load", verb.Args{"file": id})
 	verbtest.Want(t, a, obs.BadRequest)
 	has(t, a.Render(), "carries a request_id", "fix:     note op=load file="+id+" request_id=")
 
-	verbtest.Want(t, l.call(l.sales, "load", verb.Args{"file": "u000000000000000000000000", "request_id": "x"}), obs.NotFound)
-	verbtest.Want(t, l.call(l.sales, "load", verb.Args{"size": 10, "into": "finance/"}), obs.NoWriteGrant)
-	verbtest.Want(t, l.call(l.sales, "load", verb.Args{"size": limits.UploadBytes + 1}), obs.TooLarge)
-	verbtest.Want(t, l.Do(l.A, l.sales, Verb, "load", verb.Args{"size": 10}), obs.BadRequest) // no files on this door
+	verbtest.Want(t, l.call(l.tyrant, "load", verb.Args{"file": "u000000000000000000000000", "request_id": "x"}), obs.NotFound)
+	verbtest.Want(t, l.call(l.tyrant, "load", verb.Args{"size": limits.UploadBytes + 1}), obs.TooLarge)
+	verbtest.Want(t, l.Do(l.A, l.tyrant, Verb, "load", verb.Args{"size": 10}), obs.BadRequest) // no files on this door
 }
 
 // note op=write said "at most 20" sources and did not enforce it.
@@ -357,7 +348,7 @@ func TestWriteRefusesMoreSourcesThanOneChangeDeclares(t *testing.T) {
 	for i := 0; i <= limits.SourcesPerChange; i++ {
 		srcs = append(srcs, fmt.Sprint("source ", i))
 	}
-	a := e.do(e.sales, "write", verb.Args{"path": "general/s", "body": "x", "sources": srcs})
+	a := e.do(e.tyrant, "write", verb.Args{"path": "general/s", "body": "x", "sources": srcs})
 	verbtest.Want(t, a, obs.BadRequest)
 	has(t, a.Render(), "at most 20 sources")
 }
@@ -370,7 +361,7 @@ func TestLoadListsEveryFolder(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		lines = append(lines, line(fmt.Sprintf("f%02d/n", i), "a note"))
 	}
-	a := l.load(l.sales, lines, verb.Args{"into": "general/kb/", "dry_run": true})
+	a := l.load(l.tyrant, lines, verb.Args{"into": "general/kb/", "dry_run": true})
 	verbtest.Want(t, a, obs.OK)
 	text := a.Render()
 	has(t, text, "8 more folders, every folder listed below", "every folder, with its notes (20):", "general/kb/f19/ 1")

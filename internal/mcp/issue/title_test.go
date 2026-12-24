@@ -47,11 +47,11 @@ func TestCutTitleKeepsTheReferencesItLoses(t *testing.T) {
 // that would link.
 func TestBareNumberInTitleIsNamed(t *testing.T) {
 	s := newScene(t)
-	a := s.do(s.sales, "open", verb.Args{"title": "Brightline (#2) repeats Brightline Ltd (#18)"})
+	a := s.do(s.tyrant, "open", verb.Args{"title": "Brightline (#2) repeats Brightline Ltd (#18)"})
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), `title: #2, #18 link nothing; a row is #<table>/2 or "#2 in <table>", an issue #issues/2`)
-	again := s.do(s.ops, "open", verb.Args{"title": "Brightline (#2) repeats Brightline Ltd (#18)"})
+	again := s.do(s.human, "open", verb.Args{"title": "Brightline (#2) repeats Brightline Ltd (#18)"})
 	verbtest.Want(t, again, obs.LikelyDuplicate)
 	has(t, again.Render(), "In the title, #2, #18 link nothing")
-	hasNot(t, s.do(s.sales, "open", verb.Args{"title": "Lantern Security phone wrong (#issues/1)"}).Render(), "link nothing", "links nothing")
+	hasNot(t, s.do(s.tyrant, "open", verb.Args{"title": "Lantern Security phone wrong (#issues/1)"}).Render(), "link nothing", "links nothing")
 }

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -26,38 +25,33 @@ func load(ctx context.Context, tx *workspace.Tx, path string) (store.Note, bool,
 	return store.Note{}, false, err
 }
 
-// Closest returns up to three readable note paths near path. Only notes the
-// caller may read are offered, so a near miss shows nothing it could not
-// have listed.
-func Closest(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, path string) ([]string, error) {
+// Closest returns up to three note paths near path.
+func Closest(ctx context.Context, tx *workspace.Tx, path string) ([]string, error) {
 	all, err := store.NoteInfosUnder(ctx, tx.Conn, "")
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
-	for _, n := range all {
-		ok, err := gate.Readable(n.Path)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			paths = append(paths, n.Path)
-		}
+	paths := make([]string, len(all))
+	for i, n := range all {
+		paths[i] = n.Path
 	}
 	return refs.Nearest(path, paths, 3), nil
 }
 
+// allReadable lets locate.NowAt report every former holder.
+func allReadable(string) (bool, error) { return true, nil }
+
 // noSuchNote is the refusal for a path with no note. fix, given the
 // closest path, is the call that would work with it.
-func noSuchNote(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, path string, fix func(closest string) answer.Call) (answer.Answer, error) {
-	if now, err := locate.NowAt(ctx, tx, gate.Readable, "note", path); err != nil {
+func noSuchNote(ctx context.Context, tx *workspace.Tx, path string, fix func(closest string) answer.Call) (answer.Answer, error) {
+	if now, err := locate.NowAt(ctx, tx, allReadable, "note", path); err != nil {
 		return answer.Answer{}, err
 	} else if now != "" {
 		f := fix(now)
 		return answer.Answer{Refusal: &answer.Refusal{Code: obs.NotFound, Fix: &f,
 			Why: "There is no note at " + path + " now; the note that was there, or was made from it, is at " + now + "."}}, nil
 	}
-	closest, err := Closest(ctx, tx, gate, path)
+	closest, err := Closest(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

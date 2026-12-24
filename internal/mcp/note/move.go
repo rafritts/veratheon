@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -17,7 +15,7 @@ import (
 
 var moveOp = verb.Op{
 	Name:    "move",
-	Summary: "Move or rename a note (needs manage where it is, write where it goes, and based_on). Notes that refer to the old path are rewritten to the new one.",
+	Summary: "Move or rename a note (needs based_on). Notes that refer to the old path are rewritten to the new one.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "path", Type: verb.String, Required: true, Summary: "The note to move."},
@@ -70,20 +68,14 @@ func runMove(ctx context.Context, tx *workspace.Tx, path, to string, basedOn int
 		return answer.Answer{}, err
 	}
 	defer func() { a, err = s.touched(a, err) }()
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Manage, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := load(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	if !found {
-		return noSuchNote(ctx, tx, s.gate, path, func(c string) answer.Call {
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call {
 			return answer.C("note", "move", "path", c, "to", to, "based_on", itoa(basedOn))
 		})
-	}
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(to)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
 	}
 	if refusal, err := s.notMovedOn(ctx, cur, basedOn, "moved"); err != nil || refusal != nil {
 		return derefAnswer(refusal), err
@@ -110,14 +102,9 @@ func (s *session) pathTaken(ctx context.Context, path string, self int64) (*answ
 	if err != nil || !found || other.ID == self {
 		return nil, err
 	}
-	r := &answer.Refusal{Code: obs.Conflict, Why: fmt.Sprintf(
+	fix := answer.C("note", "status", "path", path)
+	r := &answer.Refusal{Code: obs.Conflict, Fix: &fix, Why: fmt.Sprintf(
 		"A note already exists at %s (version %d, last changed by %s %s). Nothing was changed; choose another path.",
 		path, other.Version, s.people.Who(s.tx, other.Author), answer.Ago(s.tx.Now, other.UpdatedAt))}
-	if ok, err := s.gate.Readable(path); err != nil {
-		return nil, err
-	} else if ok {
-		fix := answer.C("note", "status", "path", path)
-		r.Fix = &fix
-	}
 	return &answer.Answer{Refusal: r}, nil
 }

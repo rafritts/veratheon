@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -19,12 +17,12 @@ import (
 
 // View is one thread as a reader sees it now: the thread, its comments,
 // what it is on with that thing fetched fresh, and every reference
-// resolved. The bot's comment op=read and the human API both render it.
+// resolved. Both comment op=read and the human API render it.
 type View struct {
 	Thread   store.Thread
 	Comments []store.Comment
 	Anchor   Anchor
-	Where    string // area and custodian of a path anchor, "" otherwise
+	Where    string // area of a path anchor, "" otherwise
 	// AnchorIs says what the thread is on, in a few words.
 	AnchorIs string
 	// Drift is set for an anchor on lines.
@@ -54,7 +52,7 @@ func Read(ctx context.Context, tx *workspace.Tx, id int64) (View, *answer.Refusa
 		return View{}, ref, err
 	}
 	v := View{Thread: th.row, Comments: th.comments, Anchor: th.anchor, people: people}
-	if v.Where, err = placeOf(ctx, tx, people, th.anchor); err != nil {
+	if v.Where, err = placeOf(ctx, tx, th.anchor); err != nil {
 		return View{}, nil, err
 	}
 	b := &budget{lines: maxQuotedLines}
@@ -62,7 +60,7 @@ func Read(ctx context.Context, tx *workspace.Tx, id int64) (View, *answer.Refusa
 		return View{}, nil, err
 	}
 	written, more := threadRefs(th.comments)
-	if v.Refs, err = resolveRefs(ctx, tx, people, grantcheck.NewGate(tx), written, b); err != nil {
+	if v.Refs, err = resolveRefs(ctx, tx, people, written, b); err != nil {
 		return View{}, nil, err
 	}
 	v.MoreRefs = more
@@ -70,12 +68,12 @@ func Read(ctx context.Context, tx *workspace.Tx, id int64) (View, *answer.Refusa
 	return v, nil, nil
 }
 
-func placeOf(ctx context.Context, tx *workspace.Tx, people *roster.People, a Anchor) (string, error) {
+func placeOf(ctx context.Context, tx *workspace.Tx, a Anchor) (string, error) {
 	p := a.Path()
 	if p == "" {
 		return "", nil
 	}
-	pl, err := locate.Path(ctx, tx, people, p)
+	pl, err := locate.Path(ctx, tx, p)
 	return pl.String(), err
 }
 
@@ -93,7 +91,7 @@ func (v *View) fillAnchor(ctx context.Context, tx *workspace.Tx, b *budget) erro
 	case OnArea:
 		v.AnchorIs, v.AnchorCall = "area "+a.Name, look(a.Name)
 		return nil
-	case OnPrincipal, OnGroup:
+	case OnPrincipal:
 		r, _ := refs.ParseOne(a.Label)
 		t, err := (&refs.Resolver{Conn: tx.Conn}).Resolve(ctx, r)
 		if err != nil {
@@ -168,9 +166,4 @@ func (v *View) fillNote(ctx context.Context, tx *workspace.Tx, b *budget) error 
 		v.AnchorCall = callPtr(answer.C(kind, "read", "path", a.Name))
 	}
 	return nil
-}
-
-// writable reports whether the caller could change the note a thread is on.
-func (v View) writable(tx *workspace.Tx) bool {
-	return v.Anchor.Kind == OnNote && tx.May(grants.Write, grants.Item(v.Anchor.Name))
 }

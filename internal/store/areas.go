@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/obs"
@@ -76,4 +77,24 @@ func InsertArea(ctx context.Context, conn *sql.Conn, a Area) error {
 		return obs.E(obs.Internal, "insert area", err)
 	}
 	return nil
+}
+
+// Ancestors returns every enclosing folder of path, deepest first, each
+// ending with "/".
+func Ancestors(path string) []string {
+	path = strings.TrimPrefix(path, "/")
+	if !strings.HasSuffix(path, "/") {
+		i := strings.LastIndex(path, "/")
+		if i < 0 {
+			return nil
+		}
+		path = path[:i+1]
+	}
+	var out []string
+	for path != "" {
+		out = append(out, path)
+		i := strings.LastIndex(strings.TrimSuffix(path, "/"), "/")
+		path = path[:i+1]
+	}
+	return out
 }

@@ -36,7 +36,7 @@ func (s *scene) sleeps(meanwhile func(k int)) *[]time.Duration {
 // machine A has carried what A buffered.
 func (s *scene) takeRows() []store.LogEntry {
 	s.T.Helper()
-	s.must(s.keeper, "create", verb.Args{"name": "carry-" + strings.ReplaceAll(s.Clock.Now().Format("150405.000"), ".", "")})
+	s.must(s.human, "create", verb.Args{"name": "carry-" + strings.ReplaceAll(s.Clock.Now().Format("150405.000"), ".", "")})
 	rows := verbtest.Read(s.World, func(ctx context.Context, conn *sql.Conn) ([]store.LogEntry, error) {
 		return store.LogRows(ctx, conn, 500)
 	})
@@ -57,19 +57,18 @@ func total(ds []time.Duration) time.Duration {
 	return t
 }
 
-// Without wait=, a second vetter polled queue op=take for minutes. With
-// wait= the take waits, at the door, and takes an item added meanwhile
-// by a bot on another machine; the wait is one call in the audit trail,
-// and a retry of its request_id hands the same item.
+// With wait= the take waits, at the door, and takes an item added meanwhile
+// on another machine; the wait is one call in the audit trail, and a retry
+// of its request_id hands the same item.
 func TestAWaitingTakeTakesAnItemAddedMeanwhile(t *testing.T) {
 	s := newScene(t)
 	s.line()
 	slept := s.sleeps(func(k int) {
 		if k == 3 {
-			s.Do(s.B, s.sales, queue.Verb, "add", verb.Args{"queue": "research", "payload": "Hooli"})
+			s.Do(s.B, s.human, queue.Verb, "add", verb.Args{"queue": "research", "payload": "Hooli"})
 		}
 	})
-	took := s.must(s.scout, "take", verb.Args{"queue": "research", "wait": "50s", "request_id": "w1"})
+	took := s.must(s.tyrant, "take", verb.Args{"queue": "research", "wait": "50s", "request_id": "w1"})
 	text := took.Render()
 	has(t, text, "take from research after waiting 6s: 1 item is yours until", "Hooli")
 	if len(*slept) != 3 || total(*slept) != 6*time.Second {
@@ -79,25 +78,25 @@ func TestAWaitingTakeTakesAnItemAddedMeanwhile(t *testing.T) {
 		t.Fatalf("a waiting take is one row in the audit trail, lasting the wait; got %d: %+v", len(rows), rows)
 	}
 
-	s.must(s.sales, "add", verb.Args{"queue": "research", "payload": "Initech"})
+	s.must(s.human, "add", verb.Args{"queue": "research", "payload": "Initech"})
 	*slept = nil
-	again := s.must(s.scout, "take", verb.Args{"queue": "research", "wait": "50s", "request_id": "w1"})
+	again := s.must(s.tyrant, "take", verb.Args{"queue": "research", "wait": "50s", "request_id": "w1"})
 	if again.Render() != text || len(*slept) != 0 {
 		t.Fatalf("a retried request_id hands the same item at once:\n%s\n---\n%s", again.Render(), text)
 	}
 }
 
-// A teammate's abandoned lease: the waiting take is run again just after
-// the lease ends, as the empty answer knows it, not at the next poll.
+// An abandoned lease: the waiting take is run again just after the lease
+// ends, as the empty answer knows it, not at the next poll.
 func TestAWaitingTakePicksUpALapsedLeaseAsItEnds(t *testing.T) {
 	s := newScene(t)
 	s.line()
-	s.must(s.sales, "add", verb.Args{"queue": "research", "payload": "Hooli"})
-	s.must(s.scout, "take", verb.Args{"queue": "research", "lease": "1m", "request_id": "a"})
+	s.must(s.human, "add", verb.Args{"queue": "research", "payload": "Hooli"})
+	s.must(s.tyrant, "take", verb.Args{"queue": "research", "lease": "1m", "request_id": "a"})
 	s.Clock.Advance(29*time.Second + 300*time.Millisecond) // the lease ends in 30.7s
 	start := s.Clock.Now()
 	slept := s.sleeps(nil)
-	took := s.must(s.writer, "take", verb.Args{"queue": "research", "wait": "50s", "request_id": "b"})
+	took := s.must(s.human, "take", verb.Args{"queue": "research", "wait": "50s", "request_id": "b"})
 	has(t, took.Render(), "take from research after waiting 31s: 1 item is yours", "attempt 2 of 2", "Hooli")
 	if got, want := s.Clock.Now().Sub(start), 30700*time.Millisecond+250*time.Millisecond; got != want {
 		t.Errorf("taken %v into the wait, want %v: just after the lease end", got, want)
@@ -120,7 +119,7 @@ func TestAWaitingTakeThatFindsNothingSaysItWaited(t *testing.T) {
 	s.line()
 	slept := s.sleeps(nil)
 	before := s.puts()
-	empty := s.must(s.scout, "take", verb.Args{"queue": "research", "n": 3, "wait": "10s", "request_id": "w"}).Render()
+	empty := s.must(s.tyrant, "take", verb.Args{"queue": "research", "n": 3, "wait": "10s", "request_id": "w"}).Render()
 	golden(t, "take_waited_empty", empty)
 	has(t, empty, "take from research: nothing came in 10s of waiting. Nothing was taken, and nothing was written.",
 		"supply: nothing has ever been added", "queue op=take queue=research n=3 wait=10s request_id=<new>")
@@ -136,13 +135,12 @@ func TestAWaitingTakeThatFindsNothingSaysItWaited(t *testing.T) {
 	}
 }
 
-// A take sent without wait answers at once, as before, and says how to
-// wait: that is how bots learn of wait=.
+// A take sent without wait answers at once, as before, and says how to wait.
 func TestAnEmptyTakeWithoutWaitOffersIt(t *testing.T) {
 	s := newScene(t)
 	s.line()
 	slept := s.sleeps(nil)
-	empty := s.must(s.scout, "take", verb.Args{"queue": "research", "request_id": "a"}).Render()
+	empty := s.must(s.tyrant, "take", verb.Args{"queue": "research", "request_id": "a"}).Render()
 	golden(t, "take_empty_offers_wait", empty)
 	has(t, empty, "take from research: nothing is waiting. Nothing was taken",
 		"with wait=50s a take waits up to 50s for an item, and takes a lapsed lease as it ends",
@@ -156,12 +154,11 @@ func TestAWaitAnswersAtOnceForADryRunARefusalOrAPausedQueue(t *testing.T) {
 	s := newScene(t)
 	s.line()
 	slept := s.sleeps(nil)
-	dry := s.must(s.scout, "take", verb.Args{"queue": "research", "wait": "50s", "dry_run": true})
+	dry := s.must(s.tyrant, "take", verb.Args{"queue": "research", "wait": "50s", "dry_run": true})
 	has(t, dry.Render(), "nothing is waiting")
-	verbtest.Want(t, s.do(s.guest, "take", verb.Args{"queue": "research", "wait": "50s"}), obs.NoWriteGrant)
-	s.must(s.keeper, "change", verb.Args{"queue": "research", "paused": true})
-	verbtest.Want(t, s.do(s.scout, "take", verb.Args{"queue": "research", "wait": "50s"}), obs.QueuePaused)
-	verbtest.Want(t, s.do(s.support, "take", verb.Args{"queue": "research", "wait": "50s", "why": "x"}), obs.NotForSupport)
+	verbtest.Want(t, s.do(s.tyrant, "take", verb.Args{"queue": "no-such-queue", "wait": "50s"}), obs.NotFound)
+	s.must(s.human, "change", verb.Args{"queue": "research", "paused": true})
+	verbtest.Want(t, s.do(s.tyrant, "take", verb.Args{"queue": "research", "wait": "50s"}), obs.QueuePaused)
 	if len(*slept) != 0 {
 		t.Fatalf("only an empty take waits; got %v", *slept)
 	}
@@ -172,12 +169,12 @@ func TestWaitIsCappedAt50Seconds(t *testing.T) {
 	s.line()
 	s.sleeps(nil)
 	for _, w := range []any{"51s", "1m", "-5s", "soon", float64(90)} {
-		a := s.do(s.scout, "take", verb.Args{"queue": "research", "wait": w})
+		a := s.do(s.tyrant, "take", verb.Args{"queue": "research", "wait": w})
 		verbtest.Want(t, a, obs.BadRequest)
 		has(t, a.Render(), "argument wait must be a time such as 30s, at most 50s")
 	}
 	for _, w := range []any{"50s", "50", float64(20), "0"} {
-		s.must(s.scout, "take", verb.Args{"queue": "research", "wait": w})
+		s.must(s.tyrant, "take", verb.Args{"queue": "research", "wait": w})
 	}
 }
 
@@ -189,10 +186,10 @@ func TestACallerLeavingEndsTheWait(t *testing.T) {
 	s.sleeps(func(k int) {
 		if k == 2 {
 			cancel()
-			s.Do(s.B, s.sales, queue.Verb, "add", verb.Args{"queue": "research", "payload": "Hooli"})
+			s.Do(s.B, s.human, queue.Verb, "add", verb.Args{"queue": "research", "payload": "Hooli"})
 		}
 	})
-	a := s.DoContext(ctx, s.A, s.scout, queue.Verb, "take", verb.Args{"queue": "research", "wait": "50s"})
+	a := s.DoContext(ctx, s.A, s.tyrant, queue.Verb, "take", verb.Args{"queue": "research", "wait": "50s"})
 	verbtest.Want(t, a, obs.Timeout)
 	if st := s.state(1); st != "waiting" {
 		t.Fatalf("an item added after the caller left must still wait, is %s", st)
@@ -206,7 +203,7 @@ func TestShutdownEndsTheWaitWithTheEmptyAnswer(t *testing.T) {
 	s.line()
 	slept := s.sleeps(nil)
 	s.Stopping = func() bool { return len(*slept) >= 2 }
-	empty := s.must(s.scout, "take", verb.Args{"queue": "research", "wait": "50s"}).Render()
+	empty := s.must(s.tyrant, "take", verb.Args{"queue": "research", "wait": "50s"}).Render()
 	has(t, empty, "nothing came in 4s of waiting, cut short because this server is restarting.")
 	if rows := s.takeRows(); len(rows) != 1 {
 		t.Fatalf("want one row, got %d", len(rows))

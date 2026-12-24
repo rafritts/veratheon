@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
@@ -46,23 +45,20 @@ func loadAny(ctx context.Context, tx *workspace.Tx, path string) (store.Doc, boo
 	return store.Doc{}, false, err
 }
 
-// noSuchDoc is the refusal for a path with no doc: the closest doc paths
-// the caller may read, and the call that would work with the first. A note
-// at the path is named, since a bot that mixes the two up is common.
+// noSuchDoc is the refusal for a path with no doc: the closest doc paths,
+// and the call that would work with the first. A note at the path is named,
+// since mixing the two up is common.
 func noSuchDoc(ctx context.Context, s *session, path string, fix func(closest string) answer.Call) (answer.Answer, error) {
 	r := &answer.Refusal{Code: obs.NotFound, Why: "There is no doc at " + path + "."}
 	a := answer.Answer{Refusal: r}
 	if _, err := store.NoteInfoByPath(ctx, s.tx.Conn, path); err == nil {
-		if ok, err := s.gate.Readable(path); err != nil {
-			return answer.Answer{}, err
-		} else if ok {
-			r.Why = "There is no doc at " + path + "; a note is filed there."
-			f := answer.C("note", "read", "path", path)
-			r.Fix = &f
-			return a, nil
-		}
+		r.Why = "There is no doc at " + path + "; a note is filed there."
+		f := answer.C("note", "read", "path", path)
+		r.Fix = &f
+		return a, nil
 	}
-	if now, err := locate.NowAt(ctx, s.tx, s.gate.Readable, "doc", path); err != nil {
+	allReadable := func(string) (bool, error) { return true, nil }
+	if now, err := locate.NowAt(ctx, s.tx, allReadable, "doc", path); err != nil {
 		return answer.Answer{}, err
 	} else if now != "" {
 		r.Why = "There is no doc at " + path + " now; the doc that was there, or was made from it, is at " + now + "."
@@ -74,15 +70,9 @@ func noSuchDoc(ctx context.Context, s *session, path string, fix func(closest st
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	var paths []string
+	paths := make([]string, 0, len(all))
 	for _, d := range all {
-		ok, err := s.gate.Readable(d.Path)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		if ok {
-			paths = append(paths, d.Path)
-		}
+		paths = append(paths, d.Path)
 	}
 	r.Closest = refs.Nearest(path, paths, 3)
 	if len(r.Closest) > 0 {
@@ -118,43 +108,38 @@ func (s *session) pathTaken(ctx context.Context, path string, self int64) (*answ
 	if err != nil || !found || other.ID == self {
 		return nil, err
 	}
-	r := &answer.Refusal{Code: obs.Conflict, Why: fmt.Sprintf(
+	fix := answer.C("doc", "revise", "path", path, "based_on", itoa(other.Version), "bytes", "…")
+	r := &answer.Refusal{Code: obs.Conflict, Fix: &fix, Why: fmt.Sprintf(
 		"A doc is already filed at %s (version %d, last changed by %s %s). Nothing was changed. To replace its bytes, revise it with based_on=%d; otherwise choose another path.",
 		path, other.Version, s.who(other.Author), s.ago(other.UpdatedAt), other.Version)}
-	if s.tx.May(grants.Write, grants.Item(path)) {
-		fix := answer.C("doc", "revise", "path", path, "based_on", itoa(other.Version), "bytes", "…")
-		r.Fix = &fix
-	}
 	return &answer.Answer{Refusal: r, Next: []answer.Call{answer.C("doc", "status", "path", path)}}, nil
 }
 
-// homePath picks a free name in the caller's home folder for a doc filed
-// without a path: from the description when there is one.
-func (s *session) homePath(ctx context.Context, description, typ string) (string, *answer.Answer, error) {
-	home := s.tx.Caller.HomeFolder()
-	if home == "" {
-		return "", &answer.Answer{Refusal: &answer.Refusal{Code: obs.BadRequest,
-			Why: "You have no home folder, so a doc you file needs a path."}, Next: []answer.Call{answer.LookAt("")}}, nil
-	}
+// defaultFolder is where a doc lands when filed without a path.
+const defaultFolder = "general/"
+
+// defaultPath picks a free name in general/ for a doc filed without a path:
+// from the description when there is one.
+func (s *session) defaultPath(ctx context.Context, description, typ string) (string, error) {
 	name := slug(description)
 	if name == "" {
 		name = "doc-" + s.tx.Now.UTC().Format("2006-01-02")
 	}
 	ext := extFor(typ)
 	for i := 1; i <= 1000; i++ {
-		p := home + name + ext
+		p := defaultFolder + name + ext
 		if i > 1 {
-			p = fmt.Sprintf("%s%s-%d%s", home, name, i, ext)
+			p = fmt.Sprintf("%s%s-%d%s", defaultFolder, name, i, ext)
 		}
 		taken, err := s.pathTaken(ctx, p, 0)
 		if err != nil {
-			return "", nil, err
+			return "", err
 		}
 		if taken == nil {
-			return p, nil, nil
+			return p, nil
 		}
 	}
-	return "", nil, obs.E(obs.Conflict, "no free doc name in the home folder", nil)
+	return "", obs.E(obs.Conflict, "no free doc name in general/", nil)
 }
 
 // slug makes a name from the first words of a description.
@@ -207,7 +192,7 @@ func (s *session) recent(ctx context.Context, d store.Doc) (string, error) {
 		len(names), latest.Version, s.people.Name(latest.Author), s.ago(latest.CreatedAt)), nil
 }
 
-// sinceText says who changed a doc after basedOn: "version 3 by sales-bot,
+// sinceText says who changed a doc after basedOn: "version 3 by human,
 // 2 minutes ago".
 func (s *session) sinceText(ctx context.Context, d store.Doc, basedOn int) (string, error) {
 	vs, err := store.DocVersions(ctx, s.tx.Conn, d.ID, basedOn, 1000)

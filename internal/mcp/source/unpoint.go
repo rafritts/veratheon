@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -18,7 +16,7 @@ import (
 
 var unpointOp = verb.Op{
 	Name:    "unpoint",
-	Summary: "Take a pointer off the map. Lineage that names it keeps saying what it was. Needs write on its area.",
+	Summary: "Take a pointer off the map. Lineage that names it keeps saying what it was.",
 	Mutates: true,
 	Args: []verb.Arg{
 		{Name: "name", Type: verb.String, Required: true, Summary: "The pointer's name."},
@@ -59,9 +57,6 @@ func runUnpoint(ctx context.Context, tx *workspace.Tx, name string) (answer.Answ
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Write, grants.Area(p.Area)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	if err := store.RemovePointer(ctx, tx.Conn, p.ID); err != nil {
 		return answer.Answer{}, err
 	}
@@ -70,7 +65,7 @@ func runUnpoint(ctx context.Context, tx *workspace.Tx, name string) (answer.Answ
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	at, err := areaWhere(ctx, tx, people, p.Area)
+	at, err := areaWhere(ctx, tx, p.Area)
 	if err != nil {
 		return answer.Answer{}, err
 	}

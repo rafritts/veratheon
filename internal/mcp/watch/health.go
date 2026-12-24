@@ -17,7 +17,6 @@ import (
 var healthOp = verb.Op{
 	Name:    "health",
 	Summary: "The file itself: its size, what takes the space, growth by area, the trail's volume, the schema version, retained copies; and what cannot be known from inside the file.",
-	Rank:    rank,
 	Build: func(verb.Args) (verb.Work, error) {
 		return verb.Work{Target: "watch", Run: health}, nil
 	},

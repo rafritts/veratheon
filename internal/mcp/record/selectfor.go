@@ -20,10 +20,9 @@ type Rows struct {
 }
 
 // Select runs one read-only select for another verb (queue op=add
-// from_sql=) under the caller's Grants and the guard record op=sql reads
-// through, keeping up to keep rows. Anything but a single select, or a
-// select the guard or SQLite refuses, comes back as record op=sql's
-// refusal for it.
+// from_sql=) under the guard record op=sql reads through, keeping up to
+// keep rows. Anything but a single select, or a select the guard or SQLite
+// refuses, comes back as record op=sql's refusal for it.
 func Select(ctx context.Context, tx *workspace.Tx, text string, keep int) (Rows, *answer.Refusal, error) {
 	if len(text) > sqlite.MaxStatementBytes {
 		return Rows{}, nil, obs.E(obs.TooLarge, "select is over 1 MB", nil)
@@ -46,8 +45,7 @@ func Select(ctx context.Context, tx *workspace.Tx, text string, keep int) (Rows,
 		return Rows{}, nil, err
 	}
 	defer restore()
-	ro := &readOnly{Access: s.access}
-	g, unguard, err := guard(tx.Conn, ro)
+	g, unguard, err := guardReadOnly(ctx, tx.Conn)
 	if err != nil {
 		return Rows{}, nil, err
 	}
@@ -57,11 +55,10 @@ func Select(ctx context.Context, tx *workspace.Tx, text string, keep int) (Rows,
 	st := p.stmts[0]
 	sel, r := selectRows(limited, g, st, keep)
 	switch {
-	case r.denial != nil && ro.tried:
-		return Rows{}, misread(ctx, 0, 1), nil
 	case r.denial != nil:
-		ref, err := s.denied(ctx, st, 0, 1, r.denial)
-		return Rows{}, ref, err
+		return Rows{}, s.denied(0, 1, r.denial), nil
+	case !r.eff.ReadOnly():
+		return Rows{}, misread(ctx, 0, 1), nil
 	case r.stopped:
 		return Rows{}, timedOut(0, 1), nil
 	case r.err != nil:

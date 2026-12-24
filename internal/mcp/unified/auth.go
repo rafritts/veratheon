@@ -12,7 +12,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/localws"
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -53,7 +52,7 @@ func ReadAgentFile(configDir string) (AgentCred, error) {
 }
 
 // Caller holds the resolved identity of an MCP request (both multiplexer session
-// context and optional attached Veratheon workspace credential).
+// context and optional attached Veratheon workspace).
 type Caller struct {
 	Session       string
 	Tmux          string
@@ -61,13 +60,11 @@ type Caller struct {
 	Client        string
 	WorkspaceSlug string
 	WorkspaceID   string
-	PAT           *identity.PAT
-	LocalOwner    bool
 }
 
 // HasWorkspace reports whether the caller is attached to a Veratheon workspace.
 func (c Caller) HasWorkspace() bool {
-	return c.WorkspaceID != "" || c.PAT != nil
+	return c.WorkspaceID != ""
 }
 
 // ResolveCaller validates bearer authentication and extracts session + workspace context.
@@ -88,15 +85,7 @@ func ResolveCaller(h http.Header, hostToken string, eng *localws.Engine) (Caller
 
 	hostOK := hostToken != "" && bearer != "" && subtle.ConstantTimeCompare([]byte(bearer), []byte(hostToken)) == 1
 	if hostOK {
-		c.LocalOwner = true
-		// Optional explicit PAT override for workspace calls from a local session.
-		if patRaw := strings.TrimSpace(h.Get("X-Veratheon-PAT")); patRaw != "" && eng != nil {
-			if pat, err := eng.Signer.Parse(patRaw); err == nil {
-				c.PAT = &pat
-				c.WorkspaceID = pat.WorkspaceID
-			}
-		}
-		if c.WorkspaceID == "" && c.WorkspaceSlug != "" && eng != nil {
+		if c.WorkspaceSlug != "" && eng != nil {
 			if meta, ok, err := eng.Lookup(c.WorkspaceSlug); err == nil && ok {
 				c.WorkspaceID = meta.ID
 				c.WorkspaceSlug = meta.Slug
@@ -105,26 +94,6 @@ func ResolveCaller(h http.Header, hostToken string, eng *localws.Engine) (Caller
 		return c, nil
 	}
 
-	// Direct HTTP client authenticating with a Veratheon PAT.
-	if bearer != "" && eng != nil {
-		pat, err := eng.Signer.Parse(bearer)
-		if err != nil {
-			return Caller{}, obs.E(obs.BadCredential, "Invalid bearer token. Present a valid Veratheon PAT or local host token.", err)
-		}
-		c.PAT = &pat
-		c.WorkspaceID = pat.WorkspaceID
-		if list, err := eng.List(); err == nil {
-			for _, m := range list {
-				if m.ID == pat.WorkspaceID {
-					c.WorkspaceSlug = m.Slug
-					break
-				}
-			}
-		}
-		return c, nil
-	}
-
-	// Allow unauthenticated redeem calls (enter op=redeem) to reach the handler where code is checked.
 	if bearer == "" {
 		return Caller{}, obs.E(obs.NoCredential, "Missing Authorization: Bearer token.", nil)
 	}

@@ -6,22 +6,19 @@ import (
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/search"
-	"github.com/rafritts/veratheon/internal/store"
 )
 
 // rowWidth is the most of one row a row hit shows.
 const rowWidth = 170
 
-// label is what a bot passes back for a hit: a path, #table, a pointer,
-// @bot, c41, d3.
+// label is what a caller passes back for a hit: a path, #table, a pointer,
+// c41, #issues/1, #queues/q/1.
 func label(h hit) string {
 	switch {
 	case h.rows != nil:
 		return "#" + h.rows.table
 	case h.e.Kind == kindTable:
 		return "#" + h.e.Name
-	case h.e.Kind == kindBot || h.e.Kind == kindGroup:
-		return "@" + h.e.Name
 	}
 	return h.e.Name
 }
@@ -36,8 +33,6 @@ func (h shown) open() answer.Call {
 		return answer.C("source", "trace", "item", h.e.Name)
 	case kindComment:
 		return answer.C("comment", "read", "id", h.e.Name)
-	case kindDesk:
-		return answer.C("desk", "list")
 	case kindIssue:
 		return answer.C("issue", "read", "id", strings.TrimPrefix(h.e.Name, "#issues/"))
 	case kindItem:
@@ -71,26 +66,21 @@ func (res *result) render(b *strings.Builder, n int, h shown) {
 	if h.extra != "" {
 		b.WriteString("\n    " + extraName(h.e.Kind) + ": " + h.extra)
 	}
-	if h.purpose != "" {
-		b.WriteString("\n    purpose: " + h.purpose)
-	}
 	if res.show == showFull || h.rows != nil || res.offbeat(h) {
 		b.WriteString("\n    next: " + h.open().String())
 	}
 }
 
-// whoDid is what the bot a hit names did: an issue's or a note's bot
-// is whoever changed it last, not its opener or creator, and the line says
-// so, as a bare name was read as the opener; a table's or pointer's is who
-// made it.
+// whoDid is what the principal a hit names did: an issue's or a note's
+// author is whoever changed it last, not its opener or creator, and the
+// line says so, as a bare name was read as the opener; a table's or
+// pointer's is who made it.
 func whoDid(kind string) string {
 	switch kind {
 	case kindTable, kindPointer:
 		return "made by"
 	case kindComment:
 		return "written by"
-	case kindDesk:
-		return "filed by"
 	}
 	return "changed by"
 }
@@ -98,7 +88,7 @@ func whoDid(kind string) string {
 // offbeat says whether a hit is opened by something other than look.
 func (res *result) offbeat(h shown) bool {
 	switch h.e.Kind {
-	case kindPointer, kindComment, kindDesk, kindIssue, kindItem:
+	case kindPointer, kindComment, kindIssue, kindItem:
 		return true
 	}
 	return false
@@ -126,7 +116,7 @@ func (res *result) headline(h shown) string {
 		if w := res.what(h); w != "" {
 			parts = append(parts, w)
 		}
-		if res.show == showFull && h.e.Who != "" && h.e.Kind != kindBot {
+		if res.show == showFull && h.e.Who != "" {
 			parts = append(parts, whoDid(h.e.Kind)+" "+s.people.Who(s.tx, h.e.Who)+" "+answer.Ago(s.tx.Now, h.e.At))
 		}
 		if h.e.Version > 1 {
@@ -183,15 +173,11 @@ func (res *result) what(h shown) string {
 		return quoted("doc", e.Title) + " · " + formatBytes(e.Size)
 	case kindPointer: // its title is the system it points into
 		return "pointer into " + search.Clip(e.Title, 40)
-	case kindBot:
-		return quoted(res.botKind(e), e.Title)
 	case kindComment:
 		if h.on != "" {
 			return "comment on " + h.on
 		}
 		return "comment"
-	case kindDesk:
-		return quoted("desk request", e.Title)
 	case kindIssue:
 		return quoted("issue, "+strings.ReplaceAll(e.Scope, "_", " "), e.Title)
 	case kindItem:
@@ -223,26 +209,6 @@ func saidBy(title, path string) bool {
 		}
 	}
 	return true
-}
-
-func (res *result) botKind(e store.SearchEntry) string {
-	p, ok := res.s.people.ByName(e.Name)
-	if !ok {
-		return "bot"
-	}
-	what := "bot"
-	switch {
-	case p.Kind == store.KindGuest:
-		what = "guest"
-	case p.Rank == store.RankLibrarian:
-		what = "librarian"
-	case p.Rank == store.RankChiefOfStaff:
-		what = "Chief of Staff"
-	}
-	if p.Evicted {
-		what = "evicted " + what
-	}
-	return what
 }
 
 // missing is the words of the query a mask lacks.

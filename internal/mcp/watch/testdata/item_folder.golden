@@ -1,12 +1,11 @@
 watch op=item: folder ops/ · 2 notes, 30 bytes · last change 5 minutes ago · 0 docs, 0 bytes
-  last 7 days: 2 new versions of notes under it, by keeper 1, runner 1
-  where: area ops · custodian you
+  last 7 days: 2 new versions of notes under it, by tyrant 2
+  where: area ops
   from the trail (90 days of detail):
-    read 3 times by 1: runner 3
-    changed 5 times by 2: keeper 4, runner 1
-    refused 8 times to 2: sales-bot 5, runner 3
-  Grants that cover it: 2 · who can touch it and through what: watch op=grants at=ops/
+    read 3 times by 1: tyrant 3
+    changed 4 times by 2: human 2, tyrant 2
+    refused 4 times to 1: tyrant 4
   Rules that apply (1): Rule 1 on folder ops/ (a title)
-  declarations: 1, last 5 minutes ago by runner: "the incident log has no title yet"
+  declarations: 1, last 5 minutes ago by tyrant: "the incident log has no title yet"
 
-next:   watch op=tree at=ops/ · watch op=log target=ops/ · watch op=grants at=ops/ · look at=ops/
+next:   watch op=tree at=ops/ · watch op=log target=ops/ · look at=ops/

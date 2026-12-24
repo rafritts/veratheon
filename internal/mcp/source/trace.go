@@ -5,11 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/lineage"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -53,30 +50,14 @@ func buildTrace(args verb.Args) (verb.Work, error) {
 }
 
 func runTrace(ctx context.Context, tx *workspace.Tx, name string, depth int) (answer.Answer, error) {
-	people, err := roster.Load(ctx, tx)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	gate := grantcheck.NewGate(tx)
-	it, refused, err := findItem(ctx, tx, gate, name, true, func(c string) answer.Call {
+	it, refused, err := findItem(ctx, tx, name, true, func(c string) answer.Call {
 		return answer.C("source", "trace", "item", c)
 	})
 	if err != nil || refused != nil {
 		return deref(refused), err
 	}
-	readOn := it.target()
-	if it.thing.Kind == "pointer" {
-		a, err := store.AreaByName(ctx, tx.Conn, it.pointer.Area)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		readOn = grants.Folder(a.Folder)
-	}
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Read, readOn); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 
-	w := &walker{ctx: ctx, tx: tx, can: visible(ctx, tx, gate), depth: depth}
+	w := &walker{ctx: ctx, tx: tx, depth: depth}
 	head, err := lineage.Show(ctx, tx.Conn, it.thing, nil)
 	if err != nil {
 		return answer.Answer{}, err
@@ -111,12 +92,12 @@ func runTrace(ctx context.Context, tx *workspace.Tx, name string, depth int) (an
 		next = append(next, w.next...)
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	at, err := where(ctx, tx, people, it)
+	at, err := where(ctx, tx, it)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	a := answer.Answer{Body: strings.TrimRight(b.String(), "\n"), Where: at}
-	if it.thing.Kind != "pointer" && tx.May(grants.Write, it.target()) {
+	if it.thing.Kind != "pointer" {
 		a.Next = append(a.Next, answer.C("source", "declare", "item", it.name, "sources", "…"))
 	}
 	a.Next = append(a.Next, next...)

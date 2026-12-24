@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -16,27 +15,12 @@ import (
 // largeChange is how many rows one call must change to be notable.
 const largeChange = 100
 
-// notableSince lists what a librarian should not miss in the window, and
-// the calls that look closer.
+// notableSince lists what should not be missed in the window, and the calls
+// that look closer.
 func notableSince(ctx context.Context, tx *workspace.Tx, people *roster.People, f filter) ([]string, []answer.Call, error) {
 	var out []string
 	var next []answer.Call
 	since := f.from.UTC().Format("2006-01-02T15:04")
-	var arrived, gone []string
-	for _, p := range people.All() {
-		if inWindow(f, p.CreatedAt) && p.Name != "" {
-			arrived = append(arrived, p.Name+" ("+rankWord(p)+")")
-		}
-		if p.Evicted && inWindow(f, p.EvictedAt) {
-			gone = append(gone, p.Name)
-		}
-	}
-	if len(arrived) > 0 {
-		out = append(out, "new: "+capJoin(arrived, 5))
-	}
-	if len(gone) > 0 {
-		out = append(out, "evicted: "+capJoin(gone, 5))
-	}
 	changes, err := structureIn(ctx, tx, f)
 	if err != nil {
 		return nil, nil, err
@@ -86,36 +70,7 @@ func notableSince(ctx context.Context, tx *workspace.Tx, people *roster.People, 
 	if n > 0 {
 		out = append(out, fmt.Sprintf("%s changed %d rows or more; the largest, %s rows, by %s", count(n, "call"), largeChange, num(most), nameOf(people, who)))
 	}
-	dw := windowCond(f, "filed_at")
-	filed, err := scalar(ctx, tx.Conn, "count desk requests filed", `SELECT count(*) FROM v_desk`+dw.where(), dw.args...)
-	if err != nil {
-		return nil, nil, err
-	}
-	rw := windowCond(f, "resolved_at")
-	resolved, err := scalar(ctx, tx.Conn, "count desk requests resolved", `SELECT count(*) FROM v_desk`+rw.with("resolved_at IS NOT NULL").where(), rw.args...)
-	if err != nil {
-		return nil, nil, err
-	}
-	if filed+resolved > 0 {
-		out = append(out, fmt.Sprintf("desk: %d filed, %d resolved", filed, resolved))
-	}
 	return out, next, nil
-}
-
-func inWindow(f filter, t time.Time) bool {
-	return !t.IsZero() && !t.Before(f.from) && (f.to.IsZero() || t.Before(f.to))
-}
-
-func dedupe(ss []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, s := range ss {
-		if s != "" && !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func sortStrings(s []string) { sort.Strings(s) }

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -16,12 +15,10 @@ import (
 const (
 	helpOp    = "help"
 	helpAbout = "about"
-	notACode  = "That is not a one-time code. A code is eight letters and digits, like A2B3-C4D5; send it exactly as you were given it."
 )
 
 // universals are the arguments every workspace op takes.
 type universals struct {
-	pat       string
 	requestID string
 	dryRun    bool
 	why       string
@@ -40,9 +37,6 @@ func universal(raw map[string]any) (universals, error) {
 	a := verb.Args(raw)
 	var u universals
 	var err error
-	if u.pat, err = a.String("pat"); err != nil {
-		return u, err
-	}
 	if u.requestID, err = a.String("request_id"); err != nil {
 		return u, err
 	}
@@ -55,10 +49,9 @@ func universal(raw map[string]any) (universals, error) {
 
 var patShape = regexp.MustCompile(`vth_pat_[A-Za-z0-9_]*`)
 
-// scrub removes anything shaped like a PAT from text a bot sent that is
-// about to be echoed or logged: an op name, an argument name.
+// scrub removes anything shaped like a PAT from text echoed or logged.
 func scrub(s string) string {
-	if !identity.LooksLikePAT(s) {
+	if !strings.Contains(s, "vth_pat_") {
 		return s
 	}
 	return patShape.ReplaceAllString(s, "vth_pat_…")

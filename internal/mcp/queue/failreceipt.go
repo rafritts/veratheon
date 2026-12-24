@@ -6,16 +6,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/work"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // failReceipt is the status block of a fail. Its undo line says what
-// truly brings each item back: a waiting item goes to the queue's next
-// taker, and a stuck one only to a manager's requeue.
+// truly brings each item back: a waiting item goes to the next take, and
+// a stuck one is returned with queue op=requeue.
 func failReceipt(ctx context.Context, tx *workspace.Tx, done []failedItem) (answer.Answer, error) {
 	first := done[0]
 	var ids, states, changes, waiting, stuck []string
@@ -53,18 +51,15 @@ func failReceipt(ctx context.Context, tx *workspace.Tx, done []failedItem) (answ
 	}
 	var undo []string
 	if len(waiting) > 0 {
-		undo = append(undo, "a waiting item is no longer yours: it goes to the next bot that takes from "+strings.Join(dedupe(waiting), ", ")+", which may be you")
+		undo = append(undo, "a waiting item is no longer yours: it goes to the next take from "+strings.Join(dedupe(waiting), ", "))
 	}
 	if len(stuck) > 0 {
 		var calls []string
 		for _, k := range stuck {
-			q, id, _ := strings.Cut(k, "\x00")
-			s := queues[q]
-			calls = append(calls, fmt.Sprintf("queue op=requeue id=%s why=… (manage on %s: %s)", id, s.q.Folder(), s.managers(ctx)))
+			_, id, _ := strings.Cut(k, "\x00")
+			calls = append(calls, fmt.Sprintf("queue op=requeue id=%s why=…", id))
 		}
-		// Bots asked what happens once the cause is fixed: it
-		// stays stuck until one of the managers named requeues it.
-		undo = append(undo, "a stuck item does not come back by itself: only a manager returns it, once the cause is fixed, with "+strings.Join(dedupe(calls), "; "))
+		undo = append(undo, "a stuck item does not come back by itself: once the cause is fixed, return it with "+strings.Join(dedupe(calls), "; "))
 	}
 	st := &answer.Status{Did: fmt.Sprintf("queue fail  %s  (%s)", strings.Join(ids, ", "), strings.Join(dedupe(states), ", ")),
 		Where: w, Changed: strings.Join(changes, " · "), Checked: checks, NoUndo: strings.Join(undo, "; ")}
@@ -84,15 +79,10 @@ func failReceipt(ctx context.Context, tx *workspace.Tx, done []failedItem) (answ
 			}
 		}
 	}
-	switch {
-	case len(known) > 0 && !tx.May(grants.Read, grants.Folder(store.FolderIssue)):
-		// Counted, never named: a bot with no Grant to read issues/ is
-		// not shown their numbers, and has no comment to add there.
-		checks.Add("issues", hiddenIssuesLine(len(known)))
-	case len(known) > 0:
+	if len(known) > 0 {
 		checks.Add("issues", reportedLine(known, first.s.q.Description))
 		next = append(next, answer.C("issue", "comment", "id", fmt.Sprint(known[0]), "body", "…"))
-	default:
+	} else {
 		checks.Add("issues", "none open concerns these items")
 		for _, d := range done {
 			if d.it.State == work.Stuck {

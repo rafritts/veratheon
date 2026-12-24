@@ -16,12 +16,13 @@ import (
 func TestAWriteIsVisibleFromTheOtherMachine(t *testing.T) {
 	st := memstore.New()
 	a, b := newMachine(t, st, Config{}), newMachine(t, st, Config{})
-	bot := a.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	a.initFile(t)
 
 	ctx, call := obs.Begin(context.Background(), "test", "")
 	got := a.svc.Do(ctx, req(bot, "note", "write", "general/a"), writeNote("general/a", "hello", nil))
 	wantCode(t, got, obs.OK)
-	if call.Verb != "note" || call.CallerKind != "bot" || call.Rank != "working" || call.Workspace != wsID {
+	if call.Verb != "note" || call.CallerKind != "agent" || call.Workspace != wsID {
 		t.Fatalf("the call record must be filled: %+v", call)
 	}
 	if _, n, _ := call.Snapshot(); n.RowsChanged != 1 {
@@ -36,15 +37,13 @@ func TestAWriteIsVisibleFromTheOtherMachine(t *testing.T) {
 	if len(rows) != 1 || rows[0].RowsChanged != 1 || rows[0].Outcome != "ok" || rows[0].Target != "general/a" || rows[0].Mode != "write" {
 		t.Fatalf("one v_log row for the write: %+v", rows)
 	}
-	if enter := rowsFor(logRows(t, a), "enter", "request"); len(enter) != 1 || enter[0].PrincipalID == "" || enter[0].Rank != "working" {
-		t.Fatalf("a redeemed code is attributed to the principal it made: %+v", enter)
-	}
 }
 
 func TestARefusalRollsBackButIsLogged(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 
 	ops := map[string]Op{
 		"rule": {Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
@@ -83,29 +82,11 @@ func TestARefusalRollsBackButIsLogged(t *testing.T) {
 	}
 }
 
-func TestAMissingGrantIsNamedLoggedAndAskable(t *testing.T) {
-	st := memstore.New()
-	m := newMachine(t, st, Config{})
-	guest := m.redeem(t, "coder", store.KindGuest, store.RankNone, 0)
-
-	got := m.svc.Do(context.Background(), req(guest, "note", "write", "general/a"), writeNote("general/a", "x", nil))
-	wantCode(t, got, obs.NoWriteGrant)
-	text := got.Render()
-	if !contains(text, "missing: write on general/") || !contains(text, `fix:     desk op=file ask="I need the Grant for write on general/" want="write on general/" why=…`) {
-		t.Fatalf("a refusal names the Grant and the desk call that asks for it:\n%s", text)
-	}
-	rows := rowsFor(logRows(t, m), "note", "write")
-	if len(rows) != 1 || rows[0].Missing != "write on general/" || rows[0].Outcome != "refused" || rows[0].CallerKind != "guest" {
-		t.Fatalf("%+v", rows)
-	}
-	// Its own folder needs no Grant.
-	wantCode(t, m.svc.Do(context.Background(), req(guest, "note", "write", "guests/coder/a"), writeNote("guests/coder/a", "x", nil)), obs.OK)
-}
-
 func TestAReplayReturnsTheStoredAnswerAndChangesNothing(t *testing.T) {
 	st := memstore.New()
 	a, b := newMachine(t, st, Config{}), newMachine(t, st, Config{})
-	bot := a.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	a.initFile(t)
 
 	r := req(bot, "note", "write", "general/a")
 	r.RequestID = "retry-1"
@@ -131,24 +112,30 @@ func TestAReplayReturnsTheStoredAnswerAndChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAReplayedRefusalIsTheSameRefusal(t *testing.T) {
+func TestAReplayedRefusalIsNotCached(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	guest := m.redeem(t, "coder", store.KindGuest, store.RankNone, 0)
-	r := req(guest, "note", "write", "general/a")
+	m.initFile(t)
+	r := req(tyrantCred(), "note", "write", "general/a")
 	r.RequestID = "r"
-	first := m.svc.Do(context.Background(), r, writeNote("general/a", "x", nil))
-	again := m.svc.Do(context.Background(), r, writeNote("general/a", "x", nil))
-	if again.Render() != first.Render() || again.Code() != obs.NoWriteGrant {
-		t.Fatalf("got:\n%s", again.Render())
+	runs := 0
+	op := Op{Mutates: true, Run: func(context.Context, *Tx) (answer.Answer, error) {
+		runs++
+		return answer.Answer{Refusal: &answer.Refusal{Code: obs.RuleBroken, Why: "rule"}}, nil
+	}}
+	first := m.svc.Do(context.Background(), r, op)
+	again := m.svc.Do(context.Background(), r, op)
+	if again.Render() != first.Render() || again.Code() != obs.RuleBroken || runs != 2 {
+		t.Fatalf("runs=%d got:\n%s", runs, again.Render())
 	}
 }
 
 func TestAnotherCallerReusingARequestIDGetsItsOwnAnswer(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	one := m.redeem(t, "one", store.KindBot, store.RankWorking, 0)
-	two := m.redeem(t, "two", store.KindBot, store.RankWorking, 0)
+	m.initFile(t)
+	one := tyrantCred()
+	two := humanCred()
 
 	r1 := req(one, "note", "write", "general/one")
 	r1.RequestID = "same"
@@ -167,7 +154,8 @@ func TestAnotherCallerReusingARequestIDGetsItsOwnAnswer(t *testing.T) {
 func TestADryRunChangesAndUploadsNothing(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	puts := st.Count(memstore.OpPut)
 
 	r := req(bot, "note", "write", "general/a")
@@ -209,7 +197,8 @@ func TestADryRunChangesAndUploadsNothing(t *testing.T) {
 func TestATooNewFileIsRefused(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	// A newer service wrote this file.
 	err := m.mgr.Write(context.Background(), wsID, func(ctx context.Context, conn *sql.Conn) error {
 		return store.MetaSet(ctx, conn, store.MetaSchemaVersion, strconv.Itoa(store.Latest()+1))
@@ -224,7 +213,8 @@ func TestATooNewFileIsRefused(t *testing.T) {
 func TestConcurrentWritesAllLand(t *testing.T) {
 	st := memstore.New()
 	a, b := newMachine(t, st, Config{}), newMachine(t, st, Config{})
-	bot := a.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	a.initFile(t)
 	var wg sync.WaitGroup
 	for i := range 12 {
 		m := a

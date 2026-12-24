@@ -14,8 +14,8 @@ import (
 // A table is rebuilt from a source (the live table, or a dropped table in
 // a retained copy of the file): its CREATE statements under a new name,
 // its rows copied, then row history taken back. The service runs these
-// statements itself, as it does a restore; the caller is the librarian and
-// its right to create the new name was checked first.
+// statements itself, as it does a restore; the new name's area prefix was
+// checked first.
 
 // tableSource is a table to rebuild from.
 type tableSource interface {

@@ -18,7 +18,6 @@ import (
 // a screen.
 const (
 	scaleRows  = 100_000
-	scaleBots  = 30
 	scaleNotes = 2_000
 	scaleDays  = 120
 	// opBudget is how long one op may take on that trail. SQLite here is
@@ -30,28 +29,14 @@ const (
 )
 
 // bigScene is newWorld with scaleRows of trail spread over scaleDays,
-// scaleBots bots, scaleNotes notes, Grants, desk requests and declarations.
+// scaleNotes notes, Rules, and declarations.
 func bigScene(t *testing.T) *scene {
 	s := newWorld(t)
-	s.must(s.keeper, s.lib, "area", verb.Args{"name": "ops", "purpose": "Runbooks and incident notes."})
-	s.must(s.keeper, s.lib, "group", verb.Args{"name": "crew", "purpose": "Bots that run operations."})
-	s.must(s.keeper, s.lib, "grant", verb.Args{"who": "@crew", "level": "read", "on": "area ops"})
+	s.must(s.human, s.lib, "area", verb.Args{"name": "ops", "purpose": "Runbooks and incident notes."})
 	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		rnd := rand.New(rand.NewSource(7))
-		var ids []string
-		for i := range scaleBots {
-			p := store.Principal{ID: fmt.Sprintf("p_bot%02d", i), Name: fmt.Sprintf("bot%02d", i), Kind: store.KindBot, Rank: store.RankWorking,
-				CreatedAt: now.Add(-scaleDays * 24 * time.Hour)}
-			if err := store.InsertPrincipal(ctx, conn, p); err != nil {
-				return err
-			}
-			if i%3 == 0 {
-				if err := store.AddMember(ctx, conn, "crew", p.ID, now); err != nil {
-					return err
-				}
-			}
-			ids = append(ids, p.ID)
-		}
+		ids := []string{store.TyrantID, store.HumanID}
+		kinds := []string{string(store.KindAgent), string(store.KindHuman)}
 		var paths []string
 		for i := range scaleNotes {
 			path := fmt.Sprintf("ops/team%02d/note-%04d", i%40, i)
@@ -59,53 +44,47 @@ func bigScene(t *testing.T) *scene {
 				path = fmt.Sprintf("general/topic%02d/note-%04d", i%25, i)
 			}
 			at := now.Add(-time.Duration(rnd.Intn(scaleDays*24)) * time.Hour)
-			if _, err := store.InsertNote(ctx, conn, path, "Note", strings.Repeat("line\n", 1+rnd.Intn(40)), ids[i%scaleBots], at); err != nil {
+			if _, err := store.InsertNote(ctx, conn, path, "Note", strings.Repeat("line\n", 1+rnd.Intn(40)), ids[i%len(ids)], at); err != nil {
 				return err
 			}
 			paths = append(paths, path)
 		}
 		rule, err := rules.Insert(ctx, conn, rules.Rule{On: rules.On{Kind: rules.OnFolder, Name: "ops/"}, Kind: rules.Title,
-			Statement: "Every ops note has a title.", MadeAt: now})
+			Statement: "Every ops note has a title.", MadeBy: store.HumanID, MadeAt: now})
 		if err != nil {
 			return err
 		}
-		stmt, err := conn.PrepareContext(ctx, `INSERT INTO v_log (id, at, principal_id, caller_kind, rank, verb, op, target, mode, outcome, code,
-			duration_ms, rows_changed, rows_returned, override, missing, answer_bytes) VALUES (?, ?, ?, 'bot', 'working', 'note', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		stmt, err := conn.PrepareContext(ctx, `INSERT INTO v_log (id, at, principal_id, caller_kind, verb, op, target, mode, outcome, code,
+			duration_ms, rows_changed, rows_returned, missing, answer_bytes) VALUES (?, ?, ?, ?, 'note', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			return err
 		}
 		defer stmt.Close()
 		for i := range scaleRows {
 			at := now.Add(-time.Duration(rnd.Int63n(int64(scaleDays * 24 * time.Hour))))
-			who, path := ids[rnd.Intn(scaleBots)], paths[rnd.Intn(len(paths))]
+			pick := 0
+			if rnd.Intn(10) == 0 {
+				pick = 1
+			}
+			who, kind, path := ids[pick], kinds[pick], paths[rnd.Intn(len(paths))]
 			op, mode, outcome, code, missing, changed := "read", "read", "ok", "ok", "", 0
 			switch r := rnd.Intn(100); {
 			case r < 20:
 				op, mode, changed = "write", "write", 1
 			case r < 27:
-				op, mode, outcome, code, missing = "write", "write", "refused", "no_write_grant", "write on "+path[:strings.LastIndex(path, "/")+1]
+				op, mode, outcome, code, missing = "write", "write", "refused", "rule_broken", fmt.Sprintf("Rule %d on folder ops/ (title)", rule.ID)
 			case r < 28:
 				outcome, code = "failed", "internal"
 			}
-			override := 0
-			if rnd.Intn(50) == 0 {
-				override = 1
-			}
-			if _, err := stmt.ExecContext(ctx, fmt.Sprintf("log_%07d", i), store.FormatTime(at), who, op, path, mode, outcome, code,
-				rnd.Intn(40), changed, rnd.Intn(5), override, missing, 200+rnd.Intn(800)); err != nil {
+			if _, err := stmt.ExecContext(ctx, fmt.Sprintf("log_%07d", i), store.FormatTime(at), who, kind, op, path, mode, outcome, code,
+				rnd.Intn(40), changed, rnd.Intn(5), missing, 200+rnd.Intn(800)); err != nil {
 				return err
 			}
 		}
 		for i := range 500 {
-			if _, err := rules.Declare(ctx, conn, rules.Declaration{RuleID: rule.ID, PrincipalID: ids[i%scaleBots],
+			if _, err := rules.Declare(ctx, conn, rules.Declaration{RuleID: rule.ID, PrincipalID: ids[i%len(ids)],
 				At: now.Add(-time.Duration(i) * time.Hour), Reason: "no title yet", ItemKind: "note", Item: paths[(i*2+1)%len(paths)],
 				Version: 1, Verb: "note", Op: "write", Wrong: "no title"}); err != nil {
-				return err
-			}
-		}
-		for i := range 40 {
-			if _, err := store.FileDesk(ctx, conn, store.DeskRequest{FiledBy: ids[i%scaleBots], Ask: "I need the Grant", WantLevel: "write",
-				WantOn: "ops/", FiledAt: now.Add(-time.Duration(i) * 24 * time.Hour)}); err != nil {
 				return err
 			}
 		}
@@ -128,24 +107,21 @@ func TestEveryOpIsFastOnAHundredThousandRows(t *testing.T) {
 		args verb.Args
 	}{
 		{"overview", nil}, {"digest", verb.Args{"since": "7d"}}, {"tree", verb.Args{"depth": 3}}, {"structure", nil},
-		{"log", nil}, {"log", verb.Args{"bot": "@bot07", "page": 5}}, {"log", verb.Args{"target": "ops/"}},
-		{"refusals", verb.Args{"since": "30d"}}, {"stats", nil}, {"stats", verb.Args{"group": "crew"}}, {"now", nil},
-		{"bot", verb.Args{"bot": "@bot03"}}, {"item", verb.Args{"at": "ops/"}}, {"item", verb.Args{"at": "ops/team01/note-0001"}},
-		{"grants", nil}, {"grants", verb.Args{"at": "ops/team01/note-0001"}}, {"grants", verb.Args{"bot": "@bot03"}},
+		{"log", nil}, {"log", verb.Args{"who": "@tyrant", "page": 5}}, {"log", verb.Args{"target": "ops/"}},
+		{"refusals", verb.Args{"since": "30d"}}, {"stats", nil}, {"stats", verb.Args{"who": "@tyrant"}}, {"now", nil},
+		{"item", verb.Args{"at": "ops/"}}, {"item", verb.Args{"at": "ops/team01/note-0001"}},
 		{"declarations", nil}, {"stale", nil}, {"health", nil},
-		{"can", verb.Args{"bot": "@bot04", "call": "note op=write path=ops/x"}},
 	}
 	for _, c := range cases {
 		// The best of up to timedRuns is compared to the budget: one slow
-		// run on a shared runner is noise (the deploy runner once took 837
-		// ms over a 750 ms budget, the package untouched), while an op gone
-		// quadratic or unbounded is slow on every run.
+		// run on a shared runner is noise, while an op gone quadratic or
+		// unbounded is slow on every run.
 		var text string
 		var runs []time.Duration
 		best := time.Duration(1<<63 - 1)
 		for len(runs) < timedRuns && best > budget {
 			start := time.Now()
-			answer := s.must(s.keeper, s.watch, c.op, c.args).Render()
+			answer := s.must(s.tyrant, s.watch, c.op, c.args).Render()
 			took := time.Since(start)
 			if text == "" {
 				text = answer
@@ -164,16 +140,16 @@ func TestEveryOpIsFastOnAHundredThousandRows(t *testing.T) {
 }
 
 // Folding the trail keeps every total stats shows: the same figures before
-// and after, in total and per bot.
+// and after, in total and per caller.
 func TestStatsAreIdenticalAcrossTheFold(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a large trail")
 	}
 	s := bigScene(t)
-	queries := []verb.Args{nil, {"bot": "@bot05"}, {"group": "crew"}}
+	queries := []verb.Args{nil, {"who": "@tyrant"}, {"who": "@human"}}
 	var before []string
 	for _, q := range queries {
-		before = append(before, totals(s.w(s.keeper, "stats", q)))
+		before = append(before, totals(s.w(s.tyrant, "stats", q)))
 	}
 	var folded int64
 	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
@@ -188,7 +164,7 @@ func TestStatsAreIdenticalAcrossTheFold(t *testing.T) {
 		t.Fatalf("the fold removed only %d rows; the test needs days older than 90", folded)
 	}
 	for i, q := range queries {
-		text := s.w(s.keeper, "stats", q)
+		text := s.w(s.tyrant, "stats", q)
 		has(t, text, "folded into daily totals")
 		if got := totals(text); got != before[i] {
 			t.Errorf("stats %v changed across the fold:\n--- before\n%s\n--- after\n%s", q, before[i], got)

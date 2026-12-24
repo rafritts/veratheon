@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/queue"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -18,10 +17,9 @@ import (
 
 var overviewOp = verb.Op{
 	Name:    "overview",
-	Summary: "The workspace on one screen: what needs attention first, bots by rank with last activity, areas with sizes and recent change, today and this week in figures.",
-	Rank:    rank,
+	Summary: "The workspace on one screen: what needs attention first, recent activity by caller, areas with sizes and recent change, today and this week in figures.",
 	Build: func(verb.Args) (verb.Work, error) {
-		// Served while deletion is requested, so the team's watcher sees it.
+		// Served while deletion is requested, so the workspace state is shown first.
 		return verb.Work{Target: "watch", WhileDeleting: true, Run: overview}, nil
 	},
 }
@@ -39,10 +37,6 @@ func overview(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	open, err := scalar(ctx, tx.Conn, "count open desk requests", `SELECT count(*) FROM v_desk WHERE state = 'open'`)
-	if err != nil {
-		return answer.Answer{}, err
-	}
 	live := 0
 	for _, a := range areas {
 		if !a.Archived {
@@ -53,8 +47,8 @@ func overview(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 	if err := standingLines(ctx, tx, &b); err != nil {
 		return answer.Answer{}, err
 	}
-	fmt.Fprintf(&b, "watch op=overview: %s · %s · %s · %s · at %s",
-		rosterLine(people), count(int64(live), "area"), all.words(), count(open, "open desk request"),
+	fmt.Fprintf(&b, "watch op=overview: %s · %s · at %s",
+		count(int64(live), "area"), all.words(),
 		tx.Now.UTC().Format("2006-01-02 15:04 UTC"))
 	midnight := time.Date(tx.Now.Year(), tx.Now.Month(), tx.Now.Day(), 0, 0, 0, 0, time.UTC)
 	today, err := tallyOf(ctx, tx.Conn, sinceCond(midnight))
@@ -76,28 +70,24 @@ func overview(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		return answer.Answer{}, err
 	}
 	fmt.Fprintf(&b, " · open comment threads: %d", threads)
-	att, next, err := attention(ctx, tx, people, open, decl7, threads)
+	att, next, err := attention(ctx, tx, people, decl7, threads)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	fmt.Fprintf(&b, "\n  needs attention first (%d):", len(att))
 	if len(att) == 0 {
-		b.WriteString(" nothing: no open desk requests, no refusal clusters, no lapsed PATs, no inconsistencies, no declarations this week")
+		b.WriteString(" nothing: no refusal clusters, no inconsistencies, no declarations this week")
 	}
 	for _, a := range att {
 		b.WriteString("\n    - " + a)
 	}
-	busiest, err := botsSection(ctx, tx, people, &b, midnight)
-	if err != nil {
+	if err := callersSection(ctx, tx, people, &b, midnight); err != nil {
 		return answer.Answer{}, err
 	}
 	if err := areasSection(ctx, tx, people, &b, areas); err != nil {
 		return answer.Answer{}, err
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	if busiest != "" {
-		next = append(next, answer.C("watch", "bot", "bot", "@"+busiest))
-	}
 	next = append(next, answer.C("watch", "digest"), answer.C("watch", "tree"))
 	return answer.Answer{Body: b.String(), Next: next}, nil
 }
@@ -106,29 +96,6 @@ func sinceCond(t time.Time) cond {
 	var c cond
 	c.add("at >= ?", store.FormatTime(t))
 	return c
-}
-
-// rosterLine is "6 bots (1 Chief of Staff, 1 librarian, 3 working bots), 1
-// guest, 2 evicted".
-func rosterLine(people *roster.People) string {
-	var cos, lib, working, guests, evicted int64
-	for _, p := range people.All() {
-		switch {
-		case !p.Kind.Agent():
-		case p.Evicted:
-			evicted++
-		case p.Kind == store.KindGuest:
-			guests++
-		case p.Rank == store.RankChiefOfStaff:
-			cos++
-		case p.Rank == store.RankLibrarian:
-			lib++
-		default:
-			working++
-		}
-	}
-	return fmt.Sprintf("%s (%d Chief of Staff, %d librarian, %s), %s, %d evicted",
-		count(cos+lib+working, "bot"), cos, lib, count(working, "working bot"), count(guests, "guest"), evicted)
 }
 
 func declarationCounts(ctx context.Context, tx *workspace.Tx) (day, week int64, err error) {
@@ -140,37 +107,24 @@ func declarationCounts(ctx context.Context, tx *workspace.Tx) (day, week int64, 
 	return day, week, nil
 }
 
-// botsSection lists the team by rank with last activity and calls today,
-// and returns the busiest bot today.
-func botsSection(ctx context.Context, tx *workspace.Tx, people *roster.People, b *strings.Builder, midnight time.Time) (string, error) {
+// callersSection lists each principal with its last activity and calls today.
+func callersSection(ctx context.Context, tx *workspace.Tx, people *roster.People, b *strings.Builder, midnight time.Time) error {
 	last, err := lastCalls(ctx, tx.Conn)
 	if err != nil {
-		return "", err
+		return err
 	}
-	today, err := tallyByBot(ctx, tx.Conn, sinceCond(midnight))
+	today, err := tallyByCaller(ctx, tx.Conn, sinceCond(midnight))
 	if err != nil {
-		return "", err
+		return err
 	}
 	calls := map[string]tally{}
-	busiest := ""
 	for _, t := range today {
 		calls[t.ID] = t.tally
-		if busiest == "" && t.ID != "" {
-			if p, ok := byID(people, t.ID); ok && p.Kind.Agent() {
-				busiest = p.Name
-			}
-		}
 	}
-	var team []store.Principal
-	for _, p := range people.All() {
-		if p.Kind.Agent() && !p.Evicted {
-			team = append(team, p)
-		}
-	}
-	byRank(team)
+	all := people.All()
 	const shown = 8
-	fmt.Fprintf(b, "\n  bots by rank (%s):", ofTotal(min(len(team), shown), len(team)))
-	for i, p := range team {
+	fmt.Fprintf(b, "\n  callers (%s):", ofTotal(min(len(all), shown), len(all)))
+	for i, p := range all {
 		if i == shown {
 			b.WriteString("\n    … watch op=stats lists every caller")
 			break
@@ -180,9 +134,9 @@ func botsSection(ctx context.Context, tx *workspace.Tx, people *roster.People, b
 			lc = "last call " + ago(tx.Now, t)
 		}
 		t := calls[p.ID]
-		fmt.Fprintf(b, "\n    %s%s · %s · today %s", answer.Pad(p.Name, 14), rankWord(p), lc, t.short())
+		fmt.Fprintf(b, "\n    %s%s · %s · today %s", answer.Pad(p.Name, 14), p.Kind, lc, t.short())
 	}
-	return busiest, nil
+	return nil
 }
 
 func areasSection(ctx context.Context, tx *workspace.Tx, people *roster.People, b *strings.Builder, areas []store.Area) error {
@@ -214,19 +168,15 @@ func areasSection(ctx context.Context, tx *workspace.Tx, people *roster.People, 
 		if !h.last.IsZero() {
 			line += " · changed " + ago(tx.Now, h.last) + " by " + people.Name(h.lastBy)
 		}
-		loc, err := locate.Path(ctx, tx, people, a.Folder)
-		if err != nil {
-			return err
-		}
-		b.WriteString("\n    " + line + " · custodian " + loc.Custodian)
+		b.WriteString("\n    " + line)
 	}
 	return nil
 }
 
 // standingLines puts the workspace's own state above everything else: a
-// public workspace is read by anyone on the internet, an
-// archived workspace refuses every change, and one whose deletion was
-// requested serves only its settings, the briefing and this overview.
+// public workspace is read by anyone on the internet, an archived workspace
+// refuses every change, and one whose deletion was requested serves only its
+// settings, the briefing and this overview.
 func standingLines(ctx context.Context, tx *workspace.Tx, b *strings.Builder) error {
 	if public, err := store.Public(ctx, tx.Conn); err != nil {
 		return err

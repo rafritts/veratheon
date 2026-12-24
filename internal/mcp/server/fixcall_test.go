@@ -25,7 +25,7 @@ func TestFixIsTheCallersOwnCall(t *testing.T) {
 		bad     string
 		want    string
 	}{
-		{"misspelt renamed", map[string]any{"id": 17.0, "reslut": "Acme done", "pat": "vth_pat_x"}, []string{"reslut"}, "",
+		{"misspelt renamed", map[string]any{"id": 17.0, "reslut": "Acme done"}, []string{"reslut"}, "",
 			`queue op=finish id=17 result="Acme done"`},
 		{"unknown dropped", map[string]any{"id": "i17", "result": "ok", "colour": "red", "request_id": "r1"}, []string{"colour"}, "",
 			`queue op=finish id=i17 result=ok request_id=r1`},

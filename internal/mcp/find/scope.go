@@ -1,10 +1,10 @@
 package find
 
-// A word common across the workspace may be rare within the filters: a
-// bot's own "Handoff to …" notes are a few dozen of the thousand notes
+// A word common across the workspace may be rare within the filters: one
+// author's "Handoff to …" notes are a few dozen of the thousand notes
 // holding "handoff". Judged against the whole workspace, such a word only
 // ordered the hits holding the rarer words, and find q="handoff handing
-// over" author=@osprey answered with one note that said "by hand". With
+// over" author=@human answered with one note that said "by hand". With
 // filters, the common words are read in full,
 // and one that few items within the filters hold narrows there as a rare
 // word does.
@@ -52,11 +52,10 @@ func withRare(ms []match, hits []hit) []hit {
 	return out
 }
 
-// byAuthorOnly says whether a listing by author= leaves comments and desk
-// requests out: what a bot wrote is its notes and docs first, and its
-// comments are many and short: author= with sort=path once answered with
-// fifty comments and no notes. kind=comment or
-// kind=desk lists them; a q they match finds them.
+// byAuthorOnly says whether a listing by author= leaves comments out:
+// what someone wrote is notes and docs first, and comments are many and
+// short: author= with sort=path once answered with fifty comments and no
+// notes. kind=comment lists them; a q they match finds them.
 func (s *searcher) byAuthorOnly() bool {
 	return s.authors != nil && len(s.r.kinds) == 0
 }

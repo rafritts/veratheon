@@ -24,21 +24,18 @@ var update = flag.Bool("update", false, "rewrite the golden files in testdata/")
 // up to limits.ReadBytes of the note; everything else is far smaller.
 const MaxAnswerBytes = limits.ReadBytes + 4<<10
 
-// env is a World with the bots most tests need: two working bots and a
-// guest.
+// env is a World with the two principals: Tyrant and the human owner.
 type env struct {
 	*verbtest.World
-	sales, finance, guest workspace.Credential
-	librarian             workspace.Credential // only where a test redeems one
+	tyrant, human workspace.Credential
 }
 
 func newEnv(t *testing.T) *env {
 	w := verbtest.New(t)
 	return &env{
-		World:   w,
-		sales:   w.Redeem("sales-bot", store.KindBot, store.RankWorking),
-		finance: w.Redeem("finance-bot", store.KindBot, store.RankWorking),
-		guest:   w.Redeem("coder", store.KindGuest, store.RankNone),
+		World:  w,
+		tyrant: w.Tyrant(),
+		human:  w.Human(),
 	}
 }
 

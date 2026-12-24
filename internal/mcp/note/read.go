@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
@@ -75,16 +73,12 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
-	if ref, err := grantcheck.Allow(ctx, tx, people, grants.Read, grants.Item(r.path)); err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
 	cur, found, err := load(ctx, tx, r.path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	if !found {
-		return noSuchNote(ctx, tx, gate, r.path, func(c string) answer.Call { return answer.C("note", "read", "path", c) })
+		return noSuchNote(ctx, tx, r.path, func(c string) answer.Call { return answer.C("note", "read", "path", c) })
 	}
 	n := cur
 	past := r.version > 0 && r.version != cur.Version
@@ -120,7 +114,7 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 	if n.Title != "" {
 		b.WriteString("\ntitle: " + answer.Clip(n.Title, 200))
 	}
-	found2, skipped, err := refcheck.References(ctx, tx, gate, n.Body)
+	found2, skipped, err := refcheck.References(ctx, tx, n.Body)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -150,7 +144,7 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 	}
 	tx.Count(obs.Counts{RowsReturned: 1, Bytes: int64(len(text))})
 
-	pl, err := locate.Path(ctx, tx, people, n.Path)
+	pl, err := locate.Path(ctx, tx, n.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -166,14 +160,11 @@ func runRead(ctx context.Context, tx *workspace.Tx, r readArgs) (answer.Answer, 
 		}
 		a.Next = append(a.Next, answer.C("note", "read", args...))
 	}
-	writable := tx.May(grants.Write, grants.Item(n.Path))
-	switch {
-	case past && writable:
-		a.Next = append(a.Next, answer.C("note", "restore", "path", n.Path, "version", itoa(n.Version)))
-		a.Next = append(a.Next, answer.C("note", "read", "path", n.Path))
-	case past:
-		a.Next = append(a.Next, answer.C("note", "read", "path", n.Path))
-	case writable:
+	if past {
+		a.Next = append(a.Next,
+			answer.C("note", "restore", "path", n.Path, "version", itoa(n.Version)),
+			answer.C("note", "read", "path", n.Path))
+	} else {
 		a.Next = append(a.Next,
 			answer.C("note", "write", "path", n.Path, "mode", "replace", "based_on", itoa(cur.Version), "body", "…"),
 			answer.C("note", "write", "path", n.Path, "mode", "append", "body", "…"))

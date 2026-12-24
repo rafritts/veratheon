@@ -196,15 +196,15 @@ Read the host token from \`~/.veratheon/agent.json\` and point your HTTP MCP cli
 http://127.0.0.1:8372/mcp
 \`\`\`
 
-## Progressive disclosure: 6 core verbs + 14 workspace verbs
+## Progressive disclosure: 6 core verbs + 12 workspace verbs
 
-By default, an agent sees **only the 6 core multiplexer verbs** so its tool context stays lean and focused. When \`VERATHEON_WORKSPACE=<slug>\` is set in the session environment (or a workspace code is redeemed via \`enter\`), Veratheon automatically exposes **14 additional workspace verbs** in the same MCP session.
+By default, an agent sees **only the 6 core multiplexer verbs** so its tool context stays lean and focused. When \`VERATHEON_WORKSPACE=<slug>\` is set in the session environment, Veratheon automatically exposes **12 additional workspace verbs** in the same MCP session.
 
 ### Core multiplexer verbs (always available)
 
 | Verb | Operations | Purpose |
 | --- | --- | --- |
-| \`enter\` | \`briefing\`, \`status\`, \`guide\`, \`devices\`, \`redeem\`, \`help\` | Orient the agent: unified status block, chaptered guide, open devices, or workspace code redeem. |
+| \`enter\` | \`briefing\`, \`status\`, \`guide\`, \`devices\`, \`help\` | Orient the agent: unified status block, chaptered guide, or open devices. |
 | \`terminal\` | \`list\`, \`new\`, \`run\`, \`send\`, \`read\`, \`rename\`, \`label\`, \`focus\`, \`close\`, \`help\` | Create, inspect, label, focus, and interact with tmux sessions on this host. |
 | \`show\` | \`file\`, \`diff\`, \`changes\`, \`folder\`, \`output\`, \`text\`, \`ref\`, \`close\`, \`help\` | Open a file (at a specific line range), git diff, folder, or workspace \`#ref\` on the owner's device without discarding unsaved edits. |
 | \`device\` | \`settings\`, \`mode\`, \`draft\`, \`keys\`, \`clear\`, \`help\` | Read/update device settings, autocorrect mode, prompt draft, and custom mobile key bar buttons. |
@@ -213,7 +213,7 @@ By default, an agent sees **only the 6 core multiplexer verbs** so its tool cont
 
 ### Workspace verbs (unlocked when a workspace is attached)
 
-\`look\`, \`find\`, \`note\`, \`doc\`, \`source\`, \`record\`, \`desk\`, \`comment\`, \`issue\`, \`queue\`, \`library\`, \`staff\`, \`watch\`, \`batch\`.
+\`look\`, \`find\`, \`note\`, \`doc\`, \`source\`, \`record\`, \`comment\`, \`issue\`, \`queue\`, \`library\`, \`watch\`, \`batch\`.
 
 Every verb supports \`op: "help"\` to return concise inline documentation of its operations and arguments.
 
@@ -283,7 +283,6 @@ Installing Veratheon provides three binaries:
 | \`VERATHEON_CONFIG_DIR\` | Override the \`~/.veratheon\` config and data directory. |
 | \`VERATHEON_CLOUD_URL\` | Override the control plane URL (default \`https://veratheon.com\`). |
 | \`VERATHEON_WORKSPACE\` | Attach a local SQLite workspace slug to MCP calls in the current shell/session. |
-| \`VERATHEON_WORKSPACE_TOKEN\` | Optional workspace PAT for authenticated workspace MCP calls. |
 | \`VERATHEON_SESSION\` | Target tmux session ID for MCP calls (auto-detected inside tmux). |
 | \`VERATHEON_TMUX_SOCKET\` | Default tmux \`-L\` socket name. |
 | \`VERATHEON_TAG\` | Session ownership tag (default \`main\`). |
@@ -301,7 +300,7 @@ Installing Veratheon provides three binaries:
 | \`tailnet.json\` | \`0600\` | Built-in \`tsnet\` configuration (only if \`veratheon connect\` is used). |
 | \`device-settings.json\` | \`0600\` | Per-device UI preferences (theme, font, key bar, sidebar width). |
 | \`store/\`, \`locks/\`, \`blobs/\`, \`cache/\` | \`0700\` | Embedded single-file SQLite workspaces, lock files, local blobs, and working cache. |
-| \`registry.json\` | \`0600\` | Local workspace slug registry and one-time join codes. |`,
+| \`registry.json\` | \`0600\` | Local workspace slug registry. |`,
   },
   {
     slug: 'workspaces',
@@ -343,7 +342,7 @@ Or set it across your current tmux session so every pane and agent launched in t
 tmux set-environment VERATHEON_WORKSPACE my-project
 \`\`\`
 
-Once \`VERATHEON_WORKSPACE\` is set, \`veratheon mcp\` automatically unlocks all 14 workspace verbs (\`look\`, \`find\`, \`note\`, \`doc\`, \`source\`, \`record\`, \`desk\`, \`comment\`, \`issue\`, \`queue\`, \`library\`, \`staff\`, \`watch\`, \`batch\`) alongside the 6 core multiplexer verbs.
+Once \`VERATHEON_WORKSPACE\` is set, \`veratheon mcp\` automatically unlocks all 12 workspace verbs (\`look\`, \`find\`, \`note\`, \`doc\`, \`source\`, \`record\`, \`comment\`, \`issue\`, \`queue\`, \`library\`, \`watch\`, \`batch\`) alongside the 6 core multiplexer verbs.
 
 ## Export and back up a workspace
 

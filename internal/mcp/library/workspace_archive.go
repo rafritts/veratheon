@@ -11,13 +11,10 @@ import (
 
 // setArchived archives the workspace or brings it back. The mark is the
 // file's (store.SetArchived): every later write reads it in its own
-// transaction and is refused (workspace.archivedRefusal). Supabase keeps a
-// copy so the web app can show it; it is set in the same call, so a
-// failure there refuses the change.
+// transaction and is refused (workspace.archivedRefusal). The external
+// settings store keeps a copy; it is set in the same call, so a failure
+// there refuses the change.
 func (l *lib) setArchived(ctx context.Context, tx *workspace.Tx, archive bool) (answer.Answer, error) {
-	if r := mayChange(tx, ownRank, "archived state", true); r != nil {
-		return answer.Answer{Refusal: r}, nil
-	}
 	if l.cfg.Settings == nil {
 		return answer.Answer{}, errNoSettings
 	}
@@ -57,15 +54,14 @@ func (l *lib) setArchived(ctx context.Context, tx *workspace.Tx, archive bool) (
 		undo := answer.C("library", "workspace", "archive", undoVal)
 		st.Undo = &undo
 		if archive {
-			st.Changed = "the workspace is archived: every change by anyone is refused until it is brought back"
+			st.Changed = "the workspace is archived: every change is refused until it is brought back"
 		} else {
 			st.Changed = "the workspace is in use again: changes are accepted as before"
 		}
 	}
 	if archive {
-		checks.Add("reads, downloads and the read trail", "keep working")
-		checks.Add("one-time codes", "cannot be made or redeemed while archived; PATs already issued keep working, for reads")
-		checks.Add("who brings it back", "a Chief of Staff (library op=workspace archive=false) or the human, on the settings page")
+		checks.Add("reads and downloads", "keep working")
+		checks.Add("bringing it back", "call library op=workspace archive=false")
 	} else {
 		checks.Add("everything in it", "as it was when archived")
 	}

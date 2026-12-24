@@ -12,11 +12,8 @@ import (
 )
 
 var doneOp = verb.Op{
-	Name: "done",
-	// Comments are the human and their bots talking; support is
-	// neither, and its words there would read as one of them.
-	NotForSupport: true,
-	Summary:       "Close a thread. note= is posted in it as your reply, for the human to see.",
+	Name:    "done",
+	Summary: "Close a thread. note= is posted in it as your reply, for the human to see.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "c41."},
 		{Name: "note", Type: verb.String, Required: true, Summary: "What you did; at most 8 KB."},
@@ -92,7 +89,7 @@ func setState(ctx context.Context, tx *workspace.Tx, id int64, text, state strin
 	}
 	changed := fmt.Sprintf("thread %s is %s", s.ref(), state)
 	switch {
-	case text != "" && tx.Caller.Kind.Agent():
+	case text != "" && tx.Caller.Kind == store.KindAgent:
 		changed += fmt.Sprintf(" · your note is posted in the thread as %s, for the human to see: %q", Ref(cid), answer.Clip(firstLine(text), 80))
 	case text != "":
 		changed += fmt.Sprintf(" · %s: %q", Ref(cid), answer.Clip(firstLine(text), 80))

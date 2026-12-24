@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
@@ -96,27 +95,11 @@ func reportedLine(ids []int64, description string) string {
 	return l + " rather than open another"
 }
 
-// hiddenIssuesLine is the same word for a bot with no Grant to read
-// issues/: how many, never which.
-func hiddenIssuesLine(n int) string {
-	if n == 1 {
-		return "1 open issue already concerns these items, in issues/, which no Grant lets you read"
-	}
-	return fmt.Sprintf("%d open issues already concern these items, in issues/, which no Grant lets you read", n)
-}
-
 // takeReportedLine is a taken item's word on issues already open about
-// it or its row; "" when none is. A bot with no Grant to read issues/ is
-// told how many, never which.
-func takeReportedLine(tx *workspace.Tx, ids []int64) string {
+// it or its row; "" when none is.
+func takeReportedLine(ids []int64) string {
 	if len(ids) == 0 {
 		return ""
-	}
-	if !tx.May(grants.Read, grants.Folder(store.FolderIssue)) {
-		if len(ids) == 1 {
-			return "already reported: 1 open issue concerns this item, in issues/, which no Grant lets you read"
-		}
-		return fmt.Sprintf("already reported: %d open issues concern this item, in issues/, which no Grant lets you read", len(ids))
 	}
 	var rs []string
 	for _, id := range ids {

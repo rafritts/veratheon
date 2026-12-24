@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -55,11 +53,6 @@ func runUndoLoad(ctx context.Context, tx *workspace.Tx, id int64, declare string
 		return answer.Answer{Refusal: &answer.Refusal{Code: obs.Conflict, Why: fmt.Sprintf(
 			"Note load %d was already taken back by %s %s. Nothing was changed.", id, s.people.Who(tx, ld.UndoneBy), answer.Ago(tx.Now, ld.UndoneAt))}}, nil
 	}
-	if ld.PrincipalID != tx.Caller.ID && !librarianOrAbove(tx.Caller.Rank) {
-		return answer.Answer{Refusal: &answer.Refusal{Code: obs.RankRequired, Missing: "rank librarian or above, to undo another bot's load",
-			Why: fmt.Sprintf("Note load %d was made by %s. A bot takes back its own loads; the librarian and above take back anyone's. Nothing was changed.",
-				id, s.people.Name(ld.PrincipalID))}}, nil
-	}
 	noteIDs, err := store.NoteLoadNotes(ctx, tx.Conn, id)
 	if err != nil {
 		return answer.Answer{}, err
@@ -74,9 +67,6 @@ func runUndoLoad(ctx context.Context, tx *workspace.Tx, id int64, declare string
 		if n.Version != 1 {
 			moved = append(moved, fmt.Sprintf("%s (version %d, last by %s)", n.Path, n.Version, s.people.Who(tx, n.Author)))
 			continue
-		}
-		if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(n.Path)); err != nil || r != nil {
-			return answer.Answer{Refusal: r}, err
 		}
 		notes = append(notes, n)
 	}
@@ -124,12 +114,4 @@ func runUndoLoad(ctx context.Context, tx *workspace.Tx, id int64, declare string
 		a.Body = strings.TrimSpace(dryRunLead + "\n\n" + a.Body)
 	}
 	return a, nil
-}
-
-func librarianOrAbove(r store.Rank) bool {
-	switch r {
-	case store.RankLibrarian, store.RankChiefOfStaff, store.RankHuman:
-		return true
-	}
-	return false
 }

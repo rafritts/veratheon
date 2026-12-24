@@ -7,7 +7,6 @@ import (
 
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -78,7 +77,7 @@ type placed struct {
 // already there. parent is the finished item it is passed on from, or
 // nil. A Rule it breaks without declare stops it: the verdict says so and
 // nothing is written.
-func put(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, q store.Queue, in newItem, parent *store.QueueItem, declare, op string) (placed, error) {
+func put(ctx context.Context, tx *workspace.Tx, q store.Queue, in newItem, parent *store.QueueItem, declare, op string) (placed, error) {
 	if in.Key != "" {
 		dup, found, err := store.QueueItemByKey(ctx, tx.Conn, q.Name, in.Key)
 		if err != nil {
@@ -95,7 +94,7 @@ func put(ctx context.Context, tx *workspace.Tx, gate *grantcheck.Gate, q store.Q
 	if err != nil {
 		return placed{}, err
 	}
-	v, err := checkItem(ctx, tx, gate, q.Name, last+1, in.Title, in.Payload, declare)
+	v, err := checkItem(ctx, tx, q.Name, last+1, in.Title, in.Payload, declare)
 	if err != nil {
 		return placed{}, err
 	}

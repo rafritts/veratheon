@@ -1,15 +1,11 @@
-// Package guide holds the documents Veratheon teaches bots with, embedded in
-// the binary: the server instructions, one guide per rank, and the
-// chapters any bot can ask for by topic. See
-// VERATHEON_APP.md section 10. They are part of the product and versioned
-// with the service; a change to one changes how every workspace is run.
+// Package guide holds the documents Veratheon teaches Tyrant with, embedded in
+// the binary: the server instructions, the Tyrant workspace guide, and the
+// chapters asked for by topic.
 package guide
 
 import (
 	"embed"
 	"strings"
-
-	"github.com/rafritts/veratheon/internal/store"
 )
 
 //go:embed *.md
@@ -23,31 +19,22 @@ func read(name string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// Instructions is the MCP server's instructions field. It costs context in
-// every session, so it stays short.
+// Instructions is the MCP server's instructions field.
 func Instructions() string { return read("instructions.md") }
 
 // Doc is one guide.
 type Doc struct {
-	Name string // working-bot, librarian, chief-of-staff
+	Name string
 	Text string
 }
 
-// All returns every guide, in rank order from the bottom.
-func All() []Doc {
-	return []Doc{
-		{"working-bot", read("working-bot.md")},
-		{"librarian", read("librarian.md")},
-		{"chief-of-staff", read("chief-of-staff.md")},
-	}
-}
+// Main returns the single workspace guide for Tyrant.
+func Main() Doc { return Doc{Name: "tyrant", Text: read("tyrant.md")} }
 
-// Topics are the guide's chapters any bot may ask for by name, with
-// enter op=guide topic=<name>: moving in with existing data, the
-// workspace's settings (archiving and deletion among them), issues, work
-// queues, and
-// every limit
-// a bot can meet, rendered from internal/limits.
+// All returns the main guide.
+func All() []Doc { return []Doc{Main()} }
+
+// Topics are the guide's chapters asked for with enter op=guide topic=<name>.
 func Topics() []Doc {
 	return []Doc{
 		{"moving-in", read("moving-in.md")},
@@ -75,17 +62,4 @@ func TopicNames() []string {
 		out = append(out, d.Name)
 	}
 	return out
-}
-
-// For returns the guide for a rank. A guest reads the working bot's guide,
-// which covers guests.
-func For(r store.Rank) Doc {
-	all := All()
-	switch r {
-	case store.RankLibrarian:
-		return all[1]
-	case store.RankChiefOfStaff, store.RankHuman:
-		return all[2]
-	}
-	return all[0]
 }

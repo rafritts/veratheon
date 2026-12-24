@@ -9,10 +9,10 @@ import (
 	"github.com/rafritts/veratheon/internal/obs"
 )
 
-// The two kinds of comment. There are no others.
+// The two kinds of comment: human and agent (Tyrant).
 const (
 	HumanComment = "human_comment"
-	BotComment   = "bot_comment"
+	AgentComment = "agent_comment"
 )
 
 // Thread states.
@@ -30,19 +30,18 @@ const (
 
 // Thread is one row of v_comment_threads.
 type Thread struct {
-	ID           int64
-	AnchorKind   string // board, note, doc, folder, area, table, row, principal, group
-	Anchor       string
-	LineFrom     int // 0 when not on lines
-	LineTo       int
-	Version      int    // 0 when not pinned to a version
-	Quoted       string // the anchored lines at Version
-	State        string
-	AssigneeKind string // "", principal or group
-	Assignee     string
-	OpenedBy     string
-	OpenedAt     time.Time
-	ChangedAt    time.Time
+	ID         int64
+	AnchorKind string // board, note, doc, folder, area, table, row, principal
+	Anchor     string
+	LineFrom   int // 0 when not on lines
+	LineTo     int
+	Version    int    // 0 when not pinned to a version
+	Quoted     string // the anchored lines at Version
+	State      string
+	Assignee   string // principal id, "" when unassigned
+	OpenedBy   string
+	OpenedAt   time.Time
+	ChangedAt  time.Time
 }
 
 // Comment is one row of v_comments.
@@ -58,18 +57,18 @@ type Comment struct {
 	CreatedAt time.Time
 }
 
-const threadCols = `id, anchor_kind, anchor, line_from, line_to, version, quoted, state, assignee_kind, assignee, opened_by, opened_at, changed_at`
+const threadCols = `id, anchor_kind, anchor, line_from, line_to, version, quoted, state, assignee, opened_by, opened_at, changed_at`
 
 func scanThread(row interface{ Scan(...any) error }) (Thread, error) {
 	var t Thread
 	var from, to, version sql.NullInt64
-	var quoted, akind, assignee sql.NullString
+	var quoted, assignee sql.NullString
 	var opened, changed string
-	if err := row.Scan(&t.ID, &t.AnchorKind, &t.Anchor, &from, &to, &version, &quoted, &t.State, &akind, &assignee, &t.OpenedBy, &opened, &changed); err != nil {
+	if err := row.Scan(&t.ID, &t.AnchorKind, &t.Anchor, &from, &to, &version, &quoted, &t.State, &assignee, &t.OpenedBy, &opened, &changed); err != nil {
 		return Thread{}, err
 	}
 	t.LineFrom, t.LineTo, t.Version = int(from.Int64), int(to.Int64), int(version.Int64)
-	t.Quoted, t.AssigneeKind, t.Assignee = quoted.String, akind.String, assignee.String
+	t.Quoted, t.Assignee = quoted.String, assignee.String
 	var err error
 	if t.OpenedAt, err = ParseTime(opened); err != nil {
 		return Thread{}, err
@@ -117,10 +116,10 @@ func OpenThread(ctx context.Context, conn *sql.Conn, t Thread, first Comment) (i
 		quoted = t.Quoted
 	}
 	_, err = conn.ExecContext(ctx,
-		`INSERT INTO v_comment_threads (id, anchor_kind, anchor, line_from, line_to, version, quoted, state, assignee_kind, assignee, opened_by, opened_at, changed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+		`INSERT INTO v_comment_threads (id, anchor_kind, anchor, line_from, line_to, version, quoted, state, assignee, opened_by, opened_at, changed_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
 		id, t.AnchorKind, t.Anchor, nullInt(t.LineFrom), nullInt(t.LineTo), nullInt(t.Version), quoted,
-		nullString(t.AssigneeKind), nullString(t.Assignee), first.Author, FormatTime(first.CreatedAt), FormatTime(first.CreatedAt))
+		nullString(t.Assignee), first.Author, FormatTime(first.CreatedAt), FormatTime(first.CreatedAt))
 	if err != nil {
 		return 0, obs.E(obs.Internal, "open comment thread", err)
 	}
@@ -245,11 +244,11 @@ func SetThreadState(ctx context.Context, conn *sql.Conn, id int64, state string,
 	return nil
 }
 
-// AssignThread hands a thread to a principal or a group; kind "" clears it.
-func AssignThread(ctx context.Context, conn *sql.Conn, id int64, kind, who string, now time.Time) error {
+// AssignThread hands a thread to a principal; "" clears it.
+func AssignThread(ctx context.Context, conn *sql.Conn, id int64, who string, now time.Time) error {
 	_, err := conn.ExecContext(ctx,
-		`UPDATE v_comment_threads SET assignee_kind = ?, assignee = ?, changed_at = ? WHERE id = ?`,
-		nullString(kind), nullString(who), FormatTime(now), id)
+		`UPDATE v_comment_threads SET assignee = ?, changed_at = ? WHERE id = ?`,
+		nullString(who), FormatTime(now), id)
 	if err != nil {
 		return obs.E(obs.Internal, "assign comment thread", err)
 	}

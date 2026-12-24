@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,9 +16,8 @@ import (
 )
 
 var requeueOp = verb.Op{
-	Name:          "requeue",
-	NotForSupport: true,
-	Summary:       "Put an item back to waiting, with its attempts starting again: from the stuck pile, done, dropped, or out of another bot's hands. Needs manage on the queue. why= is required.",
+	Name:    "requeue",
+	Summary: "Put an item back to waiting, with its attempts starting again: from the stuck pile, done, dropped, or a live lease. why= is required.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "The item: 482 or i482.", Example: "431"},
 	},
@@ -39,8 +37,8 @@ var requeueOp = verb.Op{
 	},
 }
 
-// needWhy is the why= a manager's change to an item must carry: the
-// universal argument, kept on the item's journey for the next taker.
+// needWhy is the why= a requeue or drop must carry: the universal argument,
+// kept on the item's journey for the next taker.
 func needWhy(tx *workspace.Tx) (string, error) {
 	why := strings.TrimSpace(tx.Why)
 	if why == "" {
@@ -52,11 +50,7 @@ func needWhy(tx *workspace.Tx) (string, error) {
 // Requeue puts an item back to waiting at the back of the line, its
 // attempts at 0.
 func Requeue(ctx context.Context, tx *workspace.Tx, id int64, why string) (answer.Answer, error) {
-	s, it, ref, err := loadItem(ctx, tx, id, grants.Read)
-	if err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
-	standing, ref, err := s.mayManage(ctx, "Requeueing "+Short(id))
+	s, it, ref, err := loadItem(ctx, tx, id)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -87,29 +81,10 @@ func Requeue(ctx context.Context, tx *workspace.Tx, id int64, why string) (answe
 		changed += " · " + s.people.Who(tx, holder) + " no longer holds it, and a finish from them is refused as lease_lost"
 	}
 	var checks answer.Checks
-	checks.Add("standing", standing)
+	checks.Add("was", was)
+	checks.Add("attempts", "reset to 0")
 	st := &answer.Status{Did: "queue requeue  " + Short(id), Where: w, Changed: changed, Checked: checks,
 		NoUndo: "the earlier state is kept on the item's journey (queue op=read id=" + ID(id) + "); drop it with queue op=drop if it should not be done"}
 	return touched(finish(tx, answer.Answer{Status: st, Next: []answer.Call{answer.C("queue", "read", "queue", s.q.Name, "state", "stuck")}}), nil,
 		Touched{Queue: s.q.Name, Items: []int64{id}})
-}
-
-// ownAdd is the standing to drop an item without manage: the caller added
-// it, it waits, and nobody has ever taken it, so dropping it takes back
-// the caller's own mistaken add. "" when that is not so.
-func (s *session) ownAdd(ctx context.Context, it store.QueueItem) (string, error) {
-	if it.AddedBy != s.tx.Caller.ID || it.State != work.Waiting || it.Attempts != 0 {
-		return "", nil
-	}
-	evs, err := store.ItemEvents(ctx, s.tx.Conn, it.ID)
-	if err != nil {
-		return "", err
-	}
-	for _, e := range evs {
-		if e.Event == store.ItemTaken {
-			return "", nil
-		}
-	}
-	s.tx.Via("adder")
-	return "you added it and nobody has taken it", nil
 }

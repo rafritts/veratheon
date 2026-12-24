@@ -1,24 +1,22 @@
-// Package sqlguard decides what a bot's SQL may do.
+// Package sqlguard decides what SQL may do on a workspace file.
 //
 // SQLite calls an authorizer while it prepares a statement, once for each
-// thing the statement would do. Guard is that authorizer. It answers from
-// the caller's Grants and from a short list of things nobody may do, and it
-// records what the statement touched so the caller can be told, the audit
-// trail can be written and a marked copy can be kept before a drop.
+// thing the statement would do. Guard is that authorizer. It blocks
+// Veratheon's own tables and unsafe SQL features, and it records what the
+// statement touched so the caller can be told, the audit trail can be
+// written and a marked copy can be kept before a drop.
 //
-// The decisions are the table in VERATHEON_APP.md section 6, "The check".
-// Three properties matter more than any single row of it:
+// Three properties matter more than any single rule:
 //
 //   - Fail closed. An action this file does not name is denied.
 //   - Veratheon's own tables (v_…) cannot be reached by SQL at all, whatever
-//     the caller's rank and whatever a statement names its parts. They are
-//     reached only through verbs.
+//     a statement names its parts. They are reached only through verbs.
 //   - Names decide nothing. SQLite reports the view, trigger or WITH
 //     expression an action belongs to, and the statement's author chooses
 //     that name, so every action is judged by the table it touches.
 //   - The guard is in force only between Begin and End. Outside that window
 //     the service is running its own statements on the connection and
-//     everything is allowed. A bot's SQL must never run outside it.
+//     everything is allowed. User SQL must never run outside it.
 package sqlguard
 
 import (
@@ -35,33 +33,18 @@ import (
 	"modernc.org/sqlite"
 )
 
-// Access is what the guard needs to know about the caller. It is answered
-// from Grants, custody and rank by the package that owns those; the guard
-// knows nothing about how. Names arrive exactly as SQLite reports them.
-type Access interface {
-	CanRead(table string) bool
-	CanWrite(table string) bool
-	CanManage(table string) bool
-	// CanCreate reports whether the caller may create a table with this
-	// name: write on the area whose prefix the name falls under.
-	CanCreate(table string) bool
-	// CanMakeViews reports whether the caller is the librarian or above.
-	CanMakeViews() bool
-}
-
 // Denial is why a statement was refused. Only the first is kept: it is the
-// one the bot has to fix.
+// one the caller has to fix.
 type Denial struct {
-	Code   obs.Code // NoReadGrant, NoWriteGrant, NoManageGrant, RankRequired or SQLNotAllowed
+	Code   obs.Code // SQLNotAllowed or Internal
 	Target string   // the table, view, function or pragma it concerns
-	Reason string   // for SQLNotAllowed: a short phrase in a bot's terms
+	Reason string   // for SQLNotAllowed: a short phrase in plain terms
 }
 
-// Guard is one caller's authorizer on one connection.
+// Guard is the SQL authorizer on one connection.
 type Guard struct {
 	conn   *sql.Conn
 	mu     sync.Mutex
-	access Access
 	active bool
 	seen   Effects
 	denial *Denial
@@ -81,10 +64,9 @@ type Guard struct {
 }
 
 // Install puts a guard on the connection. The guard allows everything until
-// Begin is called. The connection must not be handed to another caller
-// without installing a new guard or calling Remove.
-func Install(conn *sql.Conn, access Access) (*Guard, error) {
-	g := &Guard{conn: conn, access: access}
+// Begin is called. Call Remove when done with user SQL.
+func Install(conn *sql.Conn) (*Guard, error) {
+	g := &Guard{conn: conn}
 	err := conn.Raw(func(driverConn any) error {
 		r, ok := driverConn.(sqlite.AuthorizerRegisterer)
 		if !ok {
@@ -170,12 +152,11 @@ func (g *Guard) catalogue() (real map[string]bool, indexTable map[string]string)
 	return real, indexTable
 }
 
-// CheckView reports whether the caller could read everything the named view
-// reads. SQLite does not look inside a view when it is created, only when it
+// CheckView reports whether the named view only reads tables reachable with
+// SQL. SQLite does not look inside a view when it is created, only when it
 // is used, so a view over a table nobody may reach (one of Veratheon's own)
-// or over a table its maker holds nothing on would otherwise be stored. Call
-// it straight after a statement that created a view, and refuse the
-// statement if it returns a denial.
+// would otherwise be stored. Call it straight after a statement that created
+// a view, and refuse the statement if it returns a denial.
 func (g *Guard) CheckView(ctx context.Context, view string) *Denial {
 	g.Begin()
 	stmt, err := g.conn.PrepareContext(ctx, "SELECT * FROM "+sqlquote.Ident(view)+" LIMIT 0")
@@ -190,8 +171,7 @@ func (g *Guard) CheckView(ctx context.Context, view string) *Denial {
 	}
 	_, denial := g.End()
 	if denial == nil && err != nil {
-		// The view cannot be compiled for a reason that is not a Grant: it
-		// is stored but broken. That is refused too.
+		// The view cannot be compiled: it is stored but broken. That is refused too.
 		return &Denial{Code: obs.SQLNotAllowed, Target: view, Reason: "this view cannot be read as written"}
 	}
 	return denial

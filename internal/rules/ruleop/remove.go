@@ -3,7 +3,6 @@ package ruleop
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -24,15 +23,6 @@ func runRemove(ctx context.Context, tx *workspace.Tx, id int64) (answer.Answer, 
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	// The adders Rule belongs to its queue: it is made with queue op=create
-	// or op=change adders=[…], so it is lifted there too, as adding one
-	// here is refused.
-	if r.Kind == rules.Adders {
-		name := strings.TrimSuffix(strings.TrimPrefix(r.On.Name, "queues/"), "/")
-		fix := answer.C("queue", "change", "queue", name, "adders", "[]")
-		return answer.Answer{Refusal: &answer.Refusal{Code: obs.BadRequest, Fix: &fix,
-			Why: fmt.Sprintf("Rule %d is queue %s's adders Rule: it is lifted with queue op=change queue=%s adders=[], as it is made there. Nothing was changed.", r.ID, name, name)}}, nil
-	}
 	if err := rules.Remove(ctx, tx.Conn, id, tx.Caller.ID, tx.Now); err != nil {
 		return answer.Answer{}, err
 	}
@@ -45,7 +35,7 @@ func runRemove(ctx context.Context, tx *workspace.Tx, id int64) (answer.Answer, 
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	where, err := whereOf(ctx, tx, people, folderOf(r.On, areas))
+	where, err := whereOf(ctx, tx, folderOf(r.On, areas))
 	if err != nil {
 		return answer.Answer{}, err
 	}

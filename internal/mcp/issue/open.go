@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/queue"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -17,17 +15,14 @@ import (
 )
 
 var openOp = verb.Op{
-	Name: "open",
-	// Issues are the team's own work; support reads them, never files one.
-	NotForSupport: true,
-	// Bots name the bot to assign with assignee=.
+	Name:    "open",
 	Aliases: map[string]string{"assignee": "assign"},
 	Summary: "Open an issue. Refuses, writing nothing, one whose title may repeat an active issue's, unless duplicate_ok=true; warns of shared citations.",
 	Args: []verb.Arg{
 		{Name: "title", Type: verb.String, Summary: "One line, at most 300 bytes. Required unless from= is sent.", Example: "Q3 totals disagree with the ledger"},
 		{Name: "from", Type: verb.String, Summary: "A queue item the issue is about, such as #queues/vetting/431: the issue says what it is and why it is stuck, and the item names the issue."},
 		{Name: "body", Type: verb.String, Summary: "Markdown, at most 64 KB; #path and @name references are checked."},
-		{Name: "assign", Type: verb.String, Summary: "@bot, @group, human or none (the default)."},
+		{Name: "assign", Type: verb.String, Summary: "@tyrant, @human, me or none (the default)."},
 		{Name: "labels", Type: verb.List, Summary: "Up to 10 labels: lower-case letters, digits, -.", Mend: mendLabels},
 		{Name: "duplicate_ok", Type: verb.Boolean, Summary: "Open although an active issue may repeat it."},
 		{Name: "declare", Type: verb.String, Summary: "Why this must break a Rule on issues; recorded."},
@@ -73,7 +68,7 @@ var openOp = verb.Op{
 // Opening is what a new issue is opened with.
 type Opening struct {
 	Title, Body string
-	Assign      string // as written: @bot, @group, human, none or ""
+	Assign      string // as written: @tyrant, @human, me, none or ""
 	Labels      []string
 	// LabelsMended says which labels were stored in another form than
 	// sent, for the checked: line; "" for none.
@@ -89,9 +84,6 @@ func Open(ctx context.Context, tx *workspace.Tx, in Opening) (answer.Answer, int
 	people, err := roster.Load(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, 0, err
-	}
-	if ref, err := grantcheck.Allow(ctx, tx, people, grants.Write, folder); err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, 0, err
 	}
 	var src queue.Source
 	if in.From != 0 {
@@ -144,7 +136,7 @@ func Open(ctx context.Context, tx *workspace.Tx, in Opening) (answer.Answer, int
 		a, err := v.refusal(people, again)
 		return a, 0, err
 	}
-	i := store.Issue{Title: in.Title, Body: in.Body, AssigneeKind: as.Kind, Assignee: as.ID, Mentions: text.Mentions,
+	i := store.Issue{Title: in.Title, Body: in.Body, Assignee: as.ID, Mentions: text.Mentions,
 		OpenedBy: tx.Caller.ID, OpenedAt: tx.Now, Labels: in.Labels, Version: 1, Status: store.IssueOpen}
 	var kept []store.IssueLikely
 	for _, l := range likely {
@@ -156,9 +148,9 @@ func Open(ctx context.Context, tx *workspace.Tx, in Opening) (answer.Answer, int
 		return answer.Answer{}, 0, err
 	}
 	i.ID = id
-	if as.Kind != "" {
+	if as.ID != "" {
 		if _, err := store.AddIssueEvent(ctx, tx.Conn, store.IssueEvent{IssueID: id, At: tx.Now, Principal: tx.Caller.ID,
-			Kind: store.IssueAssignee, After: as.Kind + ":" + as.ID, Version: 1, Why: tx.Why}); err != nil {
+			Kind: store.IssueAssignee, After: as.ID, Version: 1, Why: tx.Why}); err != nil {
 			return answer.Answer{}, 0, err
 		}
 	}
@@ -173,12 +165,12 @@ func Open(ctx context.Context, tx *workspace.Tx, in Opening) (answer.Answer, int
 	if err := v.record(ctx, tx, "open", i); err != nil {
 		return answer.Answer{}, 0, err
 	}
-	w, err := where(ctx, tx, people)
+	w, err := where(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, 0, err
 	}
 	changed := []string{"opened " + quote(in.Title, 80)}
-	if as.Kind != "" {
+	if as.ID != "" {
 		changed = append(changed, "assigned "+as.Label)
 	}
 	if len(in.Labels) > 0 {
@@ -212,11 +204,8 @@ func Open(ctx context.Context, tx *workspace.Tx, in Opening) (answer.Answer, int
 func named(people *roster.People, mentions string) string {
 	var out []string
 	for _, f := range strings.Fields(mentions) {
-		switch {
-		case strings.HasPrefix(f, "p:"):
+		if strings.HasPrefix(f, "p:") {
 			out = append(out, "@"+people.Name(strings.TrimPrefix(f, "p:")))
-		case strings.HasPrefix(f, "g:"):
-			out = append(out, "@"+strings.TrimPrefix(f, "g:"))
 		}
 	}
 	return strings.Join(out, ", ")

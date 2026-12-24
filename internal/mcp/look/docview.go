@@ -6,10 +6,8 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/extract"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
@@ -31,9 +29,6 @@ func (v *viewer) doc(ctx context.Context, path string, r refs.Ref) (a answer.Ans
 	}
 	if err != nil {
 		return answer.Answer{}, false, err
-	}
-	if refusal, err := grantcheck.Allow(ctx, tx, v.people, grants.Read, grants.Item(path)); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, true, err
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "look: %s  (doc)\n  version %d · %s, %s · changed by %s %s", d.Path, d.Version, d.Type,
@@ -91,7 +86,7 @@ func (v *viewer) doc(ctx context.Context, path string, r refs.Ref) (a answer.Ans
 		next = append(next, answer.C("doc", "read", "path", d.Path, "version", fmt.Sprint(r.Version)))
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	pl, err := locate.Path(ctx, tx, v.people, d.Path)
+	pl, err := locate.Path(ctx, tx, d.Path)
 	if err != nil {
 		return answer.Answer{}, true, err
 	}

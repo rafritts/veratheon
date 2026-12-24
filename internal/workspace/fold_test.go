@@ -19,7 +19,8 @@ func TestTheFirstWriteOfADayFoldsTheLog(t *testing.T) {
 	now := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
 	m := newMachine(t, memstore.New(), Config{Now: clock})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 
 	if err := m.mgr.Write(context.Background(), wsID, func(ctx context.Context, conn *sql.Conn) error {
 		return store.InsertLog(ctx, conn, store.LogEntry{ID: "log_old", At: now.Add(-120 * 24 * time.Hour),

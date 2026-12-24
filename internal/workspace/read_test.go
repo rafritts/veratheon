@@ -16,7 +16,8 @@ import (
 func TestReadRowsArriveWithTheNextWriteExactlyOnce(t *testing.T) {
 	st := memstore.New()
 	a, b := newMachine(t, st, Config{}), newMachine(t, st, Config{})
-	bot := a.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	a.initFile(t)
 	wantCode(t, a.svc.Do(context.Background(), req(bot, "note", "write", "general/a"), writeNote("general/a", "x", nil)), obs.OK)
 
 	for range 3 {
@@ -69,7 +70,8 @@ func TestReadRowsArriveWithTheNextWriteExactlyOnce(t *testing.T) {
 func TestReadRowsSurviveAFailedWrite(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	wantCode(t, m.svc.Do(context.Background(), req(bot, "note", "write", "general/a"), writeNote("general/a", "x", nil)), obs.OK)
 	m.svc.Do(context.Background(), req(bot, "note", "read", "general/a"), readNote("general/a"))
 
@@ -90,7 +92,8 @@ func TestReadRowsSurviveAFailedWrite(t *testing.T) {
 func TestReadRowsAreFlushedOnATimer(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{FlushAfter: time.Second, FlushTick: 5 * time.Millisecond})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	wantCode(t, m.svc.Do(context.Background(), req(bot, "note", "write", "general/a"), writeNote("general/a", "x", nil)), obs.OK)
 	got := m.svc.Do(context.Background(), req(bot, "note", "read", "general/a"), readNote("general/a"))
 	if got.Refused() {
@@ -115,7 +118,8 @@ func TestReadRowsAreFlushedOnATimer(t *testing.T) {
 func TestCloseFlushesWhatIsBuffered(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{FlushAfter: time.Hour})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	wantCode(t, m.svc.Do(context.Background(), req(bot, "note", "write", "general/a"), writeNote("general/a", "x", nil)), obs.OK)
 	m.svc.Do(context.Background(), req(bot, "note", "read", "general/a"), readNote("general/a"))
 	m.svc.Close(context.Background())
@@ -129,14 +133,11 @@ func TestCloseFlushesWhatIsBuffered(t *testing.T) {
 func TestRefusedReadsAreBufferedLikeAnyRead(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{FlushAfter: time.Hour})
-	owner := m.redeem(t, "owner", store.KindBot, store.RankWorking, 0)
-	guest := m.redeem(t, "coder", store.KindGuest, store.RankNone, 0)
-	wantCode(t, m.svc.Do(context.Background(), req(owner, "note", "write", "home/owner/a"), writeNote("home/owner/a", "x", nil)), obs.OK)
-
+	m.initFile(t)
 	puts := st.Count(memstore.OpPut)
 	const n = 5
 	for range n {
-		wantCode(t, m.svc.Do(context.Background(), req(guest, "note", "read", "home/owner/a"), readNote("home/owner/a")), obs.NoReadGrant)
+		wantCode(t, m.svc.Do(context.Background(), req(tyrantCred(), "note", "read", "general/missing"), readNote("general/missing")), obs.NotFound)
 	}
 	if got := st.Count(memstore.OpPut); got != puts {
 		t.Fatalf("%d refused reads made %d uploads; they must make none", n, got-puts)
@@ -145,13 +146,13 @@ func TestRefusedReadsAreBufferedLikeAnyRead(t *testing.T) {
 		t.Fatalf("refused read rows wait for a write: %+v", rows)
 	}
 
-	wantCode(t, m.svc.Do(context.Background(), req(owner, "note", "write", "home/owner/b"), writeNote("home/owner/b", "x", nil)), obs.OK)
+	wantCode(t, m.svc.Do(context.Background(), req(tyrantCred(), "note", "write", "general/b"), writeNote("general/b", "x", nil)), obs.OK)
 	rows := rowsFor(logRows(t, m), "note", "read")
 	if len(rows) != n {
 		t.Fatalf("every refused read reaches the log with the next write: %+v", rows)
 	}
 	for _, r := range rows {
-		if r.Outcome != "refused" || r.Missing != "read on home/owner/" {
+		if r.Code != string(obs.NotFound) {
 			t.Fatalf("%+v", r)
 		}
 	}
@@ -160,7 +161,8 @@ func TestRefusedReadsAreBufferedLikeAnyRead(t *testing.T) {
 func TestAReadPanicIsARefusal(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	got := m.svc.Do(context.Background(), req(bot, "look", "", ""), Op{Run: func(context.Context, *Tx) (answer.Answer, error) {
 		panic("bug in a read")
 	}})
@@ -170,7 +172,8 @@ func TestAReadPanicIsARefusal(t *testing.T) {
 func TestAReadCannotWrite(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	got := m.svc.Do(context.Background(), req(bot, "note", "sneak", ""), Op{Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
 		if !tx.ReadOnly {
 			t.Error("a read is marked read-only")

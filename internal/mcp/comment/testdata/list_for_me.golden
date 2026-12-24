@@ -1,5 +1,5 @@
 comments: open, waiting for you, oldest first (1 of 1)
-  c1   open #general/q3 L4-5  the human, 1 hour ago: "This figure is wrong. Ask @fin-bot to check #general/q3 L3 against…"
+  c1   open #general/q3 L4-5  the human, 1 hour ago: "This figure is wrong. Ask @tyrant to check #general/q3 L3 against the…"
 
 next:   comment op=read id=c1
 fill in: comment op=add body=…  (replace each … or <…> first)

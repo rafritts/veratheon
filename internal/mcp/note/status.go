@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -52,13 +50,9 @@ func runStatus(ctx context.Context, tx *workspace.Tx, path string, since int) (a
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Read, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	info, err := store.NoteInfoByPath(ctx, tx.Conn, path)
 	if obs.CodeOf(err) == obs.NotFound {
-		return noSuchNote(ctx, tx, gate, path, func(c string) answer.Call { return answer.C("note", "status", "path", c) })
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call { return answer.C("note", "status", "path", c) })
 	}
 	if err != nil {
 		return answer.Answer{}, err
@@ -73,14 +67,11 @@ func runStatus(ctx context.Context, tx *workspace.Tx, path string, since int) (a
 	body := fmt.Sprintf("note %s · version %d · %s, %s · changed by %s %s: %s",
 		path, info.Version, answer.Lines(info.Lines), answer.Size(info.Bytes), people.Who(tx, info.Author), answer.Ago(tx.Now, info.UpdatedAt), last)
 	a := answer.Answer{}
-	writable := tx.May(grants.Write, grants.Item(path))
 	switch {
 	case since == 0:
 	case since == info.Version:
 		body += fmt.Sprintf("\nunchanged since version %d", since)
-		if writable {
-			a.Next = append(a.Next, answer.C("note", "write", "path", path, "mode", "replace", "based_on", itoa(since), "body", "…"))
-		}
+		a.Next = append(a.Next, answer.C("note", "write", "path", path, "mode", "replace", "based_on", itoa(since), "body", "…"))
 	default:
 		s, err := sinceText(ctx, tx, people, info.ID, since)
 		if err != nil {
@@ -91,7 +82,7 @@ func runStatus(ctx context.Context, tx *workspace.Tx, path string, since int) (a
 	}
 	a.Body = body
 	tx.Count(obs.Counts{RowsReturned: 1})
-	pl, err := locate.Path(ctx, tx, people, path)
+	pl, err := locate.Path(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

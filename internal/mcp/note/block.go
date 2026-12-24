@@ -64,7 +64,7 @@ func (c change) report(ctx context.Context, s *session, after store.Note, p prop
 	tx := s.tx
 	s.saved = &after
 	tx.Count(obs.Counts{RowsChanged: 1, Bytes: int64(len(after.Body))})
-	pl, err := locate.Path(ctx, tx, s.people, after.Path)
+	pl, err := locate.Path(ctx, tx, after.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

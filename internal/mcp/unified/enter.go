@@ -5,19 +5,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/identity"
 	mcpserver "github.com/rafritts/veratheon/internal/mcp/server"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
-	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 const enterHelp = `enter — orient yourself on this host, devices, Grants, guide chapters, and attached workspace.
 Ops:
   briefing — unified status block (session, device grid, input mode, Grants, reachability, and workspace briefing if attached) [alias: status]
   guide    — read the full agent guide or one chapter (topic=terminals|devices|files|workspace|queues|limits)
-  devices  — list every device currently open on this host
-  redeem   — redeem a one-time workspace code for a PAT (code=...)`
+  devices  — list every device currently open on this host`
 
 func (s *Server) handleEnter(ctx context.Context, c Caller, op string, args map[string]any) (string, bool, error) {
 	if op == "help" {
@@ -29,9 +26,6 @@ func (s *Server) handleEnter(ctx context.Context, c Caller, op string, args map[
 	if op == "guide" {
 		txt, err := Guide(strArg(args, "topic"))
 		return txt, false, err
-	}
-	if op == "redeem" || op == "request" {
-		return s.handleRedeem(ctx, args)
 	}
 	if err := s.requireAgentControl(); err != nil {
 		return "", false, err
@@ -99,57 +93,8 @@ func (s *Server) handleEnter(ctx context.Context, c Caller, op string, args map[
 		return strings.Join(lines, "\n"), false, nil
 
 	default:
-		return "", false, obs.E(obs.BadRequest, fmt.Sprintf("enter has no op %q. Valid ops: briefing (alias status), guide, devices, redeem, help.", op), nil)
+		return "", false, obs.E(obs.BadRequest, fmt.Sprintf("enter has no op %q. Valid ops: briefing (alias status), guide, devices, help.", op), nil)
 	}
-}
-
-func (s *Server) handleRedeem(ctx context.Context, args map[string]any) (string, bool, error) {
-	eng := s.app.Engine()
-	if eng == nil {
-		return "", false, obs.E(obs.NotFound, "Local workspace engine is disabled on this server.", nil)
-	}
-	rawCode := strings.TrimSpace(strArg(args, "code"))
-	if rawCode == "" {
-		return "", false, obs.E(obs.BadRequest, "enter op=redeem needs code (e.g. enter op=redeem code=ABCD-EFGH).", nil)
-	}
-	hash, err := identity.HashCode(rawCode)
-	if err != nil {
-		return "", false, obs.E(obs.BadRequest, "That code is not in the expected format (e.g. ABCD-EFGH).", err)
-	}
-	wsID, err := eng.PeekCode(ctx, hash)
-	if err != nil {
-		return "", false, obs.E(obs.CodeExpired, "That one-time code was not found or has expired.", err)
-	}
-	v, ok := s.wsVerbs["enter"]
-	if !ok {
-		return "", false, obs.E(obs.Internal, "workspace enter verb not registered", nil)
-	}
-	op, ok := v.Find("request")
-	if !ok {
-		return "", false, obs.E(obs.Internal, "workspace enter request op not registered", nil)
-	}
-	vargs := verb.Args{"code": rawCode}
-	for _, k := range []string{"name", "model", "wants", "reason"} {
-		if val, exists := args[k]; exists {
-			vargs[k] = val
-		}
-	}
-	work, err := op.Build(vargs)
-	if err != nil {
-		return "", false, err
-	}
-	ans := eng.Service.Do(ctx, workspace.Request{
-		WorkspaceID: wsID,
-		Credential:  workspace.Credential{Redeeming: true},
-		Verb:        "enter",
-		Op:          "request",
-		Args:        args,
-	}, verb.WorkspaceOp(v, op, work))
-	if ans.Refused() {
-		return "", false, obs.E(ans.Code(), ans.Render(), nil)
-	}
-	_ = eng.ConsumeCode(ctx, hash)
-	return ans.Render(), false, nil
 }
 
 func (s *Server) workspaceBriefing(ctx context.Context, c Caller) string {

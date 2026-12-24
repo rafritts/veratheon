@@ -30,9 +30,7 @@ func RecoverOp(objects storage.ObjectStore) verb.Op {
 		Name: "recover",
 		Summary: "Bring a table back as it was at a time, from row history, into a new table (or in place, confirmed); row= brings one row back; " +
 			"a dropped table comes back from the marked copy kept before the drop. Nothing is restored workspace-wide.",
-		Mutates:       true,
-		NotForSupport: true,
-		Rank:          string(store.RankLibrarian),
+		Mutates: true,
 		Args: []verb.Arg{
 			{Name: "table", Type: verb.String, Required: true, Summary: "The table."},
 			{Name: "at", Type: verb.String, Required: true, Summary: "The time to go back to: 2026-11-26T09:00:00Z.", Example: "2026-11-26T09:00:00Z"},
@@ -93,14 +91,9 @@ func runRecover(ctx context.Context, tx *workspace.Tx, rc recoverArgs, d *droppe
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if !s.librarianOrAbove() {
-		return answer.Answer{Refusal: &answer.Refusal{Code: obs.RankRequired, Missing: "rank librarian or above, for library op=recover",
-			Why: "Recovering a table is the librarian's. A bot takes back its own change with record op=undo. Nothing was changed."}}, nil
-	}
 	if rc.at.After(tx.Now) {
 		return answer.Answer{Refusal: &answer.Refusal{Code: obs.BadRequest, Why: "at is in the future. Nothing was changed."}}, nil
 	}
-	tx.MarkOverride()
 	give, err := holdHistory(ctx, func() (int64, error) {
 		return store.HistoryBytesSince(ctx, tx.Conn, rc.table, rc.at, maxRewind+1)
 	})
@@ -141,11 +134,7 @@ func refuseRecover(why string) answer.Answer {
 
 // recoverAnswer is the status block of a recovery.
 func (s *session) recoverAnswer(ctx context.Context, ex *execution, did, changed string, checked [][2]string, table string) (answer.Answer, error) {
-	where, err := s.where(ctx, table)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	st := &answer.Status{Did: did, Where: where, Changed: changed}
+	st := &answer.Status{Did: did, Where: s.where(table), Changed: changed}
 	for _, c := range checked {
 		st.Checked.Add(c[0], c[1])
 	}
@@ -155,8 +144,8 @@ func (s *session) recoverAnswer(ctx context.Context, ex *execution, did, changed
 		answer.C("record", "describe", "table", table), answer.C("record", "history", "table", table)}}, nil
 }
 
-// recoverCopy rebuilds the table as of at into a new table beside it, with
-// the caller as custodian, leaving the original as it is.
+// recoverCopy rebuilds the table as of at into a new table beside it,
+// leaving the original as it is.
 func (s *session) recoverCopy(ctx context.Context, rc recoverArgs) (answer.Answer, error) {
 	why, err := s.rewindable(ctx, rc.table, rc.at, time.Time{})
 	if err != nil || why != "" {
@@ -194,8 +183,8 @@ func (s *session) mayCreate(ctx context.Context, name string) *answer.Refusal {
 		return &answer.Refusal{Code: obs.Conflict, Why: "A table named " + name + " already exists: an earlier recovery to the same time. " +
 			"Look at it, or drop it first. Nothing was changed."}
 	}
-	if !s.access.CanCreate(name) {
-		return &answer.Refusal{Code: obs.NoWriteGrant, Why: name + " falls under no area you can create tables in. Nothing was changed."}
+	if !s.placed(name) {
+		return &answer.Refusal{Code: obs.BadRequest, Why: name + " falls under no area's table prefix. Nothing was changed."}
 	}
 	return nil
 }

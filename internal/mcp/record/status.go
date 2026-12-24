@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -52,7 +51,7 @@ func runStatus(ctx context.Context, tx *workspace.Tx, table, since string) (answ
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := s.table(ctx, table, grants.Read); err != nil || r != nil {
+	if r, err := s.table(ctx, table); err != nil || r != nil {
 		return answer.Answer{Refusal: r}, err
 	}
 	n, err := rowCount(ctx, tx.Conn, table)
@@ -110,10 +109,7 @@ func runStatus(ctx context.Context, tx *workspace.Tx, table, since string) (answ
 		}
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	a := answer.Answer{Body: body, Next: []answer.Call{answer.C("record", "describe", "table", table)}}
-	if a.Where, err = s.where(ctx, table); err != nil {
-		return answer.Answer{}, err
-	}
+	a := answer.Answer{Body: body, Where: s.where(table), Next: []answer.Call{answer.C("record", "describe", "table", table)}}
 	if a.Recent, err = s.recent(ctx, []string{table}); err != nil {
 		return answer.Answer{}, err
 	}

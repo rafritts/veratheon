@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon/internal/identity"
 	"github.com/rafritts/veratheon/internal/mcp/doc"
 	"github.com/rafritts/veratheon/internal/mcp/library"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 )
 
 func TestUnknownCalls(t *testing.T) {
@@ -51,16 +51,12 @@ var literalCall = regexp.MustCompile(`\bC\("([a-z_]+)",\s*"([a-z_]+)"|Call\{Verb
 // registry has. Calls built from variables are covered by the end-to-end
 // tests, which run UnknownCalls on every answer.
 func TestEveryLiteralCallIsRegistered(t *testing.T) {
-	s, err := identity.NewPATSigner([]byte("names only; this signer never signs a PAT"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	byName := map[string]verb.Verb{}
-	for _, v := range Verbs(s, library.Config{}, doc.Config{}) {
+	for _, v := range Verbs(verbtest.ConfirmKey, library.Config{}, doc.Config{}) {
 		byName[v.Name] = v
 	}
 	root := filepath.Join("..", "..")
-	err = filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}

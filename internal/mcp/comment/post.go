@@ -4,14 +4,13 @@ import (
 	"context"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// session is what a changing op on an existing thread carries: the thread,
-// already checked readable, and who is named how.
+// session is what a changing op on an existing thread carries: the thread
+// and who is named how.
 type session struct {
 	tx     *workspace.Tx
 	people *roster.People
@@ -19,7 +18,7 @@ type session struct {
 }
 
 // open loads the thread a comment id names for a change. A refusal comes
-// back for an id that is nothing or a thread the caller may not read.
+// back for an id that is nothing.
 func open(ctx context.Context, tx *workspace.Tx, id int64) (*session, *answer.Refusal, error) {
 	people, err := roster.Load(ctx, tx)
 	if err != nil {
@@ -36,7 +35,7 @@ func open(ctx context.Context, tx *workspace.Tx, id int64) (*session, *answer.Re
 // what the checked: line says about its references.
 func (s *session) post(ctx context.Context, text, event string) (int64, string, error) {
 	tx := s.tx
-	b, err := readBody(ctx, tx, grantcheck.NewGate(tx), text)
+	b, err := readBody(ctx, tx, text)
 	if err != nil {
 		return 0, "", err
 	}
@@ -50,7 +49,7 @@ func (s *session) post(ctx context.Context, text, event string) (int64, string, 
 
 // status is the block every change to a thread ends with.
 func (s *session) status(ctx context.Context, did, changed string, checks answer.Checks) (*answer.Status, error) {
-	where, err := whereOf(ctx, s.tx, s.people, s.th.anchor)
+	where, err := whereOf(ctx, s.tx, s.th.anchor)
 	if err != nil {
 		return nil, err
 	}

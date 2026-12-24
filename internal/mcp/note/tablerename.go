@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/refcheck"
 	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -16,8 +15,7 @@ import (
 // RewriteTableReferences keeps references right when a table is renamed,
 // as a note's move does: each live note whose current version refers to
 // the table, or to one of its rows, gets a new version with the new name,
-// attributed to the caller with a why that says so. It is part of the
-// change that renamed the table, so it needs no Grant on those notes. Call
+// attributed to the caller with a why that says so. Call
 // it after store.RenameTable, in the same transaction, once the table is
 // called to. finding is for the status block's checked: line.
 func RewriteTableReferences(ctx context.Context, tx *workspace.Tx, from, to string) (finding string, err error) {
@@ -25,7 +23,6 @@ func RewriteTableReferences(ctx context.Context, tx *workspace.Tx, from, to stri
 	if err != nil {
 		return "", err
 	}
-	gate := grantcheck.NewGate(tx)
 	why := fmt.Sprintf("table %s renamed to %s; references rewritten by Veratheon", from, to)
 	var out referrers
 	for _, r := range list {
@@ -58,7 +55,7 @@ func RewriteTableReferences(ctx context.Context, tx *workspace.Tx, from, to stri
 		if err != nil {
 			return "", err
 		}
-		found, _, err := refcheck.References(ctx, tx, gate, saved.Body)
+		found, _, err := refcheck.References(ctx, tx, saved.Body)
 		if err != nil {
 			return "", err
 		}
@@ -66,13 +63,7 @@ func RewriteTableReferences(ctx context.Context, tx *workspace.Tx, from, to stri
 			return "", err
 		}
 		out.notes++
-		ok, err := gate.Readable(saved.Path)
-		if err != nil {
-			return "", err
-		}
-		if ok {
-			out.readable = append(out.readable, saved.Path)
-		}
+		out.readable = append(out.readable, saved.Path)
 	}
 	if out.notes == 0 {
 		return "no note refers to #" + from, nil

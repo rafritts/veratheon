@@ -6,8 +6,8 @@ import (
 	"github.com/rafritts/veratheon/internal/obs"
 )
 
-// cleanName checks a name for a group or an area: lower case letters,
-// digits and hyphens, so that it can follow @ or stand in a path.
+// cleanName checks an area name: lower case letters, digits and hyphens,
+// so that it can stand in a path.
 func cleanName(arg, s string) (string, error) {
 	s = strings.TrimPrefix(strings.TrimSpace(s), "@")
 	bad := obs.Ef(obs.BadRequest, nil, "argument %s must be 1 to 40 lower case letters, digits and hyphens, such as finance-reports", arg)

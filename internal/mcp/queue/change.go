@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -16,18 +15,16 @@ import (
 )
 
 var changeOp = verb.Op{
-	Name:          "change",
-	NotForSupport: true,
-	Summary:       "Change a queue: pause or resume it, its description, lease, attempts or adders, or remove it once nothing in it is open. Who takes and who sees it are Grants on queues/<name>/ (write takes, read sees): library op=grant and op=revoke change them. Needs manage on the queue.",
+	Name:    "change",
+	Summary: "Change a queue: pause or resume it, its description, lease or attempts, or remove it once nothing in it is open.",
 	Args: []verb.Arg{
 		{Name: "queue", Type: verb.String, Required: true, Summary: "The queue's name.", Example: "research"},
 		{Name: "paused", Type: verb.Boolean, Summary: "true stops takes (adds still work); false resumes."},
 		{Name: "note", Type: verb.String, Summary: "Why it is paused; takers are shown it."},
 		{Name: "description", Type: verb.String, Summary: "What an item is and what done means."},
 		{Name: "lease", Type: verb.String, Summary: "How long a take or extend holds an item when it asks for nothing else, such as 45m. Leases already given keep their end."},
-		{Name: "lease_max", Type: verb.String, Summary: "The most one take or extend may ask for, such as 4h, at least the lease; none: the lease is the most. Holds managers too."},
+		{Name: "lease_max", Type: verb.String, Summary: "The most one take or extend may ask for, such as 4h, at least the lease; none: the lease is the most."},
 		{Name: "attempts", Type: verb.Integer, Summary: "Tries before the stuck pile, 1 to 20."},
-		{Name: "adders", Type: verb.List, Summary: "Who may add, besides the takers and managers: [\"@sweepers\"] makes or replaces the queue's adders Rule; [] lifts it, so everyone who sees the queue adds."},
 		{Name: "remove", Type: verb.Boolean, Summary: "true removes the queue; refused while any item is waiting, taken or stuck."},
 	},
 	Mutates: true,
@@ -56,7 +53,6 @@ type Changing struct {
 	LeaseMinutes *int
 	LeaseMax     *int // minutes; 0 clears it
 	Attempts     *int
-	Adders       *[]string // names without @; empty lifts the adders Rule
 	Remove       bool
 }
 
@@ -109,40 +105,26 @@ func readChange(args verb.Args) (Changing, error) {
 		}
 		c.Attempts = &a
 	}
-	if args.Has("adders") {
-		a, err := whoList(args, "adders")
-		if err != nil {
-			return c, err
-		}
-		if a == nil {
-			a = []string{}
-		}
-		c.Adders = &a
-	}
 	if c.Remove, err = args.Bool("remove"); err != nil {
 		return c, err
 	}
-	if c.Remove && (c.Paused != nil || c.Description != nil || c.LeaseMinutes != nil || c.LeaseMax != nil || c.Attempts != nil || c.Adders != nil) {
+	if c.Remove && (c.Paused != nil || c.Description != nil || c.LeaseMinutes != nil || c.LeaseMax != nil || c.Attempts != nil) {
 		return c, obs.E(obs.BadRequest, "argument remove is sent alone", nil)
 	}
-	if !c.Remove && c.Paused == nil && c.Description == nil && c.LeaseMinutes == nil && c.LeaseMax == nil && c.Attempts == nil && c.Adders == nil {
-		return c, obs.E(obs.BadRequest, "send at least one of paused, description, lease, lease_max, attempts, adders or remove", nil)
+	if !c.Remove && c.Paused == nil && c.Description == nil && c.LeaseMinutes == nil && c.LeaseMax == nil && c.Attempts == nil {
+		return c, obs.E(obs.BadRequest, "send at least one of paused, description, lease, lease_max, attempts or remove", nil)
 	}
 	return c, nil
 }
 
 // Change changes a queue's settings, or removes it.
 func Change(ctx context.Context, tx *workspace.Tx, name string, c Changing) (answer.Answer, error) {
-	s, ref, err := open(ctx, tx, name, grants.Read)
-	if err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
-	}
-	standing, ref, err := s.mayManage(ctx, "Changing queue "+s.q.Name)
+	s, ref, err := open(ctx, tx, name)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
 	if c.Remove {
-		return s.remove(ctx, standing)
+		return s.remove(ctx)
 	}
 	q, before := s.q, settings(s.q)
 	var changes []string
@@ -160,7 +142,7 @@ func Change(ctx context.Context, tx *workspace.Tx, name string, c Changing) (ans
 	}
 	if c.Description != nil && *c.Description != q.Description {
 		q.Description, q.DescribedAt = *c.Description, tx.Now
-		changes = append(changes, "description changed: each bot's next take shows it whole")
+		changes = append(changes, "description changed: the next take shows it whole")
 	}
 	if c.LeaseMinutes != nil && *c.LeaseMinutes != q.LeaseMinutes {
 		changes = append(changes, fmt.Sprintf("lease %s → %s (leases given keep their end)", left(q.Lease()), left(time.Duration(*c.LeaseMinutes)*time.Minute)))
@@ -181,26 +163,6 @@ func Change(ctx context.Context, tx *workspace.Tx, name string, c Changing) (ans
 		changes = append(changes, fmt.Sprintf("attempts %d → %d", q.Attempts, *c.Attempts))
 		q.Attempts = *c.Attempts
 	}
-	if c.Adders != nil {
-		who, ref, err := resolveAll(ctx, tx, *c.Adders)
-		if err != nil || ref != nil {
-			return answer.Answer{Refusal: ref}, err
-		}
-		ch, _, err := setAdders(ctx, tx, q, who)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		if ch != "" {
-			if len(who) > 0 {
-				if open, err := s.everyoneTakes(ctx); err != nil {
-					return answer.Answer{}, err
-				} else if open {
-					ch += "; but every bot may take from " + q.Name + " (everyone write), and a taker adds, so the Rule limits nobody until that Grant is revoked"
-				}
-			}
-			changes = append(changes, ch)
-		}
-	}
 	if len(changes) == 0 {
 		tx.Unchanged()
 		return answer.Answer{Body: fmt.Sprintf("Queue %s is already so; nothing was changed, and nothing was written.", q.Name),
@@ -219,7 +181,7 @@ func Change(ctx context.Context, tx *workspace.Tx, name string, c Changing) (ans
 		return answer.Answer{}, err
 	}
 	var checks answer.Checks
-	checks.Add("standing", standing)
+	checks.Add("settings", settings(q))
 	st := &answer.Status{Did: "queue change  " + q.Name, Where: w, Changed: strings.Join(changes, " · "), Checked: checks}
 	if c.Paused != nil {
 		undo := answer.C("queue", "change", "queue", q.Name, "paused", fmt.Sprint(!*c.Paused))
@@ -232,7 +194,7 @@ func Change(ctx context.Context, tx *workspace.Tx, name string, c Changing) (ans
 
 // remove removes a queue with nothing open in it. Its done and dropped
 // items stay until pruned, and its name is not used again.
-func (s *session) remove(ctx context.Context, standing string) (answer.Answer, error) {
+func (s *session) remove(ctx context.Context) (answer.Answer, error) {
 	tx, q := s.tx, s.q
 	if err := settleAll(ctx, tx, q); err != nil {
 		return answer.Answer{}, err
@@ -255,9 +217,7 @@ func (s *session) remove(ctx context.Context, standing string) (answer.Answer, e
 		return answer.Answer{}, err
 	}
 	var checks answer.Checks
-	checks.Add("standing", standing)
 	checks.Add("open items", "none")
-	checks.Add("Grants on "+q.Folder(), "kept; revoke them with library op=revoke")
 	st := &answer.Status{Did: "queue change  " + q.Name + "  (removed)", Where: "queue " + q.Name,
 		Changed: fmt.Sprintf("queue %s removed · its %d finished items stay until items_kept prunes them", q.Name, c.Done+c.Dropped), Checked: checks,
 		NoUndo: "a removed queue is not brought back, and its name is not used again"}
@@ -272,22 +232,4 @@ func settleAll(ctx context.Context, tx *workspace.Tx, q store.Queue) error {
 			return err
 		}
 	}
-}
-
-// everyoneTakes says whether a Grant lets every bot take from the queue.
-func (s *session) everyoneTakes(ctx context.Context) (bool, error) {
-	g, err := LoadGrants(ctx, s.tx)
-	if err != nil {
-		return false, err
-	}
-	as, err := g.Of(ctx, s.tx, s.q)
-	if err != nil {
-		return false, err
-	}
-	for _, a := range as {
-		if a.Group == store.GroupEveryone && a.Takes() {
-			return true, nil
-		}
-	}
-	return false, nil
 }

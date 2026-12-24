@@ -58,7 +58,6 @@ const (
 	CommentRefs      = 20
 	BatchSteps       = 20
 	SearchQueryBytes = 500
-	BotNameBytes     = 40
 )
 
 // Issues. An issue's discussion is its timeline, in pages; a comment on
@@ -145,11 +144,6 @@ const (
 	ExtractInputBytes = 32 << 20 // a PDF or docx larger than this is not read for text
 	ExtractTextBytes  = 1 << 20
 	ExtractSeconds    = 10
-)
-
-// Entry and access.
-const (
-	CodeLastsMinutes = 5
 )
 
 // Scope says what a limit is counted over.
@@ -247,7 +241,6 @@ func All() []Limit {
 		{"search_row_bytes", Search, "Bytes of one row that find indexes", SearchRowBytes, Bytes, "Columns past it are not found by words."},
 		{"search_table_rows", Search, "Rows of one table that find indexes", SearchTableRows, Count, "A larger table is not searched by words; find names it, and record op=sql reads it."},
 		{"search_rows_counted", Call, "Matching rows find counts", SearchRowsCounted, Count, "Past it the count says \"more than\"."},
-		{"bot_name_bytes", Call, "A bot's name", BotNameBytes, Bytes, ""},
 		{"workspace_name_chars", Call, "The workspace's name (library op=workspace name=)", WorkspaceNameChars, Characters, "One line."},
 		{"workspace_description_chars", Call, "The workspace's description (library op=workspace description=)", WorkspaceDescriptionChars, Characters, "One line; empty clears it."},
 		{"upload_bytes", Upload, "One uploaded file (a doc, rows for record op=load, an SQL file, notes for note op=load)", UploadBytes, Bytes, ""},
@@ -257,6 +250,5 @@ func All() []Limit {
 			"A larger one is filed and fetched as usual, but has no text to read or search; doc op=read says so."},
 		{"extract_text_bytes", Doc, "Text kept from one doc", ExtractTextBytes, Bytes, "The rest is cut; doc op=read says it was."},
 		{"extract_seconds", Doc, "Time spent reading one doc for its text", ExtractSeconds, Seconds, "Past it the doc is filed with no text; doc op=read says so."},
-		{"code_lasts_minutes", Call, "How long a one-time code works", CodeLastsMinutes, Minutes, "It works once; a new one can be made at any time."},
 	}
 }

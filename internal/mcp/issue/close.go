@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -15,9 +14,8 @@ import (
 )
 
 var closeOp = verb.Op{
-	Name:          "close",
-	NotForSupport: true,
-	Summary:       "Close an issue as done (the default), dropped, or duplicate of another (as=duplicate of=…, kept as dropped). The opener, the assignee, manage on issues/, the librarian, the Chief of Staff and the human may.",
+	Name:    "close",
+	Summary: "Close an issue as done (the default), dropped, or duplicate of another (as=duplicate of=…, kept as dropped).",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "14 or #issues/14.", Example: "14"},
 		{Name: "note", Type: verb.String, Required: true, Summary: "What was done, or why it is dropped; at most 8 KB.", Example: "Fixed: the totals match the ledger."},
@@ -99,13 +97,13 @@ func duplicateNote(of int64, text string) string {
 // human API passes an empty note when the human closes one without words.
 // of is the issue this one repeats, for a close as duplicate; 0 otherwise.
 func Close(ctx context.Context, tx *workspace.Tx, id int64, status, text string, of int64) (answer.Answer, error) {
-	s, ref, err := load(ctx, tx, id, grants.Read)
+	s, ref, err := load(ctx, tx, id)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
 	if of != 0 {
 		// The issue repeated must exist: a pointer to nothing helps no one.
-		if _, ref, err := load(ctx, tx, of, grants.Read); err != nil || ref != nil {
+		if _, ref, err := load(ctx, tx, of); err != nil || ref != nil {
 			return answer.Answer{Refusal: ref}, err
 		}
 		text = duplicateNote(of, text)
@@ -114,15 +112,8 @@ func Close(ctx context.Context, tx *workspace.Tx, id int64, status, text string,
 	if !store.IssueActive(was.Status) {
 		tx.Unchanged()
 		body := fmt.Sprintf("%s is already closed: %s by %s %s; nothing was changed.", Ref(id), was.Status, whoLabel(tx, s.people, was.ClosedBy), answer.Ago(tx.Now, was.ClosedAt))
-		var next []answer.Call
-		if CanClose(tx, was) {
-			next = append(next, answer.C("issue", "change", "id", ID(id), "status", "open", "note", "…"))
-		}
+		next := []answer.Call{answer.C("issue", "change", "id", ID(id), "status", "open", "note", "…")}
 		return answer.Answer{Body: body, Next: next}, nil
-	}
-	standing, ref, err := s.mayClose(ctx)
-	if err != nil || ref != nil {
-		return answer.Answer{Refusal: ref}, err
 	}
 	text2, err := readText(ctx, tx, text)
 	if err != nil {
@@ -141,7 +132,7 @@ func Close(ctx context.Context, tx *workspace.Tx, id int64, status, text string,
 	if err := keepRefs(ctx, tx, id, text2.Found); err != nil {
 		return answer.Answer{}, err
 	}
-	w, err := where(ctx, tx, s.people)
+	w, err := where(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -153,7 +144,6 @@ func Close(ctx context.Context, tx *workspace.Tx, id int64, status, text string,
 		changed += " · " + whoLabel(tx, s.people, was.OpenedBy) + " sees it on their plate"
 	}
 	var checks answer.Checks
-	checks.Add("standing", standing)
 	if text != "" {
 		checks.Add("references", text2.Finding)
 	}

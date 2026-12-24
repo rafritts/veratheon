@@ -212,6 +212,6 @@ Page 6, line 12: the quarterly figures, in words.
 Page 6, line 13: the quarterly figures, in words.
 ═══ end of doc text ═══
 
-where:  area general · custodian the human (there is no librarian or Chief of Staff)
+where:  area general
 next:   doc op=read path=general/q3.pdf lines=175-374 · doc op=fetch path=general/q3.pdf · doc op=history path=general/q3.pdf
 fill in: doc op=revise path=general/q3.pdf based_on=1 bytes=…  (replace each … or <…> first)

@@ -1,0 +1,27 @@
+You are tyrant (workspace agent, full access).
+
+Your plate (queues):
+  to take now: vetting 1 waiting (oldest just now) · queue op=take queue=… request_id=…
+    vetting, done means: One lead. Done means a verdict in result.
+  n= is yours: what you can finish in a 5m lease
+
+Conventions (library/): none written yet. Any note written under library/ becomes a Convention shown in every briefing (inline up to 600 B).
+
+Areas (put notes, docs, and tables in the area whose purpose fits, else general/):
+  general/     tables general_… General workspace notes, docs, and tables.
+A table takes its area's prefix (CREATE TABLE general_leads); an area is not a schema (general.leads fails).
+
+Reference (each line ends with the call that says more):
+  find q="<words>" searches all notes, docs, records, issues, comments, and queues · find op=help
+  look at=<path or #table> · look op=help
+  note op=write path=… body=… sources=[…]; #general/plan links a note, @human/@tyrant mentions · note op=help
+  issue op=open title=… body=… assign=@tyrant labels=a,b; op=list; op=comment; #issues/14 links one · issue op=help
+  queue op=list; take with request_id, finish with result= and pass=; queue op=add queue=… items=[…] · enter op=guide topic=work
+  record op=sql runs SQLite SQL; a change carries a request_id, new each change and the same on a retry · record op=help
+  doc op=add bytes=<base64> files a PDF or docx (to 512 KB) and extracts its text · doc op=help
+  library op=area / op=rule / op=view / op=workspace organizes areas, Rules, and settings · library op=help
+  watch op=overview / op=digest / op=log / op=health inspects workspace history and health · watch op=help
+  limits: enter op=guide topic=limits · moving data in: enter op=guide topic=moving-in
+
+next:   enter op=guide
+fill in: queue op=take queue=vetting n=… request_id=<new>  (replace each … or <…> first)

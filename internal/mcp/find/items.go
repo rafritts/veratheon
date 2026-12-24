@@ -31,57 +31,6 @@ type hit struct {
 	onAnchor uint32
 }
 
-// hidden counts matches the caller may not read: by area ("" when in
-// none), and by term and area, so a rare word's hidden matches are told
-// apart from a long query's sum of common ones.
-type hidden struct {
-	areas map[string]int
-	words map[int]map[string]int
-	best  float64 // the best rank a hidden match has
-}
-
-func newHidden() hidden { return hidden{areas: map[string]int{}, words: map[int]map[string]int{}} }
-
-func (h hidden) total() int {
-	n := 0
-	for _, v := range h.areas {
-		n += v
-	}
-	return n
-}
-
-// add counts n hidden matches in area holding the terms of mask.
-func (h *hidden) add(area string, mask uint32, n int, rank float64) {
-	h.areas[area] += n
-	for i := 0; mask>>i != 0; i++ {
-		if mask&(1<<i) == 0 {
-			continue
-		}
-		if h.words[i] == nil {
-			h.words[i] = map[string]int{}
-		}
-		h.words[i][area] += n
-	}
-	h.best = max(h.best, rank)
-}
-
-// addRows counts n hidden rows of one table in area, by each rare term
-// its rows hold.
-func (h *hidden) addRows(area string, ms []match, pick []int, tno, n int64, rank float64) {
-	h.areas[area] += int(n)
-	for _, i := range pick {
-		if h.words[i] == nil {
-			h.words[i] = map[string]int{}
-		}
-		k := n
-		if c, ok := ms[i].rowTables[tno]; ok {
-			k = min(c, n)
-		}
-		h.words[i][area] += int(k)
-	}
-	h.best = max(h.best, rank)
-}
-
 // foundMask is the terms a hit counts as holding, for the words line.
 func (h hit) foundMask() uint32 {
 	if h.found != 0 {
@@ -90,27 +39,10 @@ func (h hit) foundMask() uint32 {
 	return h.mask
 }
 
-func (h *hidden) merge(o hidden) {
-	for a, n := range o.areas {
-		h.areas[a] += n
-	}
-	for i, m := range o.words {
-		if h.words[i] == nil {
-			h.words[i] = map[string]int{}
-		}
-		for a, n := range m {
-			h.words[i][a] += n
-		}
-	}
-	h.best = max(h.best, o.best)
-}
-
-// items is every item that matches, filtered by the request and by what
-// the caller may read.
-func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr string) ([]hit, hidden, error) {
-	closed := newHidden()
+// items is every item that matches, filtered by the request.
+func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr string) ([]hit, error) {
 	if !s.r.inItems() || !s.wantsItems() {
-		return nil, closed, nil
+		return nil, nil
 	}
 	conn := s.tx.Conn
 	cover := map[int64]uint32{}
@@ -150,7 +82,7 @@ func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr 
 	if notExpr != "" {
 		out, err := store.MatchItemIDs(ctx, conn, search.In(s.r.columns(), notExpr), false)
 		if err != nil {
-			return nil, closed, err
+			return nil, err
 		}
 		for id := range out {
 			delete(cover, id)
@@ -164,7 +96,7 @@ func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr 
 		}
 		scored, err := store.MatchItems(ctx, conn, search.In(s.r.columns(), expr))
 		if err != nil {
-			return nil, closed, err
+			return nil, err
 		}
 		for _, sc := range scored {
 			scores[sc.ID] = sc.Score
@@ -172,9 +104,9 @@ func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr 
 	}
 	entries, err := s.load(ctx, cover, listing)
 	if err != nil {
-		return nil, closed, err
+		return nil, err
 	}
-	var out, shut []hit
+	var out []hit
 	for _, e := range entries {
 		h := hit{e: e, kind: e.Kind, mask: cover[e.ID], covered: bits.OnesCount32(cover[e.ID]), score: scores[e.ID]}
 		if e.Kind == kindNote && strings.HasPrefix(e.Name, note.ConventionsFolder) {
@@ -182,24 +114,12 @@ func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr 
 		}
 		if ok, err := s.keep(ctx, &h); err != nil || !ok {
 			if err != nil {
-				return nil, closed, err
+				return nil, err
 			}
 			continue
 		}
-		ok, counted, err := s.access(ctx, e, h.area)
-		if err != nil {
-			return nil, closed, err
-		}
-		if listing && s.byAuthorOnly() && (h.kind == kindComment || h.kind == kindDesk) {
-			if ok {
-				s.leftOut++
-			}
-			continue
-		}
-		if !ok {
-			if counted {
-				shut = append(shut, h)
-			}
+		if listing && s.byAuthorOnly() && h.kind == kindComment {
+			s.leftOut++
 			continue
 		}
 		if h.kind == kindComment && len(ms) > 0 {
@@ -209,16 +129,12 @@ func (s *searcher) items(ctx context.Context, ms []match, anyM []match, notExpr 
 	}
 	if s.scoped {
 		s.scopeCommon(ms, out)
-		out, shut = withRare(ms, out), withRare(ms, shut)
+		out = withRare(ms, out)
 	}
 	for i := range out {
 		out[i].rank = s.rank(ms, &out[i])
 	}
-	for i := range shut {
-		h := &shut[i]
-		closed.add(h.area, rareMask(ms, h.mask), 1, s.rank(ms, h))
-	}
-	return out, closed, nil
+	return out, nil
 }
 
 // holdsRare says whether a mask holds a term that is not common, or the
@@ -244,17 +160,6 @@ func allCommon(ms []match) bool {
 		}
 	}
 	return !rowsOnly(ms)
-}
-
-// rareMask is the terms of mask that are not common: what hidden counts
-// are told by.
-func rareMask(ms []match, mask uint32) uint32 {
-	for i, m := range ms {
-		if m.common {
-			mask &^= 1 << i
-		}
-	}
-	return mask
 }
 
 // load reads the entries of the candidates, or of every item when the
@@ -306,14 +211,6 @@ func (s *searcher) keep(ctx context.Context, h *hit) (bool, error) {
 	case len(r.kinds) == 0:
 	case h.kind == kindConvention:
 		if !r.kinds[kindConvention] && !r.kinds[kindNote] {
-			return false, nil
-		}
-	case h.kind == kindBot:
-		want := kindBot
-		if p, ok := s.people.ByName(e.Name); ok && p.Kind == store.KindGuest {
-			want = kindGuest
-		}
-		if !r.kinds[want] {
 			return false, nil
 		}
 	case !r.kinds[h.kind]:

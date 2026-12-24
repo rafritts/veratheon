@@ -8,7 +8,6 @@ import (
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
 	"github.com/rafritts/veratheon/internal/store"
@@ -47,11 +46,7 @@ func runAdd(ctx context.Context, tx *workspace.Tx, a addition) (answer.Answer, e
 		return answer.Answer{}, err
 	}
 	tx.Count(obs.Counts{RowsChanged: 1})
-	people, err := roster.Load(ctx, tx)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	where, err := whereOf(ctx, tx, people, found.folder)
+	where, err := whereOf(ctx, tx, found.folder)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -109,11 +104,11 @@ func placeRefusal(ctx context.Context, tx *workspace.Tx, on rules.On) (*answer.R
 }
 
 // whereOf is the where: line for the folder a Rule covers.
-func whereOf(ctx context.Context, tx *workspace.Tx, people *roster.People, folder string) (string, error) {
+func whereOf(ctx context.Context, tx *workspace.Tx, folder string) (string, error) {
 	if folder == "" {
 		return "", nil
 	}
-	pl, err := locate.Path(ctx, tx, people, folder)
+	pl, err := locate.Path(ctx, tx, folder)
 	return pl.String(), err
 }
 

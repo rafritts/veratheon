@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -16,9 +15,8 @@ import (
 )
 
 var changeOp = verb.Op{
-	Name:          "change",
-	NotForSupport: true,
-	Summary:       "Change an issue's title, text, status (open, in_progress, blocked), assignee or labels. A status on a closed issue reopens it.",
+	Name:    "change",
+	Summary: "Change an issue's title, text, status (open, in_progress, blocked), assignee or labels. A status on a closed issue reopens it.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "14 or #issues/14.", Example: "14"},
 		{Name: "title", Type: verb.String, Summary: "A new title."},
@@ -26,7 +24,7 @@ var changeOp = verb.Op{
 		{Name: "based_on", Type: verb.Integer, Summary: "The version you read, for body."},
 		{Name: "status", Type: verb.String, Summary: "open, in_progress or blocked."},
 		{Name: "note", Type: verb.String, Summary: "Why, on the timeline; required for blocked and to reopen."},
-		{Name: "assign", Type: verb.String, Summary: "@bot, @group, human or none."},
+		{Name: "assign", Type: verb.String, Summary: "@tyrant, @human, me or none."},
 		{Name: "labels", Type: verb.List, Summary: "The whole new set of labels; [] clears them.", Mend: mendLabels},
 		{Name: "declare", Type: verb.String, Summary: "Why this must break a Rule on issues; recorded."},
 	},
@@ -117,7 +115,7 @@ type Change struct {
 
 // ChangeIssue makes a change as the caller.
 func ChangeIssue(ctx context.Context, tx *workspace.Tx, c Change) (answer.Answer, error) {
-	s, ref, err := load(ctx, tx, c.ID, grants.Write)
+	s, ref, err := load(ctx, tx, c.ID)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -151,7 +149,6 @@ func ChangeIssue(ctx context.Context, tx *workspace.Tx, c Change) (answer.Answer
 	}
 	var changed []string
 	textChanged := false
-	reopened := "" // the standing that let the caller reopen it
 	if c.Title != nil && *c.Title != was.Title {
 		next.Title, textChanged = *c.Title, true
 		add(store.IssueTitle, was.Title, next.Title, "")
@@ -170,11 +167,6 @@ func ChangeIssue(ctx context.Context, tx *workspace.Tx, c Change) (answer.Answer
 			if c.Note == "" {
 				return answer.Answer{Refusal: &answer.Refusal{Code: obs.BadRequest, Why: "Reopening an issue needs note=: say why it is not finished. Nothing was changed."}}, nil
 			}
-			standing, ref, err := s.mayClose(ctx)
-			if err != nil || ref != nil {
-				return answer.Answer{Refusal: ref}, err
-			}
-			reopened = standing
 			next.ClosedAt, next.ClosedBy = time.Time{}, ""
 			add(store.IssueReopened, was.Status, c.Status, c.Note)
 			changed = append(changed, fmt.Sprintf("reopened as %s (was %s)", Words(c.Status), was.Status))
@@ -189,17 +181,9 @@ func ChangeIssue(ctx context.Context, tx *workspace.Tx, c Change) (answer.Answer
 		if err != nil || ref != nil {
 			return answer.Answer{Refusal: ref}, err
 		}
-		if as.Kind != was.AssigneeKind || as.ID != was.Assignee {
-			before := ""
-			if was.AssigneeKind != "" {
-				before = was.AssigneeKind + ":" + was.Assignee
-			}
-			after := ""
-			if as.Kind != "" {
-				after = as.Kind + ":" + as.ID
-			}
-			next.AssigneeKind, next.Assignee = as.Kind, as.ID
-			add(store.IssueAssignee, before, after, "")
+		if as.ID != was.Assignee {
+			next.Assignee = as.ID
+			add(store.IssueAssignee, was.Assignee, as.ID, "")
 			changed = append(changed, fmt.Sprintf("assigned %s (was %s)", as.Label, assigneeOf(tx, s.people, was).Label))
 		}
 	}
@@ -251,12 +235,8 @@ func ChangeIssue(ctx context.Context, tx *workspace.Tx, c Change) (answer.Answer
 	if err := v.record(ctx, tx, "change", next); err != nil {
 		return answer.Answer{}, err
 	}
-	checks.Add("Grants", "write on issues/")
 	checks.Add("labels", c.LabelsMended)
-	if reopened != "" {
-		checks.Add("standing to reopen", reopened)
-	}
-	w, err := where(ctx, tx, s.people)
+	w, err := where(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -290,15 +270,15 @@ func (s *session) undoChange(was, next store.Issue) *answer.Call {
 			c.Args = append(c.Args, answer.Arg{Name: "note", Value: was.StatusNote})
 		}
 	}
-	if next.AssigneeKind != was.AssigneeKind || next.Assignee != was.Assignee {
+	if next.Assignee != was.Assignee {
 		label := assigneeOf(s.tx, s.people, was).Label
 		switch {
-		case was.AssigneeKind == "":
+		case was.Assignee == "":
 			label = "none"
 		case label == "you":
 			label = "@" + s.tx.Caller.Name
 		case label == "the human":
-			label = "human"
+			label = "@human"
 		}
 		c.Args = append(c.Args, answer.Arg{Name: "assign", Value: label})
 	}

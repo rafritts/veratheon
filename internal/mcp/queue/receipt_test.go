@@ -9,19 +9,15 @@ import (
 	"github.com/rafritts/veratheon/internal/obs"
 )
 
-// Receipts said things that were not so. A batch finish
-// whose first item passed nothing on said the Rules on the next queue were
-// "not run (nothing new was added)", though a later item added one; a
-// finish said "you hold it, 4 minutes left" of an item it had just
-// finished.
+// A batch finish receipt speaks for every item.
 func TestAFinishReceiptSpeaksForEveryItem(t *testing.T) {
 	s := newScene(t)
 	s.line()
 	for _, c := range []string{"Hooli", "Initech"} {
-		s.must(s.sales, "add", verb.Args{"queue": "research", "payload": c})
+		s.must(s.human, "add", verb.Args{"queue": "research", "payload": c})
 	}
-	s.must(s.scout, "take", verb.Args{"queue": "research", "n": 2, "request_id": "a"})
-	text := s.must(s.scout, "finish", verb.Args{"items": []any{
+	s.must(s.tyrant, "take", verb.Args{"queue": "research", "n": 2, "request_id": "a"})
+	text := s.must(s.tyrant, "finish", verb.Args{"items": []any{
 		map[string]any{"id": 1, "result": "Hooli: nothing to write"},
 		map[string]any{"id": 2, "result": "Initech done", "pass": "writing"},
 	}}).Render()
@@ -33,28 +29,25 @@ func TestAFinishReceiptSpeaksForEveryItem(t *testing.T) {
 	}
 }
 
-// A give-up's undo line said "take it again from the queue
-// if it comes to you", but a stuck item never comes to anyone: only a
-// manager's requeue returns it.
+// A fail's undo line says what brings each item back: waiting goes to the
+// next take, stuck is returned with queue op=requeue.
 func TestAFailSaysWhatBringsTheItemBack(t *testing.T) {
 	s := newScene(t)
 	s.line()
 	for _, c := range []string{"Hooli", "Initech", "Umbrella"} {
-		s.must(s.sales, "add", verb.Args{"queue": "research", "payload": c})
+		s.must(s.human, "add", verb.Args{"queue": "research", "payload": c})
 	}
-	s.must(s.scout, "take", verb.Args{"queue": "research", "n": 3, "request_id": "a"})
+	s.must(s.tyrant, "take", verb.Args{"queue": "research", "n": 3, "request_id": "a"})
 
-	gaveUp := s.must(s.scout, "fail", verb.Args{"id": 1, "reason": "no such company", "retry": false}).Render()
-	// Bots asked how a stuck item comes back once the cause is fixed: the
-	// line names who manages the queue.
-	has(t, gaveUp, "only a manager returns it, once the cause is fixed, with queue op=requeue id=1 why=… (manage on queues/research/: @keeper (custodian), the librarian and the Chief of Staff)", "standing: you held it")
+	gaveUp := s.must(s.tyrant, "fail", verb.Args{"id": 1, "reason": "no such company", "retry": false}).Render()
+	has(t, gaveUp, "a stuck item does not come back by itself: once the cause is fixed, return it with queue op=requeue id=1 why=…", "standing: you held it")
 	if strings.Contains(gaveUp, "if it comes to you") {
 		t.Errorf("a stuck item is said to come back by a take:\n%s", gaveUp)
 	}
 
 	// Several at once, all or none: one the caller does not hold stops
 	// them all and leaves the others as they were.
-	ref := s.do(s.scout, "fail", verb.Args{"items": []any{
+	ref := s.do(s.tyrant, "fail", verb.Args{"items": []any{
 		map[string]any{"id": 2, "reason": "site down"},
 		map[string]any{"id": 1, "reason": "again"},
 	}})
@@ -63,31 +56,16 @@ func TestAFailSaysWhatBringsTheItemBack(t *testing.T) {
 	if st := s.state(2); st != "taken" {
 		t.Fatalf("a refused batch failed i2: %s", st)
 	}
-	both := s.must(s.scout, "fail", verb.Args{"items": []any{
+	both := s.must(s.tyrant, "fail", verb.Args{"items": []any{
 		map[string]any{"id": 2, "reason": "site down", "not_before": "2h"},
 		map[string]any{"id": 3, "reason": "not a company", "retry": false},
 	}}).Render()
 	has(t, both, "queue fail  i2, i3  (waiting, stuck)", "i2 taken → waiting", "not before", "i3 taken → stuck",
-		"goes to the next bot that takes from research, which may be you", "queue op=requeue id=3")
+		"goes to the next take from research", "queue op=requeue id=3")
 	if s.state(2) != "waiting" || s.state(3) != "stuck" {
 		t.Fatalf("i2 %s, i3 %s", s.state(2), s.state(3))
 	}
-	bad := s.do(s.scout, "fail", verb.Args{"items": []any{map[string]any{"id": 2}}})
+	bad := s.do(s.tyrant, "fail", verb.Args{"items": []any{map[string]any{"id": 2}}})
 	verbtest.Want(t, bad, obs.BadRequest)
 	has(t, bad.Render(), "items item 1: reason")
-}
-
-// The Chief of Staff's queue op=list said "you may
-// take from 2", and it read itself as a taker. It may, by its rank, as an
-// override; the header first names who takes by Grant, then says so.
-func TestTheChiefOfStaffListSaysItsTakesAreOverrides(t *testing.T) {
-	s := newScene(t)
-	s.line()
-	s.must(s.keeper, "create", verb.Args{"name": "vetting", "takers": []any{"@vetters"}})
-	text := s.must(s.cos, "list", nil).Render()
-	has(t, text, "queues (3) · takers by Grant: vetting @vetters · you may take from these too, by your rank, as an override, outside those takers · and from 2 as a named taker",
-		"you manage by your rank, as an override")
-	if strings.Contains(s.must(s.vetter, "list", nil).Render(), "override") {
-		t.Error("a bot taking by Grant is told of an override")
-	}
 }

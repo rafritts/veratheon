@@ -16,7 +16,6 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
-	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
@@ -27,7 +26,6 @@ var Op = verb.Op{
 		"Folder and area kinds: accepts, name, title, sources, headings, max_size, contains, excludes, refs_resolve. " +
 		"Table kinds (on=table:<name>): required, one_of, matches, range, unique, no_delete, max_rows. dry_run on add lists the notes that would break it.",
 	Mutates: true,
-	Rank:    string(store.RankLibrarian),
 	Args: []verb.Arg{
 		{Name: "action", Type: verb.String, Required: true, Summary: "add, list or remove.", Example: "list"},
 		{Name: "on", Type: verb.String, Summary: "Where: a folder such as finance/reports/, area:<name> or table:<name>. For list, the place whose Rules to show."},
@@ -89,21 +87,5 @@ func build(args verb.Args) (verb.Work, error) {
 	default:
 		return verb.Work{}, obs.E(obs.BadRequest, "argument action must be add, list or remove", nil)
 	}
-	return verb.Work{Target: target, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
-		if r := rankRefusal(tx); r != nil {
-			return answer.Answer{Refusal: r}, nil
-		}
-		return run(ctx, tx)
-	}}, nil
-}
-
-// rankRefusal repeats the door's rank check, so the op is safe whichever
-// door runs it.
-func rankRefusal(tx *workspace.Tx) *answer.Refusal {
-	switch tx.Caller.Rank {
-	case store.RankLibrarian, store.RankChiefOfStaff, store.RankHuman:
-		return nil
-	}
-	return &answer.Refusal{Code: obs.RankRequired, Missing: "rank librarian or above, for library op=rule",
-		Why: "Rules are made by the librarian. Nothing was changed."}
+	return verb.Work{Target: target, Run: run}, nil
 }

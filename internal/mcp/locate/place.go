@@ -1,33 +1,30 @@
-// Package locate says where a path or a table lies: the area that holds it
-// and who answers for it, as the where: line of an answer reads.
+// Package locate says where a path or a table lies: the area that holds it,
+// as the where: line of an answer reads.
 package locate
 
 import (
 	"context"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// Place is the area a path lies in and who answers for it.
+// Place is the area a path or table lies in.
 type Place struct {
-	Area      string // "" when no area's folder holds the path
-	Custodian string // a name, or a plain description of who stands in
+	Area string // "" when no area's folder or prefix holds it
 }
 
-// String is the where: line: "area general · custodian librarian-bot".
+// String is the where: line: "area general" or "no area".
 func (pl Place) String() string {
-	area := "no area"
-	if pl.Area != "" {
-		area = "area " + pl.Area
+	if pl.Area == "" {
+		return "no area"
 	}
-	return area + " · custodian " + pl.Custodian
+	return "area " + pl.Area
 }
 
-// Path finds the place of a note path or a folder (ending in "/").
-func Path(ctx context.Context, tx *workspace.Tx, people *roster.People, path string) (Place, error) {
+// Path finds the area of a note path or a folder (ending in "/").
+func Path(ctx context.Context, tx *workspace.Tx, path string) (Place, error) {
 	var pl Place
 	areas, err := store.Areas(ctx, tx.Conn)
 	if err != nil {
@@ -39,50 +36,16 @@ func Path(ctx context.Context, tx *workspace.Tx, people *roster.People, path str
 			pl.Area, best = a.Name, len(a.Folder)
 		}
 	}
-	c, found, err := store.CustodyOfPath(ctx, tx.Conn, path)
-	if err != nil {
-		return pl, err
-	}
-	// A principal is custodian of its own home folder (section 4), whether
-	// or not a row says so, unless a deeper row names someone else.
-	if owner, home := homeOwner(people, path); owner != "" && (!found || len(c.Target) < len(home)) {
-		pl.Custodian = people.Custodian(tx, owner)
-		return pl, nil
-	}
-	pl.Custodian = people.Custodian(tx, c.Custodian)
 	return pl, nil
 }
 
-// Table finds the place of a table: the area its record names and
-// its custodian, or who stands in.
-func Table(ctx context.Context, tx *workspace.Tx, people *roster.People, table string) (Place, error) {
+// Table finds the area of a table.
+func Table(ctx context.Context, tx *workspace.Tx, table string) (Place, error) {
 	var pl Place
 	rec, _, err := store.TableRecordByName(ctx, tx.Conn, table)
 	if err != nil {
 		return pl, err
 	}
 	pl.Area = rec.Area
-	c, _, err := store.CustodyOfTable(ctx, tx.Conn, table)
-	if err != nil {
-		return pl, err
-	}
-	pl.Custodian = people.Custodian(tx, c.Custodian)
 	return pl, nil
-}
-
-func homeOwner(people *roster.People, path string) (id, home string) {
-	for _, root := range []string{"home/", "guests/"} {
-		rest, ok := strings.CutPrefix(path, root)
-		if !ok {
-			continue
-		}
-		seg, _, ok := strings.Cut(rest, "/")
-		if !ok {
-			return "", ""
-		}
-		if p, found := people.ByName(seg); found && !p.Evicted {
-			return p.ID, root + seg + "/"
-		}
-	}
-	return "", ""
 }

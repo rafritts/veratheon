@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	"github.com/rafritts/veratheon/internal/lineage"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // keep stores what follows from a version just saved, in the same
@@ -50,8 +50,6 @@ func storedRefs(noteID int64, version int, found []refs.Target) []store.StoredRe
 		switch t.What {
 		case refs.Principal:
 			r.ToKind, r.ToKey = "principal", t.Principal.ID
-		case refs.Group:
-			r.ToKind, r.ToKey = "group", t.Group.Name
 		case refs.Note:
 			r.ToKind, r.ToKey = "note", strconv.FormatInt(t.Note.ID, 10)
 		case refs.Doc:
@@ -88,11 +86,10 @@ func storedRefsFinding(ctx context.Context, s *session, saved store.Note, found 
 		if h := t.Hint(); h != "" {
 			nearest[t.Ref.String()] = h
 		}
-		// A row reference is checked like look op=resolve checks it, under
-		// the writer's own Grant: a warning, never a refusal, as the row
-		// may come later.
+		// A row reference is checked like look op=resolve checks it: a
+		// warning, never a refusal, as the row may come later.
 		if t.What == refs.Row {
-			there, err := grantcheck.RowVisible(ctx, s.tx, t.Table, t.RowID)
+			there, err := rowExists(ctx, s.tx, t.Table, t.RowID)
 			if err != nil {
 				return "", err
 			}
@@ -102,4 +99,19 @@ func storedRefsFinding(ctx context.Context, s *session, saved store.Note, found 
 		}
 	}
 	return refsFinding(rows, nearest, absent, skipped), nil
+}
+
+// rowExists reports whether table currently holds a row with id.
+func rowExists(ctx context.Context, tx *workspace.Tx, table, rowID string) (bool, error) {
+	key, err := refs.RowKey(ctx, tx.Conn, table)
+	if err != nil {
+		return false, err
+	}
+	if key == "rowid" {
+		has, err := refs.HasRowid(ctx, tx.Conn, table)
+		if err != nil || !has {
+			return false, err
+		}
+	}
+	return refs.RowExists(ctx, tx.Conn, table, key, rowID)
 }

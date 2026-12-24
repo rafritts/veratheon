@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -22,16 +20,20 @@ import (
 // maxBody is the largest note body one call may carry.
 const maxBody = limits.NoteBodyBytes
 
+// defaultFolder is where note op=write and note op=list land when no path
+// or folder is given.
+const defaultFolder = "general/"
+
 var writeOp = verb.Op{
 	Name:    "write",
-	Summary: "File a note, replace its text (based_on the version you read) or append to it. Without a path it lands in your home folder.",
+	Summary: "File a note, replace its text (based_on the version you read) or append to it. Without a path it lands under general/.",
 	Mutates: true,
 	// Bots send text= for the note's text.
 	Aliases: map[string]string{"text": "body"},
 	Args: []verb.Arg{
-		{Name: "path", Type: verb.String, Summary: "Where the note lives, such as finance/reports/q3-summary: letters, digits, - _ . and /, at most 512 bytes. Leave it out to file in your home folder under a name made from the title.", Mend: itempath.Mend},
+		{Name: "path", Type: verb.String, Summary: "Where the note lives, such as finance/reports/q3-summary: letters, digits, - _ . and /, at most 512 bytes. Leave it out to file under general/ with a name made from the title.", Mend: itempath.Mend},
 		{Name: "title", Type: verb.String, Summary: "The note's title: one line, at most 300 bytes. Kept as it is when left out of a replace or append."},
-		{Name: "body", Type: verb.String, Required: true, Summary: "Markdown: the whole note, or what to add for mode=append. A newline in the JSON string (\\n in JSON) is a newline; a backslash and n that arrive as two characters are kept as written. #path links a note and @name names a bot or group; Veratheon checks both."},
+		{Name: "body", Type: verb.String, Required: true, Summary: "Markdown: the whole note, or what to add for mode=append. A newline in the JSON string (\\n in JSON) is a newline; a backslash and n that arrive as two characters are kept as written. #path links a note and @name names a principal; Veratheon checks both."},
 		{Name: "mode", Type: verb.String, Summary: "create (the default for a new path), replace (needs based_on) or append (needs nothing)."},
 		{Name: "based_on", Type: verb.Integer, Summary: "For replace: the version you read. If the note moved on, changes to other lines are kept. Not needed over a version you wrote yourself."},
 		{Name: "sources", Type: verb.List, Summary: "What this was made from: at most 20 paths, references or plain text."},
@@ -115,7 +117,7 @@ func buildWrite(args verb.Args) (verb.Work, error) {
 	}
 	target := w.path
 	if target == "" {
-		target = "(home folder)"
+		target = defaultFolder
 	}
 	return verb.Work{Target: target, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
 		a, err := runWrite(ctx, tx, w)
@@ -153,20 +155,13 @@ func runWrite(ctx context.Context, tx *workspace.Tx, w writeArgs) (a answer.Answ
 	defer func() { a, err = s.touched(a, err) }()
 	lead := ""
 	if w.path == "" {
-		var refusal *answer.Answer
-		if w.path, refusal, err = homePath(ctx, tx, w); err != nil || refusal != nil {
-			if refusal != nil {
-				return *refusal, nil
-			}
+		if w.path, err = defaultPath(ctx, tx, w); err != nil {
 			return answer.Answer{}, err
 		}
-		lead = "No path was given, so the note is filed in your home folder as " + w.path + "."
+		lead = "No path was given, so the note is filed as " + w.path + "."
 	}
 	s.again = w.retry()
 	s.sent = w.body
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(w.path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, exists, err := load(ctx, tx, w.path)
 	if err != nil {
 		return answer.Answer{}, err
@@ -180,7 +175,7 @@ func runWrite(ctx context.Context, tx *workspace.Tx, w writeArgs) (a answer.Answ
 	case exists && w.mode != "append" && w.basedOn == 0:
 		return writeOver(ctx, s, cur, w)
 	case !exists && w.mode == "replace":
-		return noSuchNote(ctx, tx, s.gate, w.path, func(c string) answer.Call {
+		return noSuchNote(ctx, tx, w.path, func(c string) answer.Call {
 			return answer.C("note", "read", "path", c)
 		})
 	case !exists:
@@ -235,15 +230,8 @@ func (w writeArgs) retry() retry {
 	}}
 }
 
-// homePath picks a free name in the caller's home folder.
-func homePath(ctx context.Context, tx *workspace.Tx, w writeArgs) (string, *answer.Answer, error) {
-	home := tx.Caller.HomeFolder()
-	if home == "" {
-		return "", &answer.Answer{Refusal: &answer.Refusal{
-			Code: obs.BadRequest,
-			Why:  "You have no home folder, so a note you file needs a path.",
-		}, Next: []answer.Call{answer.LookAt("")}}, nil
-	}
+// defaultPath picks a free name under general/.
+func defaultPath(ctx context.Context, tx *workspace.Tx, w writeArgs) (string, error) {
 	name := slug(w.title)
 	if name == "" {
 		name = slug(firstHeading(w.body))
@@ -252,19 +240,19 @@ func homePath(ctx context.Context, tx *workspace.Tx, w writeArgs) (string, *answ
 		name = "note-" + tx.Now.UTC().Format("2006-01-02")
 	}
 	for i := 1; i <= 1000; i++ {
-		p := home + name
+		p := defaultFolder + name
 		if i > 1 {
-			p = fmt.Sprintf("%s%s-%d", home, name, i)
+			p = fmt.Sprintf("%s%s-%d", defaultFolder, name, i)
 		}
 		_, found, err := load(ctx, tx, p)
 		if err != nil {
-			return "", nil, err
+			return "", err
 		}
 		if !found {
-			return p, nil, nil
+			return p, nil
 		}
 	}
-	return "", nil, obs.E(obs.Conflict, "no free name in the home folder", nil)
+	return "", obs.E(obs.Conflict, "no free name under general/", nil)
 }
 
 // alreadyThere refuses a create whose path someone filed first.

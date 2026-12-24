@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -106,7 +105,6 @@ func (r *records) runExport(ctx context.Context, tx *workspace.Tx, st statement,
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
-	s.overrides(ctx, grants.Read, out.reads)
 	tx.Count(obs.Counts{RowsReturned: out.rows, Bytes: out.bytes})
 	name := exportName(out.reads, format)
 	if tx.DryRun {
@@ -143,9 +141,7 @@ func (r *records) runExport(ctx context.Context, tx *workspace.Tx, st statement,
 	b.WriteString("The file is kept a week; export again for a fresh address. record op=load takes a file like it into a table.")
 	a := answer.Answer{Body: b.String()}
 	if len(out.reads) > 0 {
-		if a.Where, err = s.whereAll(ctx, out.reads); err != nil {
-			return answer.Answer{}, err
-		}
+		a.Where = s.whereAll(out.reads)
 		a.Next = append(a.Next, answer.C("record", "describe", "table", out.reads[0]))
 	}
 	return a, nil
@@ -165,8 +161,7 @@ func (s *session) writeExport(ctx context.Context, st statement, format string, 
 		return out, nil, err
 	}
 	defer restore()
-	ro := &readOnly{Access: s.access}
-	g, unguard, err := guard(s.tx.Conn, ro)
+	g, unguard, err := guardReadOnly(ctx, s.tx.Conn)
 	if err != nil {
 		return out, nil, err
 	}
@@ -190,11 +185,10 @@ func (s *session) writeExport(ctx context.Context, st statement, format string, 
 		return enc.row(vals)
 	})
 	switch {
-	case r.denial != nil && ro.tried:
-		return out, misread(ctx, 0, 1), nil
 	case r.denial != nil:
-		ref, err := s.denied(ctx, st, 0, 1, r.denial)
-		return out, ref, err
+		return out, s.denied(0, 1, r.denial), nil
+	case !r.eff.ReadOnly():
+		return out, misread(ctx, 0, 1), nil
 	case r.stopped:
 		return out, &answer.Refusal{Code: obs.Timeout, Why: fmt.Sprintf("The export ran past its time limit of %s after %s and was stopped. "+
 			"No file was made. Narrow it with a WHERE, or export it in parts.", fileLimit, plural(int(out.rows), "row"))}, nil

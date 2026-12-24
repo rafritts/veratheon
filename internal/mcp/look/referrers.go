@@ -29,8 +29,7 @@ func (it itemRef) key() string {
 
 // referredBy is the "what refers to it" line of a note or doc: the live
 // notes whose current version refers to it, by path or through a handle,
-// from the references stored with every write. Notes the caller may not
-// read are counted, not named.
+// from the references stored with every write.
 func (v *viewer) referredBy(ctx context.Context, it itemRef) (string, error) {
 	self := int64(0)
 	if it.kind == "note" {
@@ -43,40 +42,28 @@ func (v *viewer) referredBy(ctx context.Context, it itemRef) (string, error) {
 	if len(list) == 0 {
 		return "no other note", nil
 	}
-	return v.namedReferrers(list)
+	return v.namedReferrers(list), nil
 }
 
-// namedReferrers names the referring notes the caller may read, up to
-// maxReferrers, and counts the rest.
-func (v *viewer) namedReferrers(list []store.Referrer) (string, error) {
+// namedReferrers names up to maxReferrers referring notes and counts the rest.
+func (v *viewer) namedReferrers(list []store.Referrer) string {
 	var shown []string
-	hidden := 0
 	for _, r := range list {
-		ok, err := v.gate.Readable(r.Path)
-		if err != nil {
-			return "", err
-		}
-		switch {
-		case !ok:
-			hidden++
-		case len(shown) < maxReferrers:
+		if len(shown) < maxReferrers {
 			shown = append(shown, r.Path)
 		}
 	}
 	s := answer.Count(len(list), "note")
 	var parts []string
 	parts = append(parts, shown...)
-	if more := len(list) - hidden - len(shown); more > 0 {
+	if more := len(list) - len(shown); more > 0 {
 		parts = append(parts, strconv.Itoa(more)+" more")
 	}
-	if hidden > 0 {
-		parts = append(parts, strconv.Itoa(hidden)+" you hold no Grant to read")
-	}
-	return s + " (" + strings.Join(parts, ", ") + ")", nil
+	return s + " (" + strings.Join(parts, ", ") + ")"
 }
 
 // handlesOn is the handles line of a note or doc: "#q3 (lines 21–34, by
-// sales-bot)", "" when it has none.
+// tyrant)", "" when it has none.
 func (v *viewer) handlesOn(ctx context.Context, it itemRef) (string, error) {
 	hs, err := store.HandlesOn(ctx, v.tx.Conn, it.kind, it.key())
 	if err != nil || len(hs) == 0 {

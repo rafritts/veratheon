@@ -12,7 +12,7 @@ import (
 func bigVerb() verb.Verb {
 	v := verb.Verb{Name: "big", Summary: "Many ops."}
 	for i := range 30 {
-		v.Ops = append(v.Ops, verb.Op{Name: fmt.Sprintf("op%02d", i), Rank: "librarian",
+		v.Ops = append(v.Ops, verb.Op{Name: fmt.Sprintf("op%02d", i),
 			Summary: "Does a thing (with care; really). Then explains at some length how it does it.",
 			Args: []verb.Arg{
 				{Name: "path", Type: verb.String, Required: true, Summary: "Where it is, with a long explanation of the shape."},
@@ -41,7 +41,7 @@ func TestHelp(t *testing.T) {
 	if len(idx.Body) > helpBudget {
 		t.Fatalf("index is %d bytes, over %d", len(idx.Body), helpBudget)
 	}
-	for _, want := range []string{"op=op07 path [depth]  Does a thing (with care; really). *", "* rank librarian or above.", "big op=help about=<op>"} {
+	for _, want := range []string{"op=op07 path [depth]  Does a thing (with care; really).", "big op=help about=<op>"} {
 		if !strings.Contains(idx.Body, want) {
 			t.Errorf("index lacks %q:\n%s", want, idx.Body)
 		}

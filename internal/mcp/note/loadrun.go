@@ -7,10 +7,8 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/blobs"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/markdown"
@@ -143,8 +141,8 @@ func runLoad(ctx context.Context, tx *workspace.Tx, files blobs.Store, l loadArg
 }
 
 // screen sorts out the lines that cannot be filed whatever the Rules say:
-// a path sent twice, a path the caller may not write, a path where a note
-// already is. It also counts the notes per folder and area.
+// a path sent twice or a path where a note already is. It also counts the
+// notes per folder and area.
 func (s *session) screen(ctx context.Context, items []loadItem, r *loadReport) ([]loadItem, error) {
 	seen := map[string]int{}
 	var ok []loadItem
@@ -159,17 +157,6 @@ func (s *session) screen(ctx context.Context, items []loadItem, r *loadReport) (
 			continue
 		}
 		seen[it.path] = it.line
-		ref, err := grantcheck.Allow(ctx, s.tx, s.people, grants.Write, grants.Item(it.path))
-		if err != nil {
-			return nil, err
-		}
-		if ref != nil {
-			if r.grant == nil {
-				r.grant = ref
-			}
-			r.noGrant = append(r.noGrant, fmt.Sprintf("line %d: %s", it.line, it.path))
-			continue
-		}
 		cur, exists, err := load(ctx, s.tx, it.path)
 		if err != nil {
 			return nil, err
@@ -183,7 +170,7 @@ func (s *session) screen(ctx context.Context, items []loadItem, r *loadReport) (
 	sort.Strings(r.folders)
 	areas := map[string]bool{}
 	for _, f := range r.folders {
-		pl, err := locate.Path(ctx, s.tx, s.people, f)
+		pl, err := locate.Path(ctx, s.tx, f)
 		if err != nil {
 			return nil, err
 		}
@@ -199,16 +186,12 @@ func (s *session) screen(ctx context.Context, items []loadItem, r *loadReport) (
 			r.byArea = map[string]int{}
 		}
 		r.byArea[name] += r.counts[f]
-		if len(r.areas) == 1 {
-			r.custodian = pl.Custodian
-		}
 	}
 	return ok, nil
 }
 
 // noteRefs adds the references of one staged note that do not resolve:
-// a name nothing has, or a row the loader cannot see now, checked under
-// its own Grants as a write checks it.
+// a name nothing has, or a row not currently in its table.
 func (r *loadReport) noteRefs(ctx context.Context, tx *workspace.Tx, st *staged) error {
 	for _, t := range st.p.found {
 		if t.What == refs.Missing && refs.Placeholder(t.Ref.String()) {
@@ -225,12 +208,12 @@ func (r *loadReport) noteRefs(ctx context.Context, tx *workspace.Tx, st *staged)
 			}
 			r.unresolved = append(r.unresolved, s)
 		case t.What == refs.Row:
-			there, err := grantcheck.RowVisible(ctx, tx, t.Table, t.RowID)
+			there, err := rowExists(ctx, tx, t.Table, t.RowID)
 			if err != nil {
 				return err
 			}
 			if !there {
-				r.unresolved = append(r.unresolved, fmt.Sprintf("line %d: %s (no row there that you can read now)", st.item.line, t.Ref.String()))
+				r.unresolved = append(r.unresolved, fmt.Sprintf("line %d: %s (no row there now)", st.item.line, t.Ref.String()))
 			}
 		}
 	}

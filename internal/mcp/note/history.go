@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -55,16 +53,12 @@ func runHistory(ctx context.Context, tx *workspace.Tx, path string, from int) (a
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	gate := grantcheck.NewGate(tx)
-	if r, err := grantcheck.Allow(ctx, tx, people, grants.Read, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := loadAny(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	if !found {
-		return noSuchNote(ctx, tx, gate, path, func(c string) answer.Call { return answer.C("note", "history", "path", c) })
+		return noSuchNote(ctx, tx, path, func(c string) answer.Call { return answer.C("note", "history", "path", c) })
 	}
 	if from == 0 {
 		from = cur.Version
@@ -119,7 +113,7 @@ func runHistory(ctx context.Context, tx *workspace.Tx, path string, from int) (a
 		a.Next = append(a.Next, answer.C("note", "read", "path", path))
 	}
 	a.Next = append(a.Next, answer.LookAt(itempath.FolderOf(cur.Path)))
-	pl, err := locate.Path(ctx, tx, people, cur.Path)
+	pl, err := locate.Path(ctx, tx, cur.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}

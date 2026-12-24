@@ -104,11 +104,7 @@ func (r *records) decide(ctx context.Context, s *session, p plan, ex *execution)
 			if sh.renamedTo != "" {
 				t = sh.renamedTo
 			}
-			l, err := s.landing(ctx, t)
-			if err != nil {
-				return answer.Answer{}, false, err
-			}
-			body += "\n" + l
+			body += "\n" + s.landing(t)
 		}
 		out, err := changeOutcome("dry_run", ex, tables, why, "", "")
 		if err != nil {

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
@@ -25,7 +24,7 @@ var readOp = verb.Op{
 		{Name: "id", Type: verb.String, Summary: "One item: 482 or i482."},
 		{Name: "state", Type: verb.String, Summary: "open (the default: waiting, later, taken, stuck), waiting, later, taken, stuck, done, dropped or all. state=stuck without queue=: every queue's stuck pile."},
 		{Name: "before", Type: verb.String, Summary: "Items older than this one, for the next page."},
-		{Name: "whole", Type: verb.Boolean, Summary: "true shows what done means, who takes and adds, and how to pass on whole, even when unchanged since you were shown them."},
+		{Name: "whole", Type: verb.Boolean, Summary: "true shows what done means and how to pass on whole, even when unchanged since you were shown them."},
 	},
 	Example: []string{"queue", "research", "state", "stuck"},
 	Build: func(args verb.Args) (verb.Work, error) {
@@ -94,7 +93,7 @@ func Read(ctx context.Context, tx *workspace.Tx, name string, states []string, b
 // readQueue is Read; whole shows what done means whole even to a caller a
 // take has shown it to.
 func readQueue(ctx context.Context, tx *workspace.Tx, name string, states []string, before int64, whole bool) (answer.Answer, error) {
-	s, ref, err := open(ctx, tx, name, grants.Read)
+	s, ref, err := open(ctx, tx, name)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -151,10 +150,10 @@ func readQueue(ctx context.Context, tx *workspace.Tx, name string, states []stri
 	for _, it := range items {
 		b.WriteString(line(tx, s.people, it, q.Attempts, back[it.ID]) + "\n")
 	}
-	if c.Waiting > 0 && s.takes() && !short {
+	if c.Waiting > 0 && !short {
 		b.WriteString(takeShows + "\n")
 	}
-	if c.Waiting == 0 && q.PausedAt.IsZero() && q.EndedAt.IsZero() && s.takes() {
+	if c.Waiting == 0 && q.PausedAt.IsZero() && q.EndedAt.IsZero() {
 		b.WriteString("wait: " + waitsFor(q.Name) + "\n")
 	}
 	var next []answer.Call
@@ -164,14 +163,14 @@ func readQueue(ctx context.Context, tx *workspace.Tx, name string, states []stri
 	if len(items) > 0 {
 		next = append(next, answer.C("queue", "read", "id", ID(items[0].ID)))
 	}
-	if c.Waiting > 0 && q.PausedAt.IsZero() && s.takes() {
+	if c.Waiting > 0 && q.PausedAt.IsZero() {
 		next = append(next, answer.C("queue", "take", "queue", q.Name, "request_id", "<new>"))
 	}
 	// A done count needs a way to see those items.
 	if c.Done > 0 && states != nil && !slices.Contains(states, work.Done) {
 		next = append(next, answer.C("queue", "read", "queue", q.Name, "state", "done"))
 	}
-	if c.Stuck > 0 && s.manages() {
+	if c.Stuck > 0 {
 		next = append(next, answer.C("queue", "requeue", "id", "…", "why", "…"), answer.C("issue", "open", "from", "#queues/"+q.Name+"/…", "title", "…"))
 	}
 	return answer.Answer{Body: strings.TrimRight(b.String(), "\n"), Next: next}, nil
@@ -180,7 +179,7 @@ func readQueue(ctx context.Context, tx *workspace.Tx, name string, states []stri
 // ReadItem shows one item: its state, payload, result, and the journey
 // it is part of, across queues.
 func ReadItem(ctx context.Context, tx *workspace.Tx, id int64) (answer.Answer, error) {
-	s, it, ref, err := loadItem(ctx, tx, id, grants.Read)
+	s, it, ref, err := loadItem(ctx, tx, id)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -219,21 +218,18 @@ func ReadItem(ctx context.Context, tx *workspace.Tx, id int64) (answer.Answer, e
 	if it.Result != "" {
 		fmt.Fprintf(&b, "result:\n%s\n", indent(it.Result))
 	}
-	if it.State == work.Waiting && s.takes() {
+	if it.State == work.Waiting {
 		b.WriteString(takeShows + "\n")
 	}
 	evs, err := store.JourneyEvents(ctx, tx.Conn, it.JourneyID)
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	lines, hidden := journey(tx, s.people, evs)
+	lines := journey(tx, s.people, evs)
 	if l := lapseLine(tx, s.people, it); l != "" {
 		lines = append(lines, l)
 	}
 	fmt.Fprintf(&b, "journey (%s):\n", answer.Count(len(lines), "event"))
-	for _, h := range hidden {
-		fmt.Fprintf(&b, "  %s hidden: they are in queue %s, and no Grant gives you read on queues/%s/\n", answer.Count(h.n, "event"), h.queue, h.queue)
-	}
 	if len(lines) > journeyShown {
 		fmt.Fprintf(&b, "  … %d earlier events\n", len(lines)-journeyShown)
 		lines = lines[len(lines)-journeyShown:]
@@ -268,17 +264,9 @@ const takeShows = "a take shows each item's payload and earlier results: no need
 // latest, which say where the work is now.
 const journeyShown = 30
 
-// hiddenPart is the events of a journey in a queue the caller may not read.
-type hiddenPart struct {
-	queue string
-	n     int
-}
-
-// journey is a journey's events as lines, leaving out those in queues the
-// caller may not read, which hidden counts by queue.
-func journey(tx *workspace.Tx, people *roster.People, evs []store.QueueEvent) (out []string, hidden []hiddenPart) {
-	may := map[string]bool{}
-	at := map[string]int{}
+// journey is a journey's events as lines.
+func journey(tx *workspace.Tx, people *roster.People, evs []store.QueueEvent) []string {
+	var out []string
 	// cameFrom is the queue each item was passed from, so a pass back
 	// there reads as sent back.
 	cameFrom := map[int64]string{}
@@ -288,20 +276,6 @@ func journey(tx *workspace.Tx, people *roster.People, evs []store.QueueEvent) (o
 		}
 	}
 	for _, e := range evs {
-		ok, seen := may[e.Queue]
-		if !seen {
-			ok = tx.May(grants.Read, folder(e.Queue))
-			may[e.Queue] = ok
-		}
-		if !ok {
-			if k, there := at[e.Queue]; there {
-				hidden[k].n++
-			} else {
-				at[e.Queue] = len(hidden)
-				hidden = append(hidden, hiddenPart{e.Queue, 1})
-			}
-			continue
-		}
 		event := e.Event
 		switch {
 		case e.Event == store.ItemPassed && cameFrom[e.ItemID] == e.Note:
@@ -327,7 +301,7 @@ func journey(tx *workspace.Tx, people *roster.People, evs []store.QueueEvent) (o
 		}
 		out = append(out, l)
 	}
-	return out, hidden
+	return out
 }
 
 func itemNext(s *session, it store.QueueItem) []answer.Call {
@@ -335,10 +309,10 @@ func itemNext(s *session, it store.QueueItem) []answer.Call {
 	switch {
 	case it.State == work.Taken && it.TakenBy == tx.Caller.ID:
 		return []answer.Call{answer.C("queue", "finish", "id", ID(it.ID), "result", "…"), answer.C("queue", "extend", "id", ID(it.ID), "note", "…")}
-	case it.State == work.Stuck && s.manages():
+	case it.State == work.Stuck:
 		return []answer.Call{answer.C("queue", "requeue", "id", ID(it.ID), "why", "…"), answer.C("issue", "open", "from", Ref(it.Queue, it.ID), "title", "…"),
 			answer.C("queue", "drop", "id", ID(it.ID), "why", "…")}
-	case it.State == work.Waiting && s.takes():
+	case it.State == work.Waiting:
 		return []answer.Call{answer.C("queue", "take", "queue", it.Queue, "request_id", "<new>")}
 	}
 	return []answer.Call{answer.C("queue", "read", "queue", it.Queue)}

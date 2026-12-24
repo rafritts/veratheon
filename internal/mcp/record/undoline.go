@@ -23,15 +23,6 @@ func parseChange(s string) (int64, bool) {
 // back from a retained copy.
 func undoable(kind string) bool { return kind == "create_table" || kind == "create_index" }
 
-// librarianOrAbove reports whether the caller may use library ops.
-func (s *session) librarianOrAbove() bool {
-	switch s.tx.Caller.Rank {
-	case store.RankLibrarian, store.RankChiefOfStaff, store.RankHuman:
-		return true
-	}
-	return false
-}
-
 // undoLine fills the status block's undo: line for a kept change, and
 // returns the change id when record op=undo takes it back.
 func (s *session) undoLine(ex *execution, st *answer.Status) string {
@@ -40,12 +31,7 @@ func (s *session) undoLine(ex *execution, st *answer.Status) string {
 		case sh.kind == "drop_table":
 			at := store.FormatTime(s.tx.Now)
 			recover := answer.C("library", "recover", "table", sh.table, "at", at)
-			if s.librarianOrAbove() {
-				st.Undo = &recover
-				return ""
-			}
-			st.NoUndo = "a dropped table comes back from the marked copy kept just before this change: the librarian can run " +
-				recover.String() + " (ask with desk op=file)"
+			st.Undo = &recover
 			return ""
 		case !undoable(sh.kind):
 			what := strings.ReplaceAll(sh.kind, "_", " ")

@@ -11,11 +11,8 @@ import (
 
 // IssueFilter picks issues for a list. Zero fields do not filter.
 type IssueFilter struct {
-	Statuses []string
-	// Whose: issues assigned to this principal or to any of these groups;
-	// Unassigned: issues assigned to no one. Both empty: anyone's.
+	Statuses   []string
 	Principal  string
-	Groups     []string
 	Unassigned bool
 	Label      string
 	OpenedBy   string
@@ -35,19 +32,9 @@ func (f IssueFilter) where() (string, []any) {
 	switch {
 	case f.Unassigned:
 		conds = append(conds, `i.assignee IS NULL`)
-	case f.Principal != "" || len(f.Groups) > 0:
-		var who []string
-		if f.Principal != "" {
-			who = append(who, `(i.assignee_kind = 'principal' AND i.assignee = ?)`)
-			args = append(args, f.Principal)
-		}
-		if len(f.Groups) > 0 {
-			who = append(who, `(i.assignee_kind = 'group' AND i.assignee IN (`+marks(len(f.Groups))+`))`)
-			for _, g := range f.Groups {
-				args = append(args, g)
-			}
-		}
-		conds = append(conds, `(`+strings.Join(who, " OR ")+`)`)
+	case f.Principal != "":
+		conds = append(conds, `i.assignee = ?`)
+		args = append(args, f.Principal)
 	}
 	if f.Label != "" {
 		conds = append(conds, `EXISTS (SELECT 1 FROM v_issue_labels l WHERE l.issue_id = i.id AND l.label = ?)`)
@@ -162,71 +149,23 @@ func IssueLabelsInUse(ctx context.Context, conn *sql.Conn) (map[string]int, erro
 	return out, rows.Err()
 }
 
-// UnassignIssues takes every active issue assigned to kind/who off its
-// assignee, recording why on each timeline, and returns their numbers. An
-// evicted bot and a removed group hold nothing.
-func UnassignIssues(ctx context.Context, conn *sql.Conn, kind, who, by, why string, now time.Time) ([]int64, error) {
-	f := IssueFilter{Statuses: []string{IssueOpen, IssueInProgress, IssueBlocked}}
-	if kind == AssignGroup {
-		f.Groups = []string{who}
-	} else {
-		f.Principal = who
-	}
-	list, _, err := ListIssues(ctx, conn, f)
-	if err != nil {
-		return nil, err
-	}
-	var out []int64
-	for _, i := range list {
-		before := i.AssigneeKind + ":" + i.Assignee
-		i.AssigneeKind, i.Assignee, i.ChangedBy, i.ChangedAt = "", "", by, now
-		if err := SaveIssue(ctx, conn, i); err != nil {
-			return nil, err
-		}
-		if _, err := AddIssueEvent(ctx, conn, IssueEvent{IssueID: i.ID, At: now, Principal: by, Kind: IssueAssignee,
-			Before: before, Version: i.Version, Why: why}); err != nil {
-			return nil, err
-		}
-		out = append(out, i.ID)
-	}
-	return out, nil
-}
-
 // IssueActivity is what the briefing's plate needs of one issue that
-// concerns a bot: the issue, the last entry on its timeline by someone
-// else, and when the bot itself last acted on it.
+// concerns a principal: the issue, the last entry on its timeline by
+// someone else, and when the principal itself last acted on it.
 type IssueActivity struct {
 	Issue      Issue
-	OtherAt    time.Time // zero when only the bot has acted on it
+	OtherAt    time.Time
 	OtherBy    string
 	OtherKind  string
 	OwnLastAct time.Time
 }
 
 // IssuesConcerning is every issue that concerns a principal: assigned to
-// it or to one of its groups, opened by it, or naming it or one of its
-// groups in its text or on its timeline; each with its latest activity.
-// Closed issues are included, so an opener learns its issue was closed.
-func IssuesConcerning(ctx context.Context, conn *sql.Conn, principal string, groups []string) ([]IssueActivity, error) {
-	likes := []string{`i.mentions LIKE ?`}
-	args := []any{principal, principal, "% p:" + principal + " %"}
-	evLikes := []string{`e.mentions LIKE ?`}
-	evArgs := []any{"% p:" + principal + " %"}
-	for _, g := range groups {
-		likes = append(likes, `i.mentions LIKE ?`)
-		args = append(args, "% g:"+g+" %")
-		evLikes = append(evLikes, `e.mentions LIKE ?`)
-		evArgs = append(evArgs, "% g:"+g+" %")
-	}
-	cond := `(i.assignee_kind = 'principal' AND i.assignee = ?) OR i.opened_by = ? OR ` + strings.Join(likes, " OR ")
-	if len(groups) > 0 {
-		cond += ` OR (i.assignee_kind = 'group' AND i.assignee IN (` + marks(len(groups)) + `))`
-		for _, g := range groups {
-			args = append(args, g)
-		}
-	}
-	cond += ` OR EXISTS (SELECT 1 FROM v_issue_events e WHERE e.issue_id = i.id AND (` + strings.Join(evLikes, " OR ") + `))`
-	args = append(args, evArgs...)
+// it, opened by it, or naming it in its text or on its timeline; each
+// with its latest activity.
+func IssuesConcerning(ctx context.Context, conn *sql.Conn, principal string) ([]IssueActivity, error) {
+	args := []any{principal, principal, "% p:" + principal + " %", "% p:" + principal + " %"}
+	cond := `i.assignee = ? OR i.opened_by = ? OR i.mentions LIKE ? OR EXISTS (SELECT 1 FROM v_issue_events e WHERE e.issue_id = i.id AND e.mentions LIKE ?)`
 	q := `SELECT ` + prefixed("i.", issueCols) + `,
 		(SELECT e.at || '|' || e.principal_id || '|' || e.kind FROM v_issue_events e WHERE e.issue_id = i.id AND e.principal_id <> ? ORDER BY e.id DESC LIMIT 1),
 		(SELECT max(e.at) FROM v_issue_events e WHERE e.issue_id = i.id AND e.principal_id = ?)
@@ -241,14 +180,14 @@ func IssuesConcerning(ctx context.Context, conn *sql.Conn, principal string, gro
 	for rows.Next() {
 		var a IssueActivity
 		var other, own sql.NullString
-		var akind, assignee, closedBy, closedAt sql.NullString
+		var assignee, closedBy, closedAt sql.NullString
 		var opened, changed string
 		i := &a.Issue
-		if err := rows.Scan(&i.ID, &i.Title, &i.Body, &i.Version, &i.Status, &i.StatusNote, &akind, &assignee, &i.Mentions,
+		if err := rows.Scan(&i.ID, &i.Title, &i.Body, &i.Version, &i.Status, &i.StatusNote, &assignee, &i.Mentions,
 			&i.OpenedBy, &opened, &i.ChangedBy, &changed, &closedBy, &closedAt, &other, &own); err != nil {
 			return nil, obs.E(obs.Internal, "read issue activity", err)
 		}
-		i.AssigneeKind, i.Assignee, i.ClosedBy = akind.String, assignee.String, closedBy.String
+		i.Assignee, i.ClosedBy = assignee.String, closedBy.String
 		if i.OpenedAt, err = ParseTime(opened); err != nil {
 			return nil, err
 		}

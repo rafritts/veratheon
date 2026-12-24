@@ -16,8 +16,8 @@ func TestFoldLogKeepsEveryTotalAndRunsOnceADay(t *testing.T) {
 	old := now.Add(-100 * 24 * time.Hour)
 	rows := []LogEntry{
 		{At: old, PrincipalID: "p_a", Verb: "note", Op: "read", Mode: ModeRead, Outcome: "ok", Code: "ok", Duration: 5 * time.Millisecond, RowsReturned: 3, AnswerBytes: 100},
-		{At: old.Add(time.Hour), PrincipalID: "p_a", Verb: "note", Op: "write", Mode: ModeWrite, Outcome: "refused", Code: "no_write_grant", Duration: 9 * time.Millisecond, AnswerBytes: 40},
-		{At: old.Add(2 * time.Hour), PrincipalID: "p_a", Verb: "note", Op: "write", Mode: ModeWrite, Outcome: "ok", Code: "ok", Override: true, RowsChanged: 2, AnswerBytes: 60, RequestID: "r1", Answer: "{}"},
+		{At: old.Add(time.Hour), PrincipalID: "p_a", Verb: "note", Op: "write", Mode: ModeWrite, Outcome: "refused", Code: "rule_broken", Duration: 9 * time.Millisecond, AnswerBytes: 40},
+		{At: old.Add(2 * time.Hour), PrincipalID: "p_a", Verb: "note", Op: "write", Mode: ModeWrite, Outcome: "ok", Code: "ok", RowsChanged: 2, AnswerBytes: 60, RequestID: "r1", Answer: "{}"},
 		{At: old, Verb: "enter", Mode: ModeRead, Outcome: "refused", Code: "bad_credential"},
 		{At: now.Add(-2 * 24 * time.Hour), PrincipalID: "p_a", Verb: "note", Op: "write", Mode: ModeWrite, Outcome: "ok", Code: "ok", RequestID: "r2", Answer: "{}"},
 		{At: now.Add(-time.Hour), PrincipalID: "p_a", Verb: "note", Op: "write", Mode: ModeWrite, Outcome: "ok", Code: "ok", RequestID: "r3", Answer: "{}"},
@@ -33,15 +33,15 @@ func TestFoldLogKeepsEveryTotalAndRunsOnceADay(t *testing.T) {
 		t.Fatalf("folded %d rows, err %v; want 4", n, err)
 	}
 	day := old.Format("2006-01-02")
-	var calls, reads, writes, refusals, overrides, changed, returned, bytes, total, longest int
-	err = conn.QueryRowContext(ctx, `SELECT calls, reads, writes, refusals, overrides, rows_changed, rows_returned, answer_bytes,
+	var calls, reads, writes, refusals, changed, returned, bytes, total, longest int
+	err = conn.QueryRowContext(ctx, `SELECT calls, reads, writes, refusals, rows_changed, rows_returned, answer_bytes,
 		duration_ms_total, duration_ms_max FROM v_log_daily WHERE day = ? AND principal_id = 'p_a'`, day).
-		Scan(&calls, &reads, &writes, &refusals, &overrides, &changed, &returned, &bytes, &total, &longest)
+		Scan(&calls, &reads, &writes, &refusals, &changed, &returned, &bytes, &total, &longest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls != 3 || reads != 1 || writes != 2 || refusals != 1 || overrides != 1 || changed != 2 || returned != 3 || bytes != 200 || total != 14 || longest != 9 {
-		t.Fatalf("daily totals wrong: %d %d %d %d %d %d %d %d %d %d", calls, reads, writes, refusals, overrides, changed, returned, bytes, total, longest)
+	if calls != 3 || reads != 1 || writes != 2 || refusals != 1 || changed != 2 || returned != 3 || bytes != 200 || total != 14 || longest != 9 {
+		t.Fatalf("daily totals wrong: %d %d %d %d %d %d %d %d %d", calls, reads, writes, refusals, changed, returned, bytes, total, longest)
 	}
 	if got := count(t, conn, `SELECT calls FROM v_log_daily WHERE principal_id = ''`); got != 1 {
 		t.Fatalf("calls with no caller fold under '': %d", got)

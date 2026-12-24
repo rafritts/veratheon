@@ -30,7 +30,7 @@ func TestRowChangesAreRecordedExactly(t *testing.T) {
 		`CREATE TABLE fin_child (id INTEGER PRIMARY KEY, a_id INT REFERENCES fin_a(id) ON DELETE CASCADE)`,
 		`CREATE TABLE fin_nokey (x TEXT, y BLOB)`,
 	} {
-		want(t, e.sql(e.fin, q, "request_id", fmt.Sprintf("c%d", i)), obs.OK)
+		want(t, e.sql(e.tyrant, q, "request_id", fmt.Sprintf("c%d", i)), obs.OK)
 	}
 	cases := []struct {
 		name, sql string
@@ -85,9 +85,9 @@ func TestRowChangesAreRecordedExactly(t *testing.T) {
 	}
 	for i, c := range cases {
 		rid := fmt.Sprintf("h%d", i)
-		a := e.sql(e.fin, c.sql, "request_id", rid, "confirm", "")
+		a := e.sql(e.tyrant, c.sql, "request_id", rid, "confirm", "")
 		if a.Code() == obs.NeedsConfirm {
-			a = e.sql(e.fin, c.sql, "request_id", rid+"b", "confirm", codeOf(t, a))
+			a = e.sql(e.tyrant, c.sql, "request_id", rid+"b", "confirm", codeOf(t, a))
 			rid += "b"
 		}
 		want(t, a, obs.OK)
@@ -95,7 +95,7 @@ func TestRowChangesAreRecordedExactly(t *testing.T) {
 		if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
 			t.Errorf("%s:\ngot\n  %s\nwant\n  %s", c.name, strings.Join(got, "\n  "), strings.Join(c.want, "\n  "))
 		}
-		if n := e.one(`SELECT count(DISTINCT principal_id || at) FROM v_row_changes WHERE request_id = ? AND principal_id = 'p_finance-bot'`, rid); len(c.want) > 0 && n != 1 {
+		if n := e.one(`SELECT count(DISTINCT principal_id || at) FROM v_row_changes WHERE request_id = ? AND principal_id = 'tyrant'`, rid); len(c.want) > 0 && n != 1 {
 			t.Errorf("%s: who and when not recorded once per call", c.name)
 		}
 	}
@@ -106,10 +106,10 @@ func TestRowChangesAreRecordedExactly(t *testing.T) {
 
 func TestShapeChangesAreRecorded(t *testing.T) {
 	e := newEnv(t)
-	want(t, e.sql(e.fin, `CREATE TABLE fin_a (id INTEGER PRIMARY KEY, v TEXT)`, "request_id", "c"), obs.OK)
-	a := e.sql(e.fin, `ALTER TABLE fin_a ADD COLUMN grade TEXT; CREATE INDEX fin_a_v ON fin_a (v)`, "request_id", "s")
+	want(t, e.sql(e.tyrant, `CREATE TABLE fin_a (id INTEGER PRIMARY KEY, v TEXT)`, "request_id", "c"), obs.OK)
+	a := e.sql(e.tyrant, `ALTER TABLE fin_a ADD COLUMN grade TEXT; CREATE INDEX fin_a_v ON fin_a (v)`, "request_id", "s")
 	want(t, a, obs.OK)
-	has(t, a, "alter table fin_a: now (id INTEGER key, v TEXT, grade TEXT)", "adds index fin_a_v ON fin_a (v)", "who else reads fin_a: ")
+	has(t, a, "alter table fin_a: now (id INTEGER key, v TEXT, grade TEXT)", "adds index fin_a_v ON fin_a (v)")
 	if strings.Count(a.Render(), "(id INTEGER key, v TEXT, grade TEXT)") != 1 {
 		t.Fatalf("the shape is said more than once:\n%s", a.Render())
 	}
@@ -124,9 +124,9 @@ func TestShapeChangesAreRecorded(t *testing.T) {
 
 func TestARefusedUploadLeavesOneSetOfRowChanges(t *testing.T) {
 	e := newEnv(t)
-	want(t, e.sql(e.fin, `CREATE TABLE fin_a (id INTEGER PRIMARY KEY, v TEXT)`, "request_id", "c"), obs.OK)
+	want(t, e.sql(e.tyrant, `CREATE TABLE fin_a (id INTEGER PRIMARY KEY, v TEXT)`, "request_id", "c"), obs.OK)
 	e.store.Fail(memstore.OpPut, 1, obs.PushRefused)
-	want(t, e.sql(e.fin, `INSERT INTO fin_a (v) VALUES ('a'), ('b')`, "request_id", "i"), obs.OK)
+	want(t, e.sql(e.tyrant, `INSERT INTO fin_a (v) VALUES ('a'), ('b')`, "request_id", "i"), obs.OK)
 	if n := e.one(`SELECT count(*) FROM v_row_changes WHERE request_id = 'i'`); n != 2 {
 		t.Fatalf("%d row changes, want 2", n)
 	}
@@ -141,7 +141,7 @@ func TestARefusedUploadLeavesOneSetOfRowChanges(t *testing.T) {
 func TestAGuardedUpdateThatLostTheRaceSaysSo(t *testing.T) {
 	e := newEnv(t)
 	leads(e, 2)
-	a := e.sql(e.fin, `UPDATE fin_leads SET status = 'mine' WHERE id = 1 AND status = 'open'`, "request_id", "u")
+	a := e.sql(e.tyrant, `UPDATE fin_leads SET status = 'mine' WHERE id = 1 AND status = 'open'`, "request_id", "u")
 	want(t, a, obs.OK)
 	has(t, a, "0 rows changed", "someone may have changed them first")
 }
@@ -149,11 +149,10 @@ func TestAGuardedUpdateThatLostTheRaceSaysSo(t *testing.T) {
 func TestRecentNamesOtherWriters(t *testing.T) {
 	e := newEnv(t)
 	leads(e, 4)
-	e.setup(`INSERT INTO v_grants (principal_id, level, on_kind, target, made_at) VALUES ('p_sales-bot', 'write', 'table', 'fin_leads', '2026-11-26T09:00:00.000Z')`)
-	want(t, e.sql(e.sales, `UPDATE fin_leads SET status = 'x' WHERE id = 1`, "request_id", "s"), obs.OK)
+	want(t, e.sql(e.human, `UPDATE fin_leads SET status = 'x' WHERE id = 1`, "request_id", "s"), obs.OK)
 	e.clock.Advance(2 * 60e9)
-	a := e.sql(e.fin, `UPDATE fin_leads SET status = 'y' WHERE id = 2`, "request_id", "f")
-	has(t, a, "recent:", "sales-bot changed 1 row of fin_leads 2 minutes ago")
+	a := e.sql(e.tyrant, `UPDATE fin_leads SET status = 'y' WHERE id = 2`, "request_id", "f")
+	has(t, a, "recent:", "human changed 1 row of fin_leads 2 minutes ago")
 }
 
 // A table created with its index says its shape once, names the index by
@@ -161,15 +160,12 @@ func TestRecentNamesOtherWriters(t *testing.T) {
 // shape twice and named the index with the whole table's shape.
 func TestCreateWithAnIndexSaysEachThingOnce(t *testing.T) {
 	e := newEnv(t)
-	a := e.sql(e.fin, `CREATE TABLE fin_t (id INTEGER PRIMARY KEY, status TEXT); CREATE INDEX fin_t_status ON fin_t (status)`, "request_id", "c")
+	a := e.sql(e.tyrant, `CREATE TABLE fin_t (id INTEGER PRIMARY KEY, status TEXT); CREATE INDEX fin_t_status ON fin_t (status)`, "request_id", "c")
 	want(t, a, obs.OK)
 	text := a.Render()
 	has(t, a, "creates fin_t (id INTEGER key, status TEXT)", "adds index fin_t_status ON fin_t (status)")
 	if n := strings.Count(text, "(id INTEGER key, status TEXT)"); n != 1 {
 		t.Fatalf("the shape is said %d times:\n%s", n, text)
-	}
-	if n := strings.Count(text, "who else reads fin_t"); n != 1 {
-		t.Fatalf("who reads it is said %d times:\n%s", n, text)
 	}
 	seen := map[string]bool{}
 	for _, c := range a.Next {

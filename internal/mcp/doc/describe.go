@@ -4,9 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/itempath"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -53,9 +51,6 @@ func runDescribe(ctx context.Context, tx *workspace.Tx, path, desc, declare stri
 		return answer.Answer{}, err
 	}
 	defer func() { a, err = s.touched(a, err) }()
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	cur, found, err := load(ctx, tx, path)
 	if err != nil {
 		return answer.Answer{}, err

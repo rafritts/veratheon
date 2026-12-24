@@ -15,9 +15,8 @@ import (
 
 var digestOp = verb.Op{
 	Name:    "digest",
-	Summary: "What happened since your last digest (or since=): counts first, by area and by bot, then the notable: new and evicted bots, Grant and Rule changes, declarations, refusal clusters, large changes.",
+	Summary: "What happened since your last digest (or since=): counts first, by area and by caller, then the notable: structure changes, declarations, refusal clusters, large changes.",
 	Args:    []verb.Arg{argSince, argUntil},
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -43,7 +42,7 @@ func digest(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answ
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	bots, err := tallyByBot(ctx, tx.Conn, c)
+	callers, err := tallyByCaller(ctx, tx.Conn, c)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -57,7 +56,7 @@ func digest(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answ
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "watch op=digest: %s · %s by %s · %s changed (%d new) · %s refused · %s",
-		f.window(tx.Now), count(t.Calls, "call"), count(int64(len(bots)), "caller"), count(areas.changed, "note"), areas.created,
+		f.window(tx.Now), count(t.Calls, "call"), count(int64(len(callers)), "caller"), count(areas.changed, "note"), areas.created,
 		num(t.Refusals), count(decl, "declaration"))
 	fmt.Fprintf(&b, "\n  by area (%s):", ofTotal(min(len(areas.lines), MaxList), len(areas.lines)))
 	if len(areas.lines) == 0 {
@@ -70,16 +69,16 @@ func digest(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answ
 		}
 		b.WriteString("\n    " + l)
 	}
-	fmt.Fprintf(&b, "\n  by caller (%s), busiest first:", ofTotal(min(len(bots), 8), len(bots)))
-	if len(bots) == 0 {
+	fmt.Fprintf(&b, "\n  by caller (%s), busiest first:", ofTotal(min(len(callers), 8), len(callers)))
+	if len(callers) == 0 {
 		b.WriteString(" no recorded calls")
 	}
-	for i, bt := range bots {
+	for i, ct := range callers {
 		if i == 8 {
 			b.WriteString("\n    … watch op=stats for the rest")
 			break
 		}
-		b.WriteString("\n    " + answer.Pad(nameOf(people, bt.ID), 14) + bt.short())
+		b.WriteString("\n    " + answer.Pad(nameOf(people, ct.ID), 14) + ct.short())
 	}
 	if q, err := queueDigest(ctx, tx, f); err != nil {
 		return answer.Answer{}, err
@@ -92,14 +91,14 @@ func digest(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answ
 	}
 	fmt.Fprintf(&b, "\n  notable (%d):", len(notable))
 	if len(notable) == 0 {
-		b.WriteString(" nothing: no new or evicted bots, no Grant or Rule changes, no declarations, no refusal clusters, no large changes")
+		b.WriteString(" nothing: no structure changes, no declarations, no refusal clusters, no large changes")
 	}
 	for _, n := range notable {
 		b.WriteString("\n    - " + n)
 	}
 	b.WriteString("\n  " + readRowsNote + "; your next digest without since= starts where this one ends")
-	tx.Count(obs.Counts{RowsReturned: int64(min(len(areas.lines), MaxList) + min(len(bots), 8))})
-	next = append(next, answer.C("desk", "list"), answer.C("watch", "stale"))
+	tx.Count(obs.Counts{RowsReturned: int64(min(len(areas.lines), MaxList) + min(len(callers), 8))})
+	next = append(next, answer.C("watch", "stale"), answer.C("watch", "tree"))
 	return answer.Answer{Body: b.String(), Next: next}, nil
 }
 

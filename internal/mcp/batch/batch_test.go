@@ -57,8 +57,8 @@ func has(t *testing.T, text string, wants ...string) {
 // afters counts the After calls of the probe verb.
 var afters int
 
-// probe is a verb whose op does nothing in the file and has an After, and
-// one op that redeems a code, to test what a batch carries.
+// probe is a verb whose op does nothing in the file and has an After, to
+// test what a batch carries.
 var probe = verb.Verb{Name: "probe", Ops: []verb.Op{
 	{Name: "touch", Mutates: true, Build: func(verb.Args) (verb.Work, error) {
 		return verb.Work{
@@ -71,9 +71,6 @@ var probe = verb.Verb{Name: "probe", Ops: []verb.Op{
 	{Name: "wait", Mutates: true, Build: func(verb.Args) (verb.Work, error) {
 		return verb.Work{Wait: time.Second, Run: func(context.Context, *workspace.Tx) (answer.Answer, error) { return answer.Answer{}, nil }}, nil
 	}},
-	{Name: "redeem", Mutates: true, Redeems: true, Build: func(verb.Args) (verb.Work, error) {
-		return verb.Work{Run: func(context.Context, *workspace.Tx) (answer.Answer, error) { return answer.Answer{}, nil }}, nil
-	}},
 	{Name: "noop", Mutates: true, Build: func(verb.Args) (verb.Work, error) {
 		return verb.Work{Run: func(_ context.Context, tx *workspace.Tx) (answer.Answer, error) {
 			tx.Unchanged()
@@ -84,14 +81,13 @@ var probe = verb.Verb{Name: "probe", Ops: []verb.Op{
 
 type scene struct {
 	*verbtest.World
-	lib, bot workspace.Credential
-	verb     verb.Verb
+	tyrant workspace.Credential
+	verb   verb.Verb
 }
 
 func newScene(t *testing.T) *scene {
 	w := verbtest.New(t)
-	s := &scene{World: w, lib: w.Redeem("keeper", store.KindBot, store.RankLibrarian), bot: w.Redeem("fin-bot", store.KindBot, store.RankWorking)}
-	verbtest.Want(t, s.Do(s.A, s.lib, note.Verb, "write", verb.Args{"path": "secret/plan", "body": "x\n"}), obs.OK)
+	s := &scene{World: w, tyrant: w.Tyrant()}
 	s.verb = New([]verb.Verb{note.Verb, comment.Verb, probe})
 	return s
 }
@@ -103,6 +99,10 @@ func (s *scene) batch(cred workspace.Credential, args verb.Args) answer.Answer {
 
 func write(path, body string) map[string]any {
 	return map[string]any{"verb": "note", "op": "write", "path": path, "body": body}
+}
+
+func missingEdit(path string) map[string]any {
+	return map[string]any{"verb": "note", "op": "edit", "path": path, "edits": []any{map[string]any{"old": "a", "new": "b"}}}
 }
 
 func notes(s *scene) []string {
@@ -119,7 +119,7 @@ func notes(s *scene) []string {
 func TestThreeWritesAreOneUpload(t *testing.T) {
 	s := newScene(t)
 	before := s.Store.Count(memstore.OpPut)
-	a := s.batch(s.bot, verb.Args{"steps": []any{write("general/a", "one\n"), write("general/b", "two\n"), write("general/c", "three\n")}})
+	a := s.batch(s.tyrant, verb.Args{"steps": []any{write("general/a", "one\n"), write("general/b", "two\n"), write("general/c", "three\n")}})
 	verbtest.Want(t, a, obs.OK)
 	if puts := s.Store.Count(memstore.OpPut) - before; puts != 1 {
 		t.Fatalf("a batch of three made %d uploads", puts)
@@ -132,16 +132,16 @@ func TestThreeWritesAreOneUpload(t *testing.T) {
 
 func TestAFailingStepChangesNothing(t *testing.T) {
 	s := newScene(t)
-	a := s.batch(s.bot, verb.Args{"steps": []any{write("general/a", "one\n"), write("secret/b", "two\n"), write("general/c", "three\n")}})
-	verbtest.Want(t, a, obs.NoWriteGrant)
+	a := s.batch(s.tyrant, verb.Args{"steps": []any{write("general/a", "one\n"), missingEdit("general/missing"), write("general/c", "three\n")}})
+	verbtest.Want(t, a, obs.NotFound)
 	golden(t, "refused", a.Render())
 	if got := notes(s); len(got) != 0 {
 		t.Fatalf("a refused batch left %v", got)
 	}
 
-	c := s.batch(s.bot, verb.Args{"continue": true, "steps": []any{write("general/a", "one\n"), write("secret/b", "two\n"), write("general/c", "three\n")}})
+	c := s.batch(s.tyrant, verb.Args{"continue": true, "steps": []any{write("general/a", "one\n"), missingEdit("general/missing"), write("general/c", "three\n")}})
 	verbtest.Want(t, c, obs.OK)
-	has(t, c.Render(), "2 of 3 steps applied as one change, 1 refused and left out", "2  note op=write: refused (no_write_grant)", "desk op=file")
+	has(t, c.Render(), "2 of 3 steps applied as one change, 1 refused and left out", "2  note op=edit: refused (not_found)")
 	if got := strings.Join(notes(s), ","); got != "general/a,general/c" {
 		t.Fatalf("notes: %s", got)
 	}
@@ -150,7 +150,7 @@ func TestAFailingStepChangesNothing(t *testing.T) {
 func TestDryRunPreviewsEveryStep(t *testing.T) {
 	s := newScene(t)
 	puts := s.Store.Count(memstore.OpPut)
-	a := s.batch(s.bot, verb.Args{"dry_run": true, "steps": []any{write("general/a", "one\n"), write("general/b", "two\n")}})
+	a := s.batch(s.tyrant, verb.Args{"dry_run": true, "steps": []any{write("general/a", "one\n"), write("general/b", "two\n")}})
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), "1  note write", "2  note write")
 	if got := notes(s); len(got) != 0 || s.Store.Count(memstore.OpPut) != puts {
@@ -167,18 +167,16 @@ func TestWhatABatchCannotCarry(t *testing.T) {
 		want string
 	}{
 		{"a batch", map[string]any{"verb": "batch", "steps": []any{}}, obs.BadRequest, "cannot contain a batch"},
-		{"a redemption", map[string]any{"verb": "probe", "op": "redeem"}, obs.BadRequest, "spends a one-time code"},
 		{"a wait", map[string]any{"verb": "probe", "op": "wait"}, obs.BadRequest, "wait= cannot be part of a batch"},
 		{"a confirmation", map[string]any{"verb": "note", "op": "write", "confirm": "AB12"}, obs.BadRequest, "two calls of its own"},
 		{"a read", map[string]any{"verb": "note", "op": "read", "path": "general/a"}, obs.BadRequest, "changes nothing, so it is not a step"},
 		{"a whole-call argument", map[string]any{"verb": "note", "op": "write", "body": "x", "dry_run": true}, obs.BadRequest, "may not carry dry_run"},
 		{"an unknown verb", map[string]any{"verb": "teleport"}, obs.BadRequest, `"teleport" is not one a step can run`},
 		{"a misspelt argument", map[string]any{"verb": "note", "op": "write", "bdy": "x"}, obs.BadRequest, `does not take "bdy"`},
-		{"a higher rank's op", map[string]any{"verb": "comment", "op": "assign", "id": "c1", "to": "@keeper"}, obs.RankRequired, "rank librarian or above"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a := s.batch(s.bot, verb.Args{"steps": []any{write("general/a", "one\n"), c.step}})
+			a := s.batch(s.tyrant, verb.Args{"steps": []any{write("general/a", "one\n"), c.step}})
 			verbtest.Want(t, a, c.code)
 			has(t, a.Render(), "Step 2 of 2", c.want, "nothing was changed")
 		})
@@ -186,12 +184,12 @@ func TestWhatABatchCannotCarry(t *testing.T) {
 	if got := notes(s); len(got) != 0 {
 		t.Fatalf("refused batches left %v", got)
 	}
-	verbtest.Want(t, s.batch(s.bot, verb.Args{"steps": []any{}}), obs.BadRequest)
+	verbtest.Want(t, s.batch(s.tyrant, verb.Args{"steps": []any{}}), obs.BadRequest)
 	many := make([]any, MaxSteps+1)
 	for i := range many {
 		many[i] = write("general/x", "x")
 	}
-	verbtest.Want(t, s.batch(s.bot, verb.Args{"steps": many}), obs.BadRequest)
+	verbtest.Want(t, s.batch(s.tyrant, verb.Args{"steps": many}), obs.BadRequest)
 }
 
 // A step's After runs once, when the whole batch is accepted, and only for
@@ -206,14 +204,14 @@ func TestAfterRunsForAppliedSteps(t *testing.T) {
 		code  obs.Code
 		after int
 	}{
-		{"accepted", verb.Args{"continue": true, "request_id": "b1", "steps": []any{touch, write("secret/x", "x"), touch}}, obs.OK, 2},
-		{"replayed", verb.Args{"continue": true, "request_id": "b1", "steps": []any{touch, write("secret/x", "x"), touch}}, obs.OK, 0},
+		{"accepted", verb.Args{"continue": true, "request_id": "b1", "steps": []any{touch, missingEdit("general/missing"), touch}}, obs.OK, 2},
+		{"replayed", verb.Args{"continue": true, "request_id": "b1", "steps": []any{touch, missingEdit("general/missing"), touch}}, obs.OK, 0},
 		{"dry run", verb.Args{"dry_run": true, "steps": []any{touch, touch}}, obs.OK, 0},
-		{"refused", verb.Args{"request_id": "b2", "steps": []any{touch, write("secret/x", "x")}}, obs.NoWriteGrant, 0},
+		{"refused", verb.Args{"request_id": "b2", "steps": []any{touch, missingEdit("general/missing")}}, obs.NotFound, 0},
 	}
 	for _, c := range cases {
 		afters = 0
-		a := s.batch(s.bot, c.args)
+		a := s.batch(s.tyrant, c.args)
 		if a.Code() != c.code || afters != c.after {
 			t.Errorf("%s: After ran %d times, want %d; got:\n%s", c.name, afters, c.after, a.Render())
 		}
@@ -225,7 +223,7 @@ func TestAfterRunsForAppliedSteps(t *testing.T) {
 func TestBatchStepWithoutStatusAndUnchangedKeepsEarlierWrites(t *testing.T) {
 	s := newScene(t)
 	noop := map[string]any{"verb": "probe", "op": "noop"}
-	a := s.batch(s.bot, verb.Args{"request_id": "b_noop", "steps": []any{write("general/kept", "hello\n"), noop}})
+	a := s.batch(s.tyrant, verb.Args{"request_id": "b_noop", "steps": []any{write("general/kept", "hello\n"), noop}})
 	verbtest.Want(t, a, obs.OK)
 	has(t, a.Render(), "2 of 2 steps applied", "probe op=noop: already done", "step 2 changed nothing")
 	got := notes(s)

@@ -38,12 +38,6 @@ const (
 	Unique   Kind = "unique"    // no two rows share the values of these columns
 	NoDelete Kind = "no_delete" // rows may be added and changed but never removed
 	MaxRows  Kind = "max_rows"  // the table holds at most this many rows
-
-	// Adders goes on one queue's folder (queues/<name>/) and says who may
-	// add to it. It is about who adds, not what an item holds, so Check
-	// passes over it: the queue verb applies it, and it is never broken on
-	// purpose. queue op=create and op=change adders= make and change it.
-	Adders Kind = "adders"
 )
 
 // Kinds is every kind, in the order help lists them.
@@ -91,7 +85,6 @@ type Params struct {
 	Min      *float64 `json:"min,omitempty"`      // range
 	Max      *float64 `json:"max,omitempty"`      // range
 	Rows     int      `json:"rows,omitempty"`     // max_rows
-	Who      []string `json:"who,omitempty"`      // adders: bot and group names, without @
 }
 
 // Rule is one row of v_rules.
@@ -150,8 +143,6 @@ func (r Rule) Requires() string {
 		return "rows are never removed"
 	case MaxRows:
 		return "at most " + itoa(p.Rows) + " rows"
-	case Adders:
-		return "only " + AddersNamed(p.Who) + " add, with the queue's takers and managers"
 	}
 	return string(r.Kind)
 }
@@ -168,14 +159,4 @@ func rangeText(min, max *float64) string {
 		return "at least " + num(*min)
 	}
 	return "at most " + num(*max)
-}
-
-// AddersNamed is an adders Rule's names as a bot reads them: "@sweeper,
-// @cleaners".
-func AddersNamed(who []string) string {
-	parts := make([]string, len(who))
-	for i, w := range who {
-		parts[i] = "@" + w
-	}
-	return strings.Join(parts, ", ")
 }

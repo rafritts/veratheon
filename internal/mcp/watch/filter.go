@@ -9,6 +9,7 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
@@ -16,22 +17,18 @@ import (
 // filterSpec is the trail filter as sent, checked but not yet resolved
 // against the file.
 type filterSpec struct {
-	bot, group, verb, op, target, outcome string
-	since, until                          string
+	who, verb, op, target, outcome string
+	since, until                   string
 }
 
-// outcomes are the outcome= values: the trail's outcomes, override (a bot
-// allowed by rank where nothing else would), and human (the human's own
-// calls, which are never overrides).
-var outcomes = map[string]bool{"ok": true, "refused": true, "invalid": true, "retry": true, "failed": true, "override": true, "human": true}
+// outcomes are the outcome= values: the trail's outcomes, and human (the
+// human's own calls).
+var outcomes = map[string]bool{"ok": true, "refused": true, "invalid": true, "retry": true, "failed": true, "human": true}
 
 func readFilter(args verb.Args) (filterSpec, error) {
 	var f filterSpec
 	var err error
-	if f.bot, err = botName(args, "bot"); err != nil {
-		return f, err
-	}
-	if f.group, err = botName(args, "group"); err != nil {
+	if f.who, err = callerName(args, "who"); err != nil {
 		return f, err
 	}
 	v, err := args.String("verb")
@@ -50,7 +47,7 @@ func readFilter(args verb.Args) (filterSpec, error) {
 	}
 	f.outcome = strings.ToLower(strings.TrimSpace(f.outcome))
 	if f.outcome != "" && !outcomes[f.outcome] {
-		return f, obs.E(obs.BadRequest, "argument outcome must be ok, refused, invalid, retry, failed, override or human", nil)
+		return f, obs.E(obs.BadRequest, "argument outcome must be ok, refused, invalid, retry, failed or human", nil)
 	}
 	if f.since, err = args.String("since"); err != nil {
 		return f, err
@@ -77,32 +74,24 @@ func splitVerb(s string) (string, string, error) {
 
 // filter is a filterSpec resolved against the file.
 type filter struct {
-	spec    filterSpec
-	bot     *store.Principal
-	members []string // ids of the group's members; nil when no group
-	from    time.Time
-	to      time.Time // zero: now
-	last    bool      // from is the caller's last digest
-	noLast  bool      // since=last was asked and there was no earlier digest
+	spec   filterSpec
+	who    *store.Principal
+	from   time.Time
+	to     time.Time // zero: now
+	last   bool      // from is the caller's last digest
+	noLast bool      // since=last was asked and there was no earlier digest
 }
 
-// resolve finds the bot and group and settles the window. defSince is the
-// window used when since= was not sent ("" for all time).
+// resolve finds the caller and settles the window. defSince is the window
+// used when since= was not sent ("" for all time).
 func (s filterSpec) resolve(ctx context.Context, tx *workspace.Tx, people *roster.People, defSince string) (filter, *answer.Refusal, error) {
 	f := filter{spec: s}
-	if s.bot != "" {
-		p, ref := findBot(people, s.bot)
+	if s.who != "" {
+		p, ref := findCaller(people, s.who)
 		if ref != nil {
 			return f, ref, nil
 		}
-		f.bot = &p
-	}
-	if s.group != "" {
-		ids, ref, err := groupMembers(ctx, tx, people, s.group)
-		if err != nil || ref != nil {
-			return f, ref, err
-		}
-		f.members = ids
+		f.who = &p
 	}
 	since := s.since
 	if strings.TrimSpace(since) == "" {
@@ -134,14 +123,38 @@ func (s filterSpec) resolve(ctx context.Context, tx *workspace.Tx, people *roste
 	return f, nil, nil
 }
 
+// findCaller finds a principal by name, or refuses with the nearest names.
+func findCaller(people *roster.People, name string) (store.Principal, *answer.Refusal) {
+	if p, ok := people.ByName(name); ok {
+		return p, nil
+	}
+	var cands []string
+	for _, p := range people.All() {
+		cands = append(cands, "@"+p.Name)
+	}
+	near := refs.Nearest("@"+name, cands, 3)
+	fix := answer.C("watch", "overview")
+	return store.Principal{}, &answer.Refusal{
+		Code:    obs.NotFound,
+		Why:     "There is no caller named @" + name + " in this workspace.",
+		Closest: near,
+		Fix:     &fix,
+	}
+}
+
+// nameOf names a v_log principal id: a name, or what an empty id means.
+func nameOf(people *roster.People, id string) string {
+	if id == "" {
+		return "(unauthenticated)"
+	}
+	return people.Name(id)
+}
+
 // cond is the WHERE clause the filter makes over v_log.
 func (f filter) cond() cond {
 	var c cond
-	if f.bot != nil {
-		c.add("principal_id = ?", f.bot.ID)
-	}
-	if f.members != nil {
-		c.in("principal_id", f.members)
+	if f.who != nil {
+		c.add("principal_id = ?", f.who.ID)
 	}
 	if f.spec.verb != "" {
 		c.add("verb = ?", f.spec.verb)
@@ -158,8 +171,6 @@ func (f filter) cond() cond {
 	}
 	switch f.spec.outcome {
 	case "":
-	case "override":
-		c.add("override = 1")
 	case "human":
 		c.add("caller_kind = 'human'")
 	default:
@@ -193,15 +204,12 @@ func (f filter) window(now time.Time) string {
 	return s
 }
 
-// narrowed says which filters other than time are in force: "bot runner ·
+// narrowed says which filters other than time are in force: "who tyrant ·
 // verb note write"; "" when none.
 func (f filter) narrowed() string {
 	var parts []string
-	if f.bot != nil {
-		parts = append(parts, "bot "+f.bot.Name)
-	}
-	if f.spec.group != "" {
-		parts = append(parts, "group "+f.spec.group)
+	if f.who != nil {
+		parts = append(parts, "who "+f.who.Name)
 	}
 	if f.spec.verb != "" {
 		parts = append(parts, strings.TrimSpace("verb "+f.spec.verb+" "+f.spec.op))
@@ -218,11 +226,8 @@ func (f filter) narrowed() string {
 // pairs are the filter as call arguments, so a next: call keeps it.
 func (f filter) pairs() []string {
 	var out []string
-	if f.bot != nil {
-		out = append(out, "bot", "@"+f.bot.Name)
-	}
-	if f.spec.group != "" {
-		out = append(out, "group", "@"+f.spec.group)
+	if f.who != nil {
+		out = append(out, "who", "@"+f.who.Name)
 	}
 	if f.spec.verb != "" {
 		out = append(out, "verb", strings.TrimSpace(f.spec.verb+" "+f.spec.op))

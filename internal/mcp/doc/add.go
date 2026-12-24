@@ -5,9 +5,7 @@ import (
 	"context"
 
 	"github.com/rafritts/veratheon/internal/extract"
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/rules"
 	"github.com/rafritts/veratheon/internal/store"
@@ -17,10 +15,10 @@ import (
 func addOp(d *deps) verb.Op {
 	return verb.Op{
 		Name:    "add",
-		Summary: "File a doc in one call, its bytes base64 in the call (up to 512 KB). Without a path it lands in your home folder. Its text is extracted.",
+		Summary: "File a doc in one call, its bytes base64 in the call (up to 512 KB). Without a path it lands in general/. Its text is extracted.",
 		Mutates: true,
 		Args: []verb.Arg{
-			{Name: "path", Type: verb.String, Summary: "Such as finance/q3.pdf: letters, digits, - _ . and /, at most 512 bytes. Left out: your home folder."},
+			{Name: "path", Type: verb.String, Summary: "Such as finance/q3.pdf: letters, digits, - _ . and /, at most 512 bytes. Left out: filed in general/."},
 			bytesArg, typeArg, descriptionArg, sourcesArg, declareArg,
 		},
 		Build: func(args verb.Args) (verb.Work, error) { return buildAdd(d, args) },
@@ -59,7 +57,7 @@ func buildAdd(d *deps, args verb.Args) (verb.Work, error) {
 	}
 	target := a.path
 	if target == "" {
-		target = "(home folder)"
+		target = defaultFolder
 	}
 	f := &filing{d: d, in: a.in, typ: a.typ}
 	return verb.Work{Target: target, Run: func(ctx context.Context, tx *workspace.Tx) (answer.Answer, error) {
@@ -75,16 +73,12 @@ func runAdd(ctx context.Context, tx *workspace.Tx, f *filing, a addArgs) (answer
 	}
 	lead := ""
 	if a.path == "" {
-		var refusal *answer.Answer
-		if a.path, refusal, err = s.homePath(ctx, a.description, a.typ); err != nil || refusal != nil {
-			return derefAnswer(refusal), err
+		if a.path, err = s.defaultPath(ctx, a.description, a.typ); err != nil {
+			return answer.Answer{}, err
 		}
-		lead = "No path was given, so the doc is filed in your home folder as " + a.path + "."
+		lead = "No path was given, so the doc is filed in general/ as " + a.path + "."
 	}
 	s.again = a.retry()
-	if r, err := grantcheck.Allow(ctx, tx, s.people, grants.Write, grants.Item(a.path)); err != nil || r != nil {
-		return answer.Answer{Refusal: r}, err
-	}
 	if taken, err := s.pathTaken(ctx, a.path, 0); err != nil || taken != nil {
 		return derefAnswer(taken), err
 	}

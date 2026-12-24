@@ -16,7 +16,8 @@ import (
 func TestAWriteThatChangedNothingUploadsNothing(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	puts := st.Count(memstore.OpPut)
 
 	runs := 0
@@ -61,7 +62,8 @@ func TestAWriteThatChangedNothingUploadsNothing(t *testing.T) {
 func TestARefusalIsNotUnchanged(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "writer", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	puts := st.Count(memstore.OpPut)
 	op := Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
 		tx.Unchanged()
@@ -79,7 +81,8 @@ func TestARefusalIsNotUnchanged(t *testing.T) {
 func TestAQuietRefusalUploadsNothing(t *testing.T) {
 	st := memstore.New()
 	m := newMachine(t, st, Config{})
-	bot := m.redeem(t, "taker", store.KindBot, store.RankWorking, 0)
+	bot := tyrantCred()
+	m.initFile(t)
 	puts := st.Count(memstore.OpPut)
 	op := Op{Mutates: true, Run: func(ctx context.Context, tx *Tx) (answer.Answer, error) {
 		tx.QuietRefusal()

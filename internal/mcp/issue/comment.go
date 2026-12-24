@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/store"
@@ -12,11 +11,8 @@ import (
 )
 
 var commentOp = verb.Op{
-	Name: "comment",
-	// The discussion is the team's; support's words there would read as
-	// one of them.
-	NotForSupport: true,
-	Summary:       "Add to an issue's discussion. Read on issues/ is enough; @name puts it on that bot's plate.",
+	Name:    "comment",
+	Summary: "Add to an issue's discussion. @name puts it on their plate.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "14 or #issues/14.", Example: "14"},
 		{Name: "body", Type: verb.String, Required: true, Summary: "At most 8 KB; #path and @name references are checked.", Example: "The ledger says 41,900; see #general/q3 L4."},
@@ -41,10 +37,9 @@ var commentOp = verb.Op{
 	},
 }
 
-// Comment adds to an issue's discussion as the caller. Anyone who may
-// read issues may comment on them, as on any comment thread.
+// Comment adds to an issue's discussion as the caller.
 func Comment(ctx context.Context, tx *workspace.Tx, id int64, body string) (answer.Answer, error) {
-	s, ref, err := load(ctx, tx, id, grants.Read)
+	s, ref, err := load(ctx, tx, id)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -64,7 +59,7 @@ func Comment(ctx context.Context, tx *workspace.Tx, id int64, body string) (answ
 	if err := store.SaveIssue(ctx, tx.Conn, i); err != nil {
 		return answer.Answer{}, err
 	}
-	w, err := where(ctx, tx, s.people)
+	w, err := where(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -76,7 +71,6 @@ func Comment(ctx context.Context, tx *workspace.Tx, id int64, body string) (answ
 		changed += fmt.Sprintf(" · the issue stays %s", i.Status)
 	}
 	var checks answer.Checks
-	checks.Add("Grants", "read on issues/, which is enough to comment")
 	checks.Add("references", text.Finding)
 	st := &answer.Status{Did: fmt.Sprintf("issue comment  %s  (%s)", Ref(id), Words(i.Status)), Where: w,
 		Changed: changed, Checked: checks, NoUndo: "a comment stays on the timeline; add another to correct it"}

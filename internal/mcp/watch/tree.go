@@ -24,9 +24,8 @@ const (
 
 var treeOp = verb.Op{
 	Name:    "tree",
-	Summary: "The map: areas and folders with counts, sizes, last change and custodian. at=<folder/> to start lower, depth= (default 2) to see deeper.",
+	Summary: "The map: areas and folders with counts, sizes and last change. at=<folder/> to start lower, depth= (default 2) to see deeper.",
 	Args:    []verb.Arg{argAt, {Name: "depth", Type: verb.Integer, Summary: "Folder levels, 1–6."}},
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		at, err := args.String("at")
 		if err != nil {
@@ -58,14 +57,13 @@ func orRoot(at string) string {
 
 // node is one folder with everything under it rolled up.
 type node struct {
-	path      string
-	notes     int64
-	bytes     int64
-	last      time.Time
-	lastBy    string
-	children  map[string]*node
-	area      string
-	custodian string // who answers, set when the folder has its own custody row
+	path     string
+	notes    int64
+	bytes    int64
+	last     time.Time
+	lastBy   string
+	children map[string]*node
+	area     string
 }
 
 func newNode(path string) *node { return &node{path: path, children: map[string]*node{}} }
@@ -97,7 +95,7 @@ func tree(ctx context.Context, tx *workspace.Tx, at string, depth int) (answer.A
 	if err := rows.Err(); err != nil {
 		return answer.Answer{}, obs.E(obs.Internal, "list notes for the tree", err)
 	}
-	if err := markFolders(ctx, tx, people, root, at); err != nil {
+	if err := markFolders(ctx, tx, root, at); err != nil {
 		return answer.Answer{}, err
 	}
 	folders := root.count() - 1
@@ -215,15 +213,11 @@ func (n *node) line(now time.Time, people *roster.People) string {
 	if !n.last.IsZero() {
 		s += " · changed " + ago(now, n.last) + " by " + people.Name(n.lastBy)
 	}
-	if n.custodian != "" {
-		s += " · custodian " + n.custodian
-	}
 	return s
 }
 
-// markFolders adds the areas' folders and the folders with custody rows,
-// so empty ones show, and labels them.
-func markFolders(ctx context.Context, tx *workspace.Tx, people *roster.People, root *node, at string) error {
+// markFolders adds the areas' folders, so empty ones show, and labels them.
+func markFolders(ctx context.Context, tx *workspace.Tx, root *node, at string) error {
 	areas, err := store.Areas(ctx, tx.Conn)
 	if err != nil {
 		return err
@@ -233,16 +227,6 @@ func markFolders(ctx context.Context, tx *workspace.Tx, people *roster.People, r
 			continue
 		}
 		root.ensure(strings.TrimPrefix(a.Folder, at)).area = a.Name
-	}
-	custody, err := store.AllCustody(ctx, tx.Conn)
-	if err != nil {
-		return err
-	}
-	for _, c := range custody {
-		if c.Kind != "folder" || !strings.HasPrefix(c.Target, at) || c.Target == at {
-			continue
-		}
-		root.ensure(strings.TrimPrefix(c.Target, at)).custodian = people.Custodian(tx, c.Custodian)
 	}
 	return nil
 }

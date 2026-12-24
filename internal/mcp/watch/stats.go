@@ -14,9 +14,8 @@ import (
 
 var statsOp = verb.Op{
 	Name:    "stats",
-	Summary: "Request counts in total and by bot: calls, reads, writes, refusals, overrides, rows, answer sizes, durations, busiest hours. Exact, across folded days.",
+	Summary: "Request counts in total and by caller: calls, reads, writes, refusals, rows, answer sizes, durations, busiest hours. Exact, across folded days.",
 	Args:    filterArgs,
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -42,16 +41,16 @@ func stats(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answe
 		return answer.Answer{}, err
 	}
 	t := s.total
-	tx.Count(obs.Counts{RowsReturned: int64(min(len(s.bots), MaxList))})
+	tx.Count(obs.Counts{RowsReturned: int64(min(len(s.callers), MaxList))})
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "watch op=stats: %s by %s · %s", count(t.Calls, "call"), count(int64(len(s.bots)), "caller"), f.window(tx.Now))
+	fmt.Fprintf(&b, "watch op=stats: %s by %s · %s", count(t.Calls, "call"), count(int64(len(s.callers)), "caller"), f.window(tx.Now))
 	if n := f.narrowed(); n != "" {
 		b.WriteString("\n  filtered to: " + n)
 	}
 	b.WriteString("\n  " + s.foldNote())
-	fmt.Fprintf(&b, "\n  reads %s · writes %s · dry runs %s · refused %s · failed %s · invalid %s · retried %s · overrides %s",
-		num(t.Reads), num(t.Writes), num(t.DryRuns), num(t.Refusals), num(t.Failures), num(t.Invalid), num(t.Retries), num(t.Overrides))
+	fmt.Fprintf(&b, "\n  reads %s · writes %s · dry runs %s · refused %s · failed %s · invalid %s · retried %s",
+		num(t.Reads), num(t.Writes), num(t.DryRuns), num(t.Refusals), num(t.Failures), num(t.Invalid), num(t.Retries))
 	fmt.Fprintf(&b, "\n  rows changed %s · rows returned %s", num(t.RowsChanged), num(t.RowsReturned))
 	if t.Calls > 0 {
 		fmt.Fprintf(&b, "\n  answers: %s in all, %s per call on average (rounded down)", size(t.AnswerBytes), size(t.AnswerBytes/t.Calls))
@@ -65,29 +64,25 @@ func stats(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answe
 		}
 		b.WriteString("\n  busiest hours (UTC, from the detail): " + strings.Join(hours, " · "))
 	}
-	if len(s.bots) > 0 {
-		fmt.Fprintf(&b, "\n  by caller (%s), busiest first:", ofTotal(min(len(s.bots), MaxList), len(s.bots)))
+	if len(s.callers) > 0 {
+		fmt.Fprintf(&b, "\n  by caller (%s), busiest first:", ofTotal(min(len(s.callers), MaxList), len(s.callers)))
 	}
-	var next []answer.Call
-	for i, bt := range s.bots {
+	for i, ct := range s.callers {
 		if i == MaxList {
-			fmt.Fprintf(&b, "\n    … %d quieter callers: narrow with bot= or group=", len(s.bots)-MaxList)
+			fmt.Fprintf(&b, "\n    … %d quieter callers: narrow with who=", len(s.callers)-MaxList)
 			break
 		}
-		name := nameOf(people, bt.ID)
-		line := answer.Pad(name, 14) + bt.short()
-		if bt.RowsChanged > 0 {
-			line += " · " + count(bt.RowsChanged, "row") + " changed"
+		name := nameOf(people, ct.ID)
+		line := answer.Pad(name, 14) + ct.short()
+		if ct.RowsChanged > 0 {
+			line += " · " + count(ct.RowsChanged, "row") + " changed"
 		}
-		if !bt.Last.IsZero() {
-			line += " · last call " + ago(tx.Now, bt.Last)
+		if !ct.Last.IsZero() {
+			line += " · last call " + ago(tx.Now, ct.Last)
 		}
 		b.WriteString("\n    " + line)
-		if bt.ID != "" && f.bot == nil && len(next) < 2 {
-			next = append(next, answer.C("watch", "bot", "bot", "@"+name))
-		}
 	}
-	next = append(next, answer.C("watch", "log", f.pairs()...), answer.C("watch", "refusals", f.pairs()...))
+	next := []answer.Call{answer.C("watch", "log", f.pairs()...), answer.C("watch", "refusals", f.pairs()...)}
 	return answer.Answer{Body: b.String(), Next: next}, nil
 }
 
@@ -98,7 +93,7 @@ type counted struct {
 	foldedDays            int64
 	foldedFrom, foldedTo  string // UTC days
 	foldedSkipped         bool   // a verb, target or outcome filter left the folded days out
-	bots                  []botTally
+	callers               []callerTally
 	median                int64
 	hours                 []hourCount
 }
@@ -111,14 +106,14 @@ type hourCount struct {
 func countAll(ctx context.Context, tx *workspace.Tx, f filter) (counted, error) {
 	var s counted
 	c := f.cond()
-	byBot, err := tallyByBot(ctx, tx.Conn, c)
+	byCaller, err := tallyByCaller(ctx, tx.Conn, c)
 	if err != nil {
 		return s, err
 	}
-	merged := map[string]*botTally{}
-	for i := range byBot {
-		merged[byBot[i].ID] = &byBot[i]
-		s.detail.addUp(byBot[i].tally)
+	merged := map[string]*callerTally{}
+	for i := range byCaller {
+		merged[byCaller[i].ID] = &byCaller[i]
+		s.detail.addUp(byCaller[i].tally)
 	}
 	s.total = s.detail
 	if f.spec.verb != "" || f.spec.target != "" || f.spec.outcome != "" {
@@ -130,14 +125,14 @@ func countAll(ctx context.Context, tx *workspace.Tx, f filter) (counted, error) 
 			return s, obs.E(obs.Internal, "count folded days", err)
 		}
 		s.total.addUp(s.folded)
-		if err := foldedByBot(ctx, tx, dc, merged); err != nil {
+		if err := foldedByCaller(ctx, tx, dc, merged); err != nil {
 			return s, err
 		}
 	}
 	for _, b := range merged {
-		s.bots = append(s.bots, *b)
+		s.callers = append(s.callers, *b)
 	}
-	sortBusiest(s.bots)
+	sortBusiest(s.callers)
 	if s.detail.Calls > 0 {
 		if s.median, err = median(ctx, tx, c, s.detail.Calls); err != nil {
 			return s, err
@@ -149,10 +144,10 @@ func countAll(ctx context.Context, tx *workspace.Tx, f filter) (counted, error) 
 	return s, nil
 }
 
-func foldedByBot(ctx context.Context, tx *workspace.Tx, dc cond, merged map[string]*botTally) error {
+func foldedByCaller(ctx context.Context, tx *workspace.Tx, dc cond, merged map[string]*callerTally) error {
 	rows, err := tx.Conn.QueryContext(ctx, `SELECT principal_id, `+dailyCols+` FROM v_log_daily`+dc.where()+` GROUP BY 1`, dc.args...)
 	if err != nil {
-		return obs.E(obs.Internal, "count folded days by bot", err)
+		return obs.E(obs.Internal, "count folded days by caller", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -164,7 +159,7 @@ func foldedByBot(ctx context.Context, tx *workspace.Tx, dc cond, merged map[stri
 		if b, ok := merged[id]; ok {
 			b.addUp(t)
 		} else {
-			merged[id] = &botTally{ID: id, tally: t}
+			merged[id] = &callerTally{ID: id, tally: t}
 		}
 	}
 	return rows.Err()
@@ -188,15 +183,12 @@ func busiestHours(ctx context.Context, tx *workspace.Tx, c cond) ([]hourCount, e
 	return out, rows.Err()
 }
 
-// dailyCond is the filter over v_log_daily: callers, and the window by
-// day. A folded day is counted whole when since or until falls inside it.
+// dailyCond is the filter over v_log_daily: caller, and the window by day.
+// A folded day is counted whole when since or until falls inside it.
 func (f filter) dailyCond() cond {
 	var c cond
-	if f.bot != nil {
-		c.add("principal_id = ?", f.bot.ID)
-	}
-	if f.members != nil {
-		c.in("principal_id", f.members)
+	if f.who != nil {
+		c.add("principal_id = ?", f.who.ID)
 	}
 	if !f.from.IsZero() {
 		c.add("day >= ?", f.from.UTC().Format("2006-01-02"))

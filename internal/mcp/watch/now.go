@@ -16,7 +16,6 @@ var nowOp = verb.Op{
 	Name:    "now",
 	Summary: "What is happening right now: who was active in the last 15 minutes (since= to widen), what each touched, anything refused.",
 	Args:    []verb.Arg{argSince},
-	Rank:    rank,
 	Build: func(args verb.Args) (verb.Work, error) {
 		spec, err := readFilter(args)
 		if err != nil {
@@ -38,7 +37,7 @@ func now(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answer,
 		return answer.Answer{Refusal: ref}, err
 	}
 	c := f.cond()
-	bots, err := tallyByBot(ctx, tx.Conn, c)
+	callers, err := tallyByCaller(ctx, tx.Conn, c)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -47,30 +46,27 @@ func now(ctx context.Context, tx *workspace.Tx, spec filterSpec) (answer.Answer,
 		return answer.Answer{}, err
 	}
 	var all tally
-	for _, bt := range bots {
-		all.addUp(bt.tally)
+	for _, ct := range callers {
+		all.addUp(ct.tally)
 	}
-	tx.Count(obs.Counts{RowsReturned: int64(min(len(bots), MaxList))})
+	tx.Count(obs.Counts{RowsReturned: int64(min(len(callers), MaxList))})
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "watch op=now: %s active · %s · %s refused · %s", count(int64(len(bots)), "caller"), count(all.Calls, "call"),
+	fmt.Fprintf(&b, "watch op=now: %s active · %s · %s refused · %s", count(int64(len(callers)), "caller"), count(all.Calls, "call"),
 		num(all.Refusals), f.window(tx.Now))
-	if len(bots) == 0 {
+	if len(callers) == 0 {
 		b.WriteString("\n  nobody has made a recorded call in this window")
 	}
 	var next []answer.Call
-	for i, bt := range bots {
+	for i, ct := range callers {
 		if i == MaxList {
-			fmt.Fprintf(&b, "\n  … %d more callers: watch op=stats since=15m", len(bots)-MaxList)
+			fmt.Fprintf(&b, "\n  … %d more callers: watch op=stats since=15m", len(callers)-MaxList)
 			break
 		}
-		name := nameOf(people, bt.ID)
-		fmt.Fprintf(&b, "\n  %s%s · last %s", answer.Pad(name, 14), bt.short(), ago(tx.Now, bt.Last))
-		if ts := touched[bt.ID]; len(ts) > 0 {
+		name := nameOf(people, ct.ID)
+		fmt.Fprintf(&b, "\n  %s%s · last %s", answer.Pad(name, 14), ct.short(), ago(tx.Now, ct.Last))
+		if ts := touched[ct.ID]; len(ts) > 0 {
 			b.WriteString("\n      touched: " + strings.Join(ts, ", "))
-		}
-		if bt.ID != "" && len(next) < 2 {
-			next = append(next, answer.C("watch", "bot", "bot", "@"+name))
 		}
 	}
 	b.WriteString("\n  " + readRowsNote)

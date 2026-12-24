@@ -10,11 +10,8 @@ import (
 )
 
 var reopenOp = verb.Op{
-	Name: "reopen",
-	// Comments are the human and their bots talking; support is
-	// neither, and its words there would read as one of them.
-	NotForSupport: true,
-	Summary:       "Open a done thread again, saying why.",
+	Name:    "reopen",
+	Summary: "Open a done thread again, saying why.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Required: true, Summary: "c41."},
 		{Name: "note", Type: verb.String, Summary: "Why."},

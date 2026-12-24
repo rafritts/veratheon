@@ -128,15 +128,6 @@ func Normalize(k Kind, p Params) (Params, error) {
 			}
 			out.Min, out.Max = p.Min, p.Max
 		}
-	case Adders:
-		for _, w := range p.Who {
-			if w = strings.TrimPrefix(strings.TrimSpace(w), "@"); w != "" && !slices.Contains(out.Who, w) {
-				out.Who = append(out.Who, w)
-			}
-		}
-		if len(out.Who) == 0 {
-			return bad("argument adders must name at least one bot or group")
-		}
 	case MaxRows:
 		if p.Rows < 1 {
 			return bad("argument rows is required for a max_rows Rule: the most rows the table may hold")
@@ -163,8 +154,6 @@ func DefaultStatement(k Kind, p Params) string {
 		return "Rows here need: " + r.Requires() + "."
 	case NoDelete:
 		return "Rows here are never removed."
-	case Adders:
-		return "Only " + AddersNamed(p.Who) + " add to this queue; its takers and managers add too."
 	}
 	s := r.Requires()
 	return "Notes here need: " + s + "."

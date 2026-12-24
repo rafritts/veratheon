@@ -33,7 +33,7 @@ func TestRulesAndDeclarationsAreStored(t *testing.T) {
 	ctx := context.Background()
 	conn := open(t)
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := store.InsertPrincipal(ctx, conn, store.Principal{ID: "lib", Name: "librarian-bot", Kind: store.KindBot, Rank: store.RankLibrarian, CreatedAt: now}); err != nil {
+	if err := store.InsertPrincipal(ctx, conn, store.Principal{ID: "lib", Name: "tester", Kind: store.KindAgent, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	r := rule(0, reports, Headings, Params{Headings: []string{"Sources"}})
@@ -78,7 +78,7 @@ func TestRulesAndDeclarationsAreStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	areas, err := Areas(ctx, conn)
-	if err != nil || len(areas) != 5 {
+	if err != nil || len(areas) != 3 {
 		t.Fatalf("seeded areas: %+v %v", areas, err)
 	}
 }

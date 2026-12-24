@@ -13,41 +13,25 @@ func TestTableRegistryFollowsTheTable(t *testing.T) {
 	if _, err := Prepare(ctx, conn, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := InsertPrincipal(ctx, conn, Principal{ID: "b", Name: "bot", Kind: KindBot, Rank: RankWorking, CreatedAt: now}); err != nil {
+	if err := RegisterTable(ctx, conn, TableRecord{Name: "general_a", Area: "general", CreatedBy: TyrantID, CreatedAt: now}); err != nil {
 		t.Fatal(err)
-	}
-	if err := RegisterTable(ctx, conn, TableRecord{Name: "general_a", Area: "general", CreatedBy: "b", CreatedAt: now}); err != nil {
-		t.Fatal(err)
-	}
-	if err := InsertGrant(ctx, conn, Grant{Group: GroupEveryone, Level: "read", OnKind: "table", Target: "general_a", MadeAt: now}); err != nil {
-		t.Fatal(err)
-	}
-	if c, ok, _ := CustodyOfTable(ctx, conn, "general_a"); !ok || c.Custodian != "b" {
-		t.Fatal("the creator is not the custodian")
-	}
-	holders, err := GrantHoldersOfTable(ctx, conn, "general_a")
-	if err != nil || len(holders) != 1 || holders[0] != "group everyone" {
-		t.Fatalf("holders %v %v", holders, err)
 	}
 	if err := RenameTable(ctx, conn, "general_a", "general_b", "general"); err != nil {
 		t.Fatal(err)
 	}
-	if count(t, conn, `SELECT count(*) FROM v_tables WHERE name = 'general_b'`)+
-		count(t, conn, `SELECT count(*) FROM v_custody WHERE target = 'general_b' AND custodian = 'b'`)+
-		count(t, conn, `SELECT count(*) FROM v_grants WHERE on_kind = 'table' AND target = 'general_b'`) != 3 {
-		t.Fatal("a rename did not carry the record, custody and Grant")
+	if count(t, conn, `SELECT count(*) FROM v_tables WHERE name = 'general_b'`) != 1 {
+		t.Fatal("a rename did not carry the record")
 	}
 	if err := SetTableDescription(ctx, conn, "general_b", "general", "leads", now); err != nil {
 		t.Fatal(err)
 	}
-	if r, ok, _ := TableRecordByName(ctx, conn, "general_b"); !ok || r.Description != "leads" || r.CreatedBy != "b" {
+	if r, ok, _ := TableRecordByName(ctx, conn, "general_b"); !ok || r.Description != "leads" || r.CreatedBy != TyrantID {
 		t.Fatalf("record %+v", r)
 	}
 	if err := ForgetTable(ctx, conn, "general_b"); err != nil {
 		t.Fatal(err)
 	}
-	if count(t, conn, `SELECT count(*) FROM v_tables`)+count(t, conn, `SELECT count(*) FROM v_custody WHERE kind = 'table'`)+
-		count(t, conn, `SELECT count(*) FROM v_grants WHERE on_kind = 'table'`) != 0 {
+	if count(t, conn, `SELECT count(*) FROM v_tables`) != 0 {
 		t.Fatal("a dropped table left its records")
 	}
 }

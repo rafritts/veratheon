@@ -33,7 +33,7 @@ func (res *result) fold() {
 }
 
 // alikeKey is what hits titled alike share: kind and folded title; "" for
-// a hit that never folds (rows, tables, bots, talk, or no title).
+// a hit that never folds (rows, tables, comments, or no title).
 func alikeKey(h hit) string {
 	if h.rows != nil || (h.e.Kind != kindNote && h.e.Kind != kindDoc) {
 		return ""

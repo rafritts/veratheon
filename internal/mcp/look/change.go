@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/note"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
@@ -22,9 +20,6 @@ func (v *viewer) change(ctx context.Context, t refs.Target, r refs.Ref) (answer.
 	kind, path, cur := "note", t.Note.Path, t.Note.Version
 	if t.What == refs.Doc {
 		kind, path, cur = "doc", t.Doc.Path, t.Doc.Version
-	}
-	if refusal, err := grantcheck.Allow(ctx, tx, v.people, grants.Read, grants.Item(path)); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
 	}
 	to := min(r.VersionTo, cur)
 	from := min(r.Version, to)

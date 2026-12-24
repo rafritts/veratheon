@@ -6,10 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/comment"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/locate"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
@@ -24,9 +22,6 @@ const maxColumns = 8
 // reads and profiles it; the next calls are those.
 func (v *viewer) table(ctx context.Context, table string) (answer.Answer, error) {
 	tx := v.tx
-	if refusal, err := grantcheck.Allow(ctx, tx, v.people, grants.Read, grants.Table(table)); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
-	}
 	cols, err := columns(ctx, v, table)
 	if err != nil {
 		return answer.Answer{}, err
@@ -94,7 +89,7 @@ func (v *viewer) table(ctx context.Context, table string) (answer.Answer, error)
 		next = append(next, answer.C("comment", "list", "on", "#"+table))
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	pl, err := locate.Table(ctx, tx, v.people, table)
+	pl, err := locate.Table(ctx, tx, table)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -108,9 +103,6 @@ func (v *viewer) table(ctx context.Context, table string) (answer.Answer, error)
 // row is look at=#table/key: the row's columns, read now.
 func (v *viewer) row(ctx context.Context, table, id string) (answer.Answer, error) {
 	tx := v.tx
-	if refusal, err := grantcheck.Allow(ctx, tx, v.people, grants.Read, grants.Table(table)); err != nil || refusal != nil {
-		return answer.Answer{Refusal: refusal}, err
-	}
 	key, err := refs.RowKey(ctx, tx.Conn, table)
 	if err != nil {
 		return answer.Answer{}, err
@@ -131,14 +123,10 @@ func (v *viewer) row(ctx context.Context, table, id string) (answer.Answer, erro
 		return answer.Answer{}, err
 	}
 	if len(refs2) > 0 {
-		named, err := v.namedReferrers(refs2)
-		if err != nil {
-			return answer.Answer{}, err
-		}
-		b.WriteString("\n  what refers to it: " + named)
+		b.WriteString("\n  what refers to it: " + v.namedReferrers(refs2))
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	pl, err := locate.Table(ctx, tx, v.people, table)
+	pl, err := locate.Table(ctx, tx, table)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -229,28 +217,7 @@ func (v *viewer) tableReferrers(ctx context.Context, table string) (string, erro
 	if len(list) == 0 {
 		return "no note", nil
 	}
-	var shown []string
-	hidden := 0
-	for _, r := range list {
-		ok, err := v.gate.Readable(r.Path)
-		if err != nil {
-			return "", err
-		}
-		switch {
-		case !ok:
-			hidden++
-		case len(shown) < maxReferrers:
-			shown = append(shown, r.Path)
-		}
-	}
-	parts := shown
-	if more := len(list) - hidden - len(shown); more > 0 {
-		parts = append(parts, strconv.Itoa(more)+" more")
-	}
-	if hidden > 0 {
-		parts = append(parts, strconv.Itoa(hidden)+" you hold no Grant to read")
-	}
-	return answer.Count(len(list), "note") + " (" + strings.Join(parts, ", ") + ")", nil
+	return v.namedReferrers(list), nil
 }
 
 // tableHandles is the handles line of a table: its handles and its rows'.

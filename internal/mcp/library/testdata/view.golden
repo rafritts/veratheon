@@ -1,11 +1,12 @@
 library: view
-  groups (2 of 2): everyone (4) · fin (1: ops-bot)
-  Grants (3 of 3):
-    group everyone         write  area general
-    group everyone         write  area issues
-    group fin              write  area finance
-  custodians (1 of 1): finance/ ops-bot
-  no custodian named (5): general/, guests/, home/, issues/, queues/; answering for them: you (the librarian)
+  areas (4 of 4):
+    finance · finance/ · tables finance_… — Money.
+    general · general/ · tables general_… — General workspace notes, docs, and tables.
+    issues · issues/ — Tracked issues: tickets opened, worked, and closed, #issues/<n>.
+    queues · queues/ — Work queues: leased items added, taken, finished, and passed on.
+  Rules (1 of 1):
+    Rule 1 · on area finance · title: a title
+  Conventions (1 of 1):
+    library/naming — Naming notes
 
-next:   desk op=list
-fill in: library op=grant who=@… level=read on=…  (replace each … or <…> first)
+next:   library op=rule action=list · look

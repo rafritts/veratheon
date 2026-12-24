@@ -1,6 +1,7 @@
-1 table you can read
-  fin_leads · 2 rows · 3 columns · area finance · custodian you · Sales leads, one row per company.
-2 more tables exist that you hold no Grant to read; the librarian makes Grants
-new tables: a table belongs to the area whose prefix starts its name; you can create fin_…, general_… (CREATE TABLE fin_leads …); an area is not a schema
+3 tables
+  fin_leads · 2 rows · 3 columns · area finance · Sales leads, one row per company.
+  hr_bands · 2 rows · 2 columns · area hr
+  hr_pay · 2 rows · 2 columns · area hr
+new tables: a table belongs to the area whose prefix starts its name (fin_…, hr_…, general_…, e.g. CREATE TABLE fin_leads …); an area is not a schema
 
-next:   record op=describe table=fin_leads · record op=sql sql="SELECT * FROM fin_leads"
+next:   record op=describe table=fin_leads · record op=describe table=hr_bands · record op=describe table=hr_pay · record op=sql sql="SELECT * FROM fin_leads"

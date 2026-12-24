@@ -25,7 +25,7 @@ func TestPlanApplyShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	if err := store.InsertPrincipal(ctx, conn, store.Principal{ID: "p", Name: "p", Kind: store.KindBot, Rank: store.RankWorking, CreatedAt: now}); err != nil {
+	if err := store.InsertPrincipal(ctx, conn, store.Principal{ID: "p", Name: "p", Kind: store.KindAgent, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	a, _ := store.InsertNote(ctx, conn, "g/a", "", "x", "p", now)

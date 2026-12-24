@@ -9,82 +9,40 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
 	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/rules"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// Who may call what on a queue made with the defaults: every op, as every
-// kind of caller. The developer writes nothing.
-func TestWhoMayCallWhat(t *testing.T) {
-	ok, rd, wr, mg := obs.OK, obs.NoReadGrant, obs.NoWriteGrant, obs.NoManageGrant
-	support, dev := obs.NotForSupport, obs.DeveloperReadOnly
+// Both Tyrant and the human have full access to every queue operation.
+func TestBothTyrantAndHumanCanRunEveryOp(t *testing.T) {
 	cases := []struct {
 		name string
 		op   string
 		args verb.Args
-		want map[string]obs.Code
 	}{
-		{"create", "create", verb.Args{"name": "triage"}, map[string]obs.Code{
-			"working": mg, "librarian": ok, "chief": ok, "human": ok, "guest": mg, "support": support, "developer": dev}},
-		{"add", "add", verb.Args{"queue": "research", "payload": "Acme"}, map[string]obs.Code{
-			"working": ok, "librarian": ok, "chief": ok, "human": ok, "guest": rd, "support": support, "developer": dev}},
-		{"take", "take", verb.Args{"queue": "research", "request_id": "t"}, map[string]obs.Code{
-			"working": ok, "librarian": ok, "chief": ok, "human": ok, "guest": wr, "support": support, "developer": dev}},
-		{"list", "list", nil, map[string]obs.Code{
-			"working": ok, "librarian": ok, "chief": ok, "human": ok, "guest": ok, "support": ok, "developer": ok}},
-		{"read", "read", verb.Args{"queue": "research"}, map[string]obs.Code{
-			"working": ok, "librarian": ok, "chief": ok, "human": ok, "guest": rd, "support": ok, "developer": ok}},
-		{"pause", "change", verb.Args{"queue": "research", "paused": true}, map[string]obs.Code{
-			"working": mg, "librarian": ok, "chief": ok, "human": ok, "guest": rd, "support": support, "developer": dev}},
+		{"create", "create", verb.Args{"name": "triage"}},
+		{"add", "add", verb.Args{"queue": "research", "payload": "Acme"}},
+		{"take", "take", verb.Args{"queue": "research", "request_id": "t"}},
+		{"list", "list", nil},
+		{"read", "read", verb.Args{"queue": "research"}},
+		{"pause", "change", verb.Args{"queue": "research", "paused": true}},
 	}
 	for _, c := range cases {
-		for who, want := range c.want {
+		for _, who := range []string{"tyrant", "human"} {
 			t.Run(c.name+" "+who, func(t *testing.T) {
 				s := newScene(t)
 				s.line()
-				s.must(s.sales, "add", verb.Args{"queue": "research", "payload": "Initech"})
-				cred := map[string]workspace.Credential{"working": s.scout, "librarian": s.keeper, "chief": s.cos, "human": s.human,
-					"guest": s.guest, "support": s.support, "developer": s.developer}[who]
-				before := s.puts()
+				s.must(s.human, "add", verb.Args{"queue": "research", "payload": "Initech"})
+				cred := map[string]workspace.Credential{"tyrant": s.tyrant, "human": s.human}[who]
 				args := verb.Args{}
 				for k, v := range c.args {
 					args[k] = v
 				}
-				if who == "support" {
-					args["why"] = "the human asked for it"
-				}
-				a := s.do(cred, c.op, args)
-				verbtest.Want(t, a, want)
-				// Support's refusal is logged in its own write, as every
-				// refusal is; the developer writes nothing at all.
-				if who == "developer" && s.puts() != before {
-					t.Errorf("the developer changed the workspace")
-				}
+				verbtest.Want(t, s.do(cred, c.op, args), obs.OK)
 			})
 		}
 	}
-}
-
-// Only the vetters take from vetting, and the sweepers add but do not
-// take: the Grants create seeds, and the two calls that change them.
-func TestTakersAndAdders(t *testing.T) {
-	s := newScene(t)
-	made := s.must(s.keeper, "create", verb.Args{"name": "vetting", "takers": []any{"@vetters"}})
-	has(t, made.Render(), "group vetters write on queues/vetting/", "group everyone read on queues/vetting/",
-		"library op=revoke who=@vetters level=write on=queues/vetting/", "library op=revoke who=@everyone level=read on=queues/vetting/")
-
-	s.must(s.scout, "add", verb.Args{"queue": "vetting", "payload": "lead 1"})
-	refused := s.do(s.scout, "take", verb.Args{"queue": "vetting", "request_id": "x"})
-	verbtest.Want(t, refused, obs.NoWriteGrant)
-	golden(t, "grant_refused", refused.Render())
-	s.must(s.vetter, "take", verb.Args{"queue": "vetting", "request_id": "y"})
-
-	// The sweepers add but do not take, and nobody else adds.
-	s.Do(s.A, s.keeper, s.lib, "revoke", verb.Args{"who": "@everyone", "level": "read", "on": "queues/vetting/"})
-	verbtest.Want(t, s.Do(s.A, s.keeper, s.lib, "grant", verb.Args{"who": "@sweepers", "level": "read", "on": "queues/vetting/"}), obs.OK)
-	s.must(s.sales, "add", verb.Args{"queue": "vetting", "payload": "lead 2"})
-	verbtest.Want(t, s.do(s.sales, "take", verb.Args{"queue": "vetting", "request_id": "z"}), obs.NoWriteGrant)
-	verbtest.Want(t, s.do(s.scout, "add", verb.Args{"queue": "vetting", "payload": "lead 3"}), obs.NoReadGrant)
 }
 
 // A Rule on the next queue stops a pass: the finish is refused whole, the
@@ -92,12 +50,20 @@ func TestTakersAndAdders(t *testing.T) {
 func TestARuleRefusesAPass(t *testing.T) {
 	s := newScene(t)
 	s.line()
-	verbtest.Want(t, s.Do(s.A, s.keeper, s.lib, "rule", verb.Args{"action": "add", "on": "queues/writing/", "kind": "title",
-		"statement": "Every item for the writers has a title."}), obs.OK)
-	s.must(s.sales, "add", verb.Args{"queue": "research", "payload": "Acme"})
-	s.must(s.scout, "take", verb.Args{"queue": "research", "request_id": "a"})
+	s.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error {
+		_, err := rules.Insert(ctx, conn, rules.Rule{
+			On:        rules.On{Kind: rules.OnFolder, Name: "queues/writing/"},
+			Kind:      rules.Title,
+			Statement: "Every item for the writers has a title.",
+			MadeBy:    store.HumanID,
+			MadeAt:    now,
+		})
+		return err
+	})
+	s.must(s.human, "add", verb.Args{"queue": "research", "payload": "Acme"})
+	s.must(s.tyrant, "take", verb.Args{"queue": "research", "request_id": "a"})
 	before := s.puts()
-	refused := s.do(s.scout, "finish", verb.Args{"id": 1, "result": "Acme summarised", "pass": "writing"})
+	refused := s.do(s.tyrant, "finish", verb.Args{"id": 1, "result": "Acme summarised", "pass": "writing"})
 	verbtest.Want(t, refused, obs.RuleBroken)
 	golden(t, "rule_refused", refused.Render())
 	if s.state(1) != "taken" {
@@ -106,7 +72,7 @@ func TestARuleRefusesAPass(t *testing.T) {
 	if s.puts() != before+1 {
 		t.Errorf("a refused finish uploads its log row and nothing else (puts %d → %d)", before, s.puts())
 	}
-	s.must(s.scout, "finish", verb.Args{"id": 1, "result": "Acme summarised",
+	s.must(s.tyrant, "finish", verb.Args{"id": 1, "result": "Acme summarised",
 		"pass": map[string]any{"queue": "writing", "payload": "Write up Acme", "title": "Acme write-up"}})
 	if s.state(2) != "waiting" {
 		t.Fatal("the pass with a title must be added")
@@ -122,10 +88,9 @@ func TestPruning(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		items = append(items, map[string]any{"payload": "company"})
 	}
-	s.must(s.sales, "add", verb.Args{"queue": "research", "items": items})
+	s.must(s.human, "add", verb.Args{"queue": "research", "items": items})
 	for round := 0; round < 2; round++ {
-		took := s.must(s.scout, "take", verb.Args{"queue": "research", "n": 15, "request_id": "r" + string(rune('a'+round))})
-		_ = took
+		s.must(s.tyrant, "take", verb.Args{"queue": "research", "n": 15, "request_id": "r" + string(rune('a'+round))})
 	}
 	var fin []any
 	for id := 1; id <= 29; id++ {
@@ -137,10 +102,12 @@ func TestPruning(t *testing.T) {
 		if k == 0 {
 			args["items"].([]any)[0] = map[string]any{"id": 1, "result": "ok", "pass": "writing"}
 		}
-		s.must(s.scout, "finish", args)
+		s.must(s.tyrant, "finish", args)
 	}
-	s.must(s.scout, "fail", verb.Args{"id": 30, "reason": "x", "retry": false})
-	verbtest.Want(t, s.Do(s.A, s.keeper, s.lib, "workspace", verb.Args{"items_kept": "7d", "why": "keep the file small"}), obs.OK)
+	s.must(s.tyrant, "fail", verb.Args{"id": 30, "reason": "x", "retry": false})
+	s.Setup(func(ctx context.Context, conn *sql.Conn, _ time.Time) error {
+		return store.SetWorkspaceSetting(ctx, conn, store.SettingItemsKept, "7d")
+	})
 
 	s.Clock.Advance(8 * 24 * time.Hour)
 	left := func() int {
@@ -161,13 +128,13 @@ func TestPruning(t *testing.T) {
 	if n := left(); n != 20 {
 		t.Fatalf("%d left of 30 after a bounded prune, want 20", n)
 	}
-	s.must(s.sales, "add", verb.Args{"queue": "writing", "payload": "x"}) // every write prunes
+	s.must(s.human, "add", verb.Args{"queue": "writing", "payload": "x"}) // every write prunes
 	if n := left(); n != 1 {
 		t.Fatalf("all done items past items_kept go, the stuck one stays: %d left", n)
 	}
 	if s.state(30) != "stuck" {
 		t.Fatal("a stuck item is never pruned")
 	}
-	j := s.must(s.keeper, "read", verb.Args{"id": 31})
+	j := s.must(s.human, "read", verb.Args{"id": 31})
 	has(t, j.Render(), "since removed under items_kept")
 }

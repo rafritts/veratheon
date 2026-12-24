@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -17,17 +15,16 @@ import (
 )
 
 var finishOp = verb.Op{
-	Name:          "finish",
-	NotForSupport: true,
-	Summary:       "Finish items you hold with a result, and pass= each on to the next queue in the same call. items=[…] finishes up to 20, all or none unless partial=true. Final: dry_run=true previews it.",
+	Name:    "finish",
+	Summary: "Finish items you hold with a result, and pass= each on to the next queue in the same call. items=[…] finishes up to 20, all or none unless partial=true. Final: dry_run=true previews it.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Summary: "The item: 482 or i482.", Example: "482"},
-		{Name: "result", Type: verb.String, Summary: "What was done or found, at most 8 KB; the next bot and the human read it.", Example: "Qualified: budget confirmed, notes at #sales/leads/1103"},
-		{Name: "pass", Type: verb.String, Summary: `The next queue: its name (the new item carries this payload), {"queue":…, "payload":…, "title":…, "key":…}, or a list of these to fan out. It sends the item on, or back, to any queue you can add to (read on it).`},
+		{Name: "result", Type: verb.String, Summary: "What was done or found, at most 8 KB.", Example: "Qualified: budget confirmed, notes at #general/leads/1103"},
+		{Name: "pass", Type: verb.String, Summary: `The next queue: its name (the new item carries this payload), {"queue":…, "payload":…, "title":…, "key":…}, or a list of these to fan out.`},
 		{Name: "payload", Type: verb.String, Summary: "With pass=, the payload of the item passed on, instead of this item's."},
 		{Name: "items", Type: verb.List, Summary: `Several: [{"id":482, "result":…, "pass":…, "payload":…}], up to 20. result=, pass= and payload= beside it are every item's unless the item says its own; "pass":null passes that one nowhere.`},
 		{Name: "partial", Type: verb.Boolean, Summary: "With items=, finish the ones that can be and list the rest, instead of finishing none."},
-		{Name: "declare", Type: verb.String, Summary: "Break a Rule on a pass's queue on purpose, saying why; recorded for the librarian."},
+		{Name: "declare", Type: verb.String, Summary: "Break a Rule on a pass's queue on purpose, saying why; recorded in the audit trail."},
 		inQueueArg,
 	},
 	Mutates: true,
@@ -77,8 +74,7 @@ type passedTo struct {
 	id    int64
 	dup   *store.QueueItem
 	rules string
-	may   string // what let the caller add there
-	back  bool   // to the queue the item came from
+	back  bool // to the queue the item came from
 }
 
 // Finish finishes items as the caller, all or none unless partial. A
@@ -89,7 +85,7 @@ func Finish(ctx context.Context, tx *workspace.Tx, list []finishing, partial boo
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	f := &finisher{tx: tx, people: people, gate: grantcheck.NewGate(tx), sessions: map[string]*session{}, declare: declare}
+	f := &finisher{tx: tx, people: people, sessions: map[string]*session{}, declare: declare}
 	var done []finished
 	var refused []string
 	for k, one := range list {
@@ -159,22 +155,20 @@ func (f finished) passedOn() bool {
 type finisher struct {
 	tx       *workspace.Tx
 	people   *roster.People
-	gate     *grantcheck.Gate
 	sessions map[string]*session
 	declare  string
 }
 
-// session opens a queue once per call at level.
-func (f *finisher) session(ctx context.Context, name string, level grants.Level) (*session, *answer.Refusal, error) {
-	key := name + "/" + level.String()
-	if s, ok := f.sessions[key]; ok {
+// session opens a queue once per call.
+func (f *finisher) session(ctx context.Context, name string) (*session, *answer.Refusal, error) {
+	if s, ok := f.sessions[name]; ok {
 		return s, nil, nil
 	}
-	s, ref, err := open(ctx, f.tx, name, level)
+	s, ref, err := open(ctx, f.tx, name)
 	if err != nil || ref != nil {
 		return nil, ref, err
 	}
-	f.sessions[key] = s
+	f.sessions[name] = s
 	return s, nil, nil
 }
 
@@ -196,10 +190,7 @@ func (f *finisher) one(ctx context.Context, in finishing) (finished, *answer.Ans
 	if err != nil {
 		return finished{}, nil, err
 	}
-	s, ref, err := f.session(ctx, it.Queue, grants.Write)
-	if err == nil && ref != nil {
-		ref, err = rowIDMixup(ctx, tx, it, ref)
-	}
+	s, ref, err := f.session(ctx, it.Queue)
 	if err != nil {
 		return finished{}, nil, err
 	} else if ref != nil {
@@ -225,27 +216,17 @@ func (f *finisher) one(ctx context.Context, in finishing) (finished, *answer.Ans
 	out := finished{was: it.State, standing: standing}
 	parent := it
 	for _, p := range in.passes {
-		t, ref, err := f.session(ctx, p.queue, grants.Read)
+		t, ref, err := f.session(ctx, p.queue)
 		if err != nil {
 			return finished{}, nil, err
 		} else if ref != nil {
-			if ref.Code != obs.NotFound {
-				ref.Why = fmt.Sprintf("Passing %s on to queue %s needs %s, and no Grant gives you that. Nothing was finished: %s is still yours.", Short(it.ID), p.queue, queueGrant(grants.Read, p.queue), Short(it.ID))
-			}
 			return refuse(ref)
 		}
-		back := ""
+		back := false
 		if from, err := f.parentQueue(ctx, it); err != nil {
 			return finished{}, nil, err
 		} else if from == p.queue {
-			back = Short(it.ID)
-		}
-		may, ref, err := t.mayAdd(ctx, back)
-		if err != nil {
-			return finished{}, nil, err
-		} else if ref != nil {
-			ref.Why = strings.Replace(ref.Why, "Nothing was added.", fmt.Sprintf("Nothing was finished: %s is still yours.", Short(it.ID)), 1)
-			return refuse(ref)
+			back = true
 		}
 		item := p.item
 		if !p.own {
@@ -254,7 +235,7 @@ func (f *finisher) one(ctx context.Context, in finishing) (finished, *answer.Ans
 		if item.Title == "" {
 			item.Title = it.Title
 		}
-		got, err := put(ctx, tx, f.gate, t.q, item, &parent, f.declare, "finish")
+		got, err := put(ctx, tx, t.q, item, &parent, f.declare, "finish")
 		if err != nil {
 			return finished{}, nil, err
 		}
@@ -267,9 +248,9 @@ func (f *finisher) one(ctx context.Context, in finishing) (finished, *answer.Ans
 			ans.Refusal.Why = fmt.Sprintf("Passing %s on would break a Rule on queue %s. Nothing was finished: %s is still yours.", Short(it.ID), p.queue, Short(it.ID))
 			return finished{}, &ans, nil
 		}
-		out.passed = append(out.passed, passedTo{queue: t.q.Name, id: got.id, dup: got.dup, rules: got.check.rulesFinding(tx.DryRun), may: may, back: back != ""})
+		out.passed = append(out.passed, passedTo{queue: t.q.Name, id: got.id, dup: got.dup, rules: got.check.rulesFinding(tx.DryRun), back: back})
 	}
-	text, err := readResult(ctx, tx, f.gate, it.ID, in.result)
+	text, err := readResult(ctx, tx, it.ID, in.result)
 	if err != nil {
 		return finished{}, nil, err
 	}
@@ -306,8 +287,7 @@ func (f *finisher) one(ctx context.Context, in finishing) (finished, *answer.Ans
 }
 
 // parentQueue is the queue the item's parent was in, "" for an item added
-// directly. Passing an item back there returns work, which the adders Rule
-// does not stop.
+// directly. Passing an item back there counts as returning work.
 func (f *finisher) parentQueue(ctx context.Context, it store.QueueItem) (string, error) {
 	if it.ParentID == 0 {
 		return "", nil

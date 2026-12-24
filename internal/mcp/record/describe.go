@@ -5,13 +5,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/rules"
-	"github.com/rafritts/veratheon/internal/sqlguard"
 	"github.com/rafritts/veratheon/internal/sqlquote"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
@@ -22,11 +20,11 @@ const maxDescription = limits.DescriptionBytes
 
 var describeOp = verb.Op{
 	Name: "describe",
-	Summary: "One table: columns with types and keys, indexes, rows, description, custodian, who else holds Grants, last change of shape. " +
-		"description=\"…\" sets the description (needs manage).",
+	Summary: "One table: columns with types and keys, indexes, rows, description, last change of shape. " +
+		"description=\"…\" sets the description.",
 	Args: []verb.Arg{
 		{Name: "table", Type: verb.String, Required: true, Summary: "The table."},
-		{Name: "description", Type: verb.String, Summary: "Sets what the table is for, at most 2000 bytes; needs manage."},
+		{Name: "description", Type: verb.String, Summary: "Sets what the table is for, at most 2000 bytes."},
 	},
 	Build: func(args verb.Args) (verb.Work, error) {
 		table, err := args.Need("table")
@@ -50,19 +48,18 @@ var describeOp = verb.Op{
 	},
 }
 
-// table checks that a table exists and the caller may act on it at level;
-// a refusal comes back as the answer to give.
-func (s *session) table(ctx context.Context, table string, level grants.Level) (*answer.Refusal, error) {
+// table checks that a table exists; a refusal comes back as the answer to give.
+func (s *session) table(ctx context.Context, table string) (*answer.Refusal, error) {
 	exists, err := store.TableExists(ctx, s.tx.Conn, table)
 	if err != nil {
 		return nil, err
 	}
 	if !exists {
-		names, err := s.readableTables(ctx)
+		names, err := store.BotTables(ctx, s.tx.Conn)
 		if err != nil {
 			return nil, err
 		}
-		r := &answer.Refusal{Code: obs.NotFound, Why: "There is no table named " + table + " that you can read.", Closest: nearest(table, names, 3)}
+		r := &answer.Refusal{Code: obs.NotFound, Why: "There is no table named " + table + ".", Closest: nearest(table, names, 3)}
 		fix := answer.C("record", "tables")
 		if len(r.Closest) == 0 {
 			// No name is near: the bot may hold a word from the rows, not
@@ -72,13 +69,6 @@ func (s *session) table(ctx context.Context, table string, level grants.Level) (
 		r.Fix = &fix
 		return r, nil
 	}
-	if err := s.tx.Allow(level, grants.Table(table)); err != nil {
-		if !grantRefusal(err) {
-			return nil, err
-		}
-		code := map[grants.Level]obs.Code{grants.Read: obs.NoReadGrant, grants.Write: obs.NoWriteGrant, grants.Manage: obs.NoManageGrant}[level]
-		return s.denied(ctx, statement{}, 0, 1, &sqlguard.Denial{Code: code, Target: table})
-	}
 	return nil, nil
 }
 
@@ -87,7 +77,7 @@ func runDescribe(ctx context.Context, tx *workspace.Tx, table string) (answer.An
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := s.table(ctx, table, grants.Read); err != nil || r != nil {
+	if r, err := s.table(ctx, table); err != nil || r != nil {
 		return answer.Answer{Refusal: r}, err
 	}
 	cols, err := readColumns(ctx, tx.Conn, table)
@@ -109,12 +99,12 @@ func runDescribe(ctx context.Context, tx *workspace.Tx, table string) (answer.An
 		kind = "view"
 	}
 	lines = append(lines, kind+" "+table+" · "+plural(int(n), "row")+" · "+plural(len(cols), "column"))
-	rec, found, err := store.TableRecordByName(ctx, tx.Conn, table)
+	rec, recFound, err := store.TableRecordByName(ctx, tx.Conn, table)
 	if err != nil {
 		return answer.Answer{}, err
 	}
 	switch {
-	case found && rec.Description != "":
+	case recFound && rec.Description != "":
 		lines = append(lines, "description: "+rec.Description)
 	default:
 		lines = append(lines, "description: none yet")
@@ -143,19 +133,6 @@ func runDescribe(ctx context.Context, tx *workspace.Tx, table string) (answer.An
 		return answer.Answer{}, err
 	}
 	lines = append(lines, rl)
-	cust, err := s.custodian(ctx, table)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	holders, err := store.GrantHoldersOfTable(ctx, tx.Conn, table)
-	if err != nil {
-		return answer.Answer{}, err
-	}
-	g := "none"
-	if len(holders) > 0 {
-		g = strings.Join(holders, ", ")
-	}
-	lines = append(lines, "custodian: "+cust, "Grants held by: "+g)
 	last, found, err := store.LastSchemaChange(ctx, tx.Conn, table)
 	if err != nil {
 		return answer.Answer{}, err
@@ -166,15 +143,12 @@ func runDescribe(ctx context.Context, tx *workspace.Tx, table string) (answer.An
 		lines = append(lines, "last change of shape: none recorded")
 	}
 	tx.Count(obs.Counts{RowsReturned: 1})
-	a := answer.Answer{Body: strings.Join(lines, "\n")}
-	if a.Where, err = s.where(ctx, table); err != nil {
-		return answer.Answer{}, err
-	}
+	a := answer.Answer{Body: strings.Join(lines, "\n"), Where: s.where(table)}
 	if a.Recent, err = s.recent(ctx, []string{table}); err != nil {
 		return answer.Answer{}, err
 	}
 	a.Next = append(a.Next, sqlCall("SELECT * FROM "+sqlquote.Name(table)), answer.C("record", "status", "table", table))
-	if s.may(grants.Manage, table) && (!found || rec.Description == "") {
+	if !recFound || rec.Description == "" {
 		a.Next = append(a.Next, answer.C("record", "describe", "table", table, "description", "…"))
 	}
 	return a, nil
@@ -185,11 +159,11 @@ func setDescription(ctx context.Context, tx *workspace.Tx, table, desc string) (
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	if r, err := s.table(ctx, table, grants.Manage); err != nil || r != nil {
+	if r, err := s.table(ctx, table); err != nil || r != nil {
 		return answer.Answer{Refusal: r}, err
 	}
 	area := ""
-	if a, ok := s.access.AreaOf(table); ok {
+	if a, ok := s.areaOf(table); ok {
 		area = a.Name
 	}
 	if !tx.DryRun {
@@ -197,10 +171,7 @@ func setDescription(ctx context.Context, tx *workspace.Tx, table, desc string) (
 			return answer.Answer{}, err
 		}
 	}
-	st := &answer.Status{Did: "record describe  " + table + "  (description set)"}
-	if st.Where, err = s.where(ctx, table); err != nil {
-		return answer.Answer{}, err
-	}
+	st := &answer.Status{Did: "record describe  " + table + "  (description set)", Where: s.where(table)}
 	d, _ := shorten(oneLine(desc), 120)
 	st.Changed = "description: " + d
 	if desc == "" {

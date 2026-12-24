@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/desk"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
@@ -16,23 +15,11 @@ import (
 // something to look at first.
 const clusterAttention = 3
 
-// attention is what the librarian should look at first, most pressing
-// first, each with where to look; and the next calls for them.
-func attention(ctx context.Context, tx *workspace.Tx, people *roster.People, open, decl7, threads int64) ([]string, []answer.Call, error) {
+// attention is what needs attention first, most pressing first, each with
+// where to look; and the next calls for them.
+func attention(ctx context.Context, tx *workspace.Tx, people *roster.People, decl7, threads int64) ([]string, []answer.Call, error) {
 	var out []string
 	var next []answer.Call
-	if open > 0 {
-		reqs, _, err := store.DeskList(ctx, tx.Conn, store.DeskFilter{OpenOnly: true, Limit: 1})
-		if err != nil {
-			return nil, nil, err
-		}
-		oldest := ""
-		if len(reqs) > 0 {
-			oldest = fmt.Sprintf(", oldest %s filed %s by %s", desk.Ref(reqs[0].ID), ago(tx.Now, reqs[0].FiledAt), people.Name(reqs[0].FiledBy))
-		}
-		out = append(out, fmt.Sprintf("%s open%s · desk op=list", count(open, "desk request"), oldest))
-		next = append(next, answer.C("desk", "list"))
-	}
 	var c cond
 	c.add("outcome = 'refused'")
 	c.add("at >= ?", store.FormatTime(tx.Now.Add(-24*time.Hour)))
@@ -64,31 +51,19 @@ func attention(ctx context.Context, tx *workspace.Tx, people *roster.People, ope
 		return nil, nil, err
 	}
 	out, next = append(out, qs...), append(next, qn...)
-	names, err := strList(ctx, tx,
-		`SELECT p.name FROM v_principals p JOIN v_credentials c ON c.principal_id = p.id AND c.state = 'active'
-		 WHERE p.state = 'active' AND c.lapses_at IS NOT NULL AND c.lapses_at <= ? ORDER BY p.name`, store.FormatTime(tx.Now))
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(names) > 0 {
-		out = append(out, fmt.Sprintf("PAT lapsed, holder not evicted: %s · watch op=stale", capJoin(names, 4)))
-	}
 	failed, err := scalar(ctx, tx.Conn, "count failed calls", `SELECT count(*) FROM v_log WHERE outcome = 'failed' AND at >= ?`,
 		store.FormatTime(tx.Now.Add(-24*time.Hour)))
 	if err != nil {
 		return nil, nil, err
 	}
 	if failed > 0 {
-		out = append(out, fmt.Sprintf("%s failed inside the service in the last 24 hours: not the bots' doing · watch op=log outcome=failed", count(failed, "call")))
+		out = append(out, fmt.Sprintf("%s failed inside the service in the last 24 hours · watch op=log outcome=failed", count(failed, "call")))
 	}
 	s, err := readShape(ctx, tx)
 	if err != nil {
 		return nil, nil, err
 	}
-	odd, err := inconsistencies(ctx, tx, people, s)
-	if err != nil {
-		return nil, nil, err
-	}
+	odd := inconsistencies(s)
 	if len(odd) > 0 {
 		out = append(out, fmt.Sprintf("%s in the structure · watch op=structure", count(int64(len(odd)), "inconsistency")))
 	}
@@ -99,8 +74,8 @@ func attention(ctx context.Context, tx *workspace.Tx, people *roster.People, ope
 	return out, next, nil
 }
 
-// queueAttention is the queues' part: the stuck piles, which wait for a
-// manager, and paused queues with work waiting.
+// queueAttention is the queues' part: the stuck piles, and paused queues
+// with work waiting.
 func queueAttention(ctx context.Context, tx *workspace.Tx, people *roster.People) ([]string, []answer.Call, error) {
 	qs, err := store.Queues(ctx, tx.Conn)
 	if err != nil || len(qs) == 0 {

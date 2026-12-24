@@ -43,7 +43,7 @@ func (s *session) apply(ctx context.Context, c change, next store.Doc, basedOn i
 	if basedOn > 0 {
 		from.Key = strconv.FormatInt(next.ID, 10)
 	}
-	plan, err := lineage.MakePlan(ctx, tx.Conn, &refs.Resolver{Conn: tx.Conn, Readable: s.gate.Readable}, from, c.sources)
+	plan, err := lineage.MakePlan(ctx, tx.Conn, &refs.Resolver{Conn: tx.Conn}, from, c.sources)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -88,7 +88,7 @@ func (s *session) report(ctx context.Context, c change, d store.Doc, v verdict, 
 	tx := s.tx
 	s.saved = &d
 	tx.Count(obs.Counts{RowsChanged: 1, Bytes: d.Size})
-	pl, err := locate.Path(ctx, tx, s.people, d.Path)
+	pl, err := locate.Path(ctx, tx, d.Path)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -139,8 +139,8 @@ func (s *session) undoCall(d store.Doc) answer.Call {
 	return answer.C("doc", "undo", "path", d.Path)
 }
 
-// identical names the other live docs with the same bytes that the caller
-// may read: "an identical doc already filed elsewhere".
+// identical names the other live docs with the same bytes: "an identical doc
+// already filed elsewhere".
 func (s *session) identical(ctx context.Context, d store.Doc) (string, error) {
 	same, err := store.DocsWithHash(ctx, s.tx.Conn, d.SHA256)
 	if err != nil {
@@ -151,17 +151,11 @@ func (s *session) identical(ctx context.Context, d store.Doc) (string, error) {
 		if o.ID == d.ID {
 			continue
 		}
-		ok, err := s.gate.Readable(o.Path)
-		if err != nil {
-			return "", err
-		}
-		if ok {
-			seen = append(seen, fmt.Sprintf("%s (version %d, by %s)", o.Path, o.Version, s.who(o.Author)))
-		}
+		seen = append(seen, fmt.Sprintf("%s (version %d, by %s)", o.Path, o.Version, s.who(o.Author)))
 	}
 	switch {
 	case len(seen) == 0:
-		return "none elsewhere that you can read", nil
+		return "none elsewhere", nil
 	case len(seen) > 3:
 		return fmt.Sprintf("the same bytes are also filed at %s and %d more", strings.Join(seen[:3], ", "), len(seen)-3), nil
 	}

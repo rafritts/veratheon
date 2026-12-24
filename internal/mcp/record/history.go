@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
@@ -30,7 +29,7 @@ var historyOp = verb.Op{
 		{Name: "table", Type: verb.String, Required: true, Summary: "The table."},
 		{Name: "row", Type: verb.String, Summary: "One row: its key (42), or col=value pairs for a key of several columns."},
 		{Name: "since", Type: verb.String, Summary: "Only changes after this time, or after your change with this request_id."},
-		{Name: "by", Type: verb.String, Summary: "Only changes by this bot: @name."},
+		{Name: "by", Type: verb.String, Summary: "Only changes by this caller: @name."},
 		{Name: "page", Type: verb.Integer, Summary: "Which page, from 1."},
 	},
 	Build: buildHistory,
@@ -76,11 +75,21 @@ func runHistory(ctx context.Context, tx *workspace.Tx, h historyArgs) (answer.An
 	if err != nil {
 		return answer.Answer{}, err
 	}
-	// A dropped table's history stays readable for the librarian, who can
-	// recover it.
-	if exists || !s.librarianOrAbove() {
-		if r, err := s.table(ctx, h.table, grants.Read); err != nil || r != nil {
-			return answer.Answer{Refusal: r}, err
+	// A dropped table's history stays readable so it can be recovered;
+	// a table that never existed is refused as not found.
+	if !exists {
+		_, nShapes, err := store.TableShapeChanges(ctx, tx.Conn, h.table, store.HistoryFilter{}, 0, 1)
+		if err != nil {
+			return answer.Answer{}, err
+		}
+		_, nChanges, err := store.TableChanges(ctx, tx.Conn, h.table, store.HistoryFilter{}, 0, 1)
+		if err != nil {
+			return answer.Answer{}, err
+		}
+		if nShapes == 0 && nChanges == 0 {
+			if r, err := s.table(ctx, h.table); err != nil || r != nil {
+				return answer.Answer{Refusal: r}, err
+			}
 		}
 	}
 	f, ref, err := s.historyFilter(ctx, h)
@@ -109,7 +118,7 @@ func (s *session) historyFilter(ctx context.Context, h historyArgs) (store.Histo
 	if h.by != "" {
 		p, err := store.PrincipalByName(ctx, s.tx.Conn, strings.TrimPrefix(h.by, "@"))
 		if obs.CodeOf(err) == obs.NotFound {
-			return f, &answer.Refusal{Code: obs.NotFound, Why: "There is no bot named " + h.by + "."}, nil
+			return f, &answer.Refusal{Code: obs.NotFound, Why: "There is no caller named " + h.by + "."}, nil
 		}
 		if err != nil {
 			return f, nil, err
@@ -182,7 +191,7 @@ func (s *session) tableHistory(ctx context.Context, h historyArgs, f store.Histo
 	if len(changes) > 0 && exists {
 		a.Next = append(a.Next, answer.C("record", "undo", "change", changeName(changes[0].ID), "dry_run", "true"))
 	}
-	if !exists && s.librarianOrAbove() {
+	if !exists {
 		a.Next = append(a.Next, answer.C("library", "recover", "table", h.table, "at", "<a time before it was dropped>"))
 	}
 	if exists {

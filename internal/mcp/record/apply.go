@@ -11,11 +11,10 @@ import (
 )
 
 // An applier runs statements the service writes for the caller (an undo,
-// a load, a recovery in place) exactly as a bot's own statements run: as
-// the caller, under its guard, inside the record savepoint, with the
-// pre-update hook recording what changed. So a generated change is
-// allowed only where the caller's Grants allow it, lands in row history,
-// is checked against table Rules and can itself be undone.
+// a load, a recovery in place) exactly as a bot's own statements run: under
+// the guard, inside the record savepoint, with the pre-update hook
+// recording what changed. So a generated change lands in row history, is
+// checked against table Rules and can itself be undone.
 type applier struct {
 	s       *session
 	g       *guarded
@@ -40,7 +39,7 @@ func (s *session) newApplier(ctx context.Context, limit time.Duration, capBytes 
 		return nil, err
 	}
 	a.done = append(a.done, restore)
-	g, unguard, err := guard(conn, s.access)
+	g, unguard, err := guard(conn)
 	if err != nil {
 		a.close()
 		return nil, err
@@ -92,9 +91,8 @@ func (a *applier) exec(ctx context.Context, q string, args ...any) (applied, err
 	a.n++
 	switch {
 	case r.denial != nil:
-		ref, err := a.s.denied(ctx, statement{}, 0, 1, r.denial)
-		out.denial = ref
-		return out, err
+		out.denial = a.s.denied(0, 1, r.denial)
+		return out, nil
 	case r.stopped:
 		out.stopped = true
 		return out, nil
@@ -150,9 +148,8 @@ func (a *applier) ddl(ctx context.Context, q string) (applied, error) {
 	var out applied
 	switch {
 	case r.denial != nil:
-		ref, err := a.s.denied(ctx, statement{}, 0, 1, r.denial)
-		out.denial = ref
-		return out, err
+		out.denial = a.s.denied(0, 1, r.denial)
+		return out, nil
 	case r.err != nil:
 		out.err = r.err
 		return out, nil

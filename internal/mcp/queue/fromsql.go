@@ -22,8 +22,8 @@ var fromSQLArg = verb.Arg{Name: "from_sql", Type: verb.String, Summary: "Instead
 // each row: the id column is the key (table/id when the select reads one
 // table, which also puts #table/id in the payload as a reference), a
 // title column the title, and every other column goes in the payload as
-// JSON. The select runs under the caller's Grants through record op=sql's
-// guard; more rows than one add takes are refused, not cut.
+// JSON. The select runs through record op=sql's read-only guard; more rows
+// than one add takes are refused, not cut.
 func fromSQL(ctx context.Context, tx *workspace.Tx, text string) ([]newItem, *answer.Refusal, error) {
 	rows, ref, err := recordop.Select(ctx, tx, text, limits.ItemsPerAdd)
 	if err != nil || ref != nil {

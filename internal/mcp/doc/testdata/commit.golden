@@ -1,8 +1,8 @@
 ── veratheon ───────────────────────────────────
   did:        doc commit  general/reports/annual.docx  (version 1)
-  where:      area general · custodian the human (there is no librarian or Chief of Staff)
+  where:      area general
   changed:    new doc · docx, 13.3 KB · sha256 d99ba809e405 · uploaded bytes verified
-  checked:    Rules: none apply here · identical doc: none elsewhere that you can read · text: extracted, 320.4 KB · sources: none declared
+  checked:    Rules: none apply here · identical doc: none elsewhere · text: extracted, 320.4 KB · sources: none declared
   undo:       doc op=undo path=general/reports/annual.docx
   next:       doc op=status path=general/reports/annual.docx since=1 · look at=general/reports/
 ────────────────────────────────────────────────

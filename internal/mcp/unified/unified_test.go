@@ -165,11 +165,18 @@ func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
 		t.Fatalf("Engine.Init: %v", err)
 	}
 
-	// Attached workspace exposes core + workspace verbs.
+	// Attached workspace exposes 6 core + 12 workspace verbs (no desk/staff).
 	listResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	got := toolNames(t, listResp)
-	if len(got) < 18 {
-		t.Fatalf("expected core + workspace verbs, got %d: %v", len(got), got)
+	if len(got) != 18 {
+		t.Fatalf("expected 18 verbs (6 core + 12 workspace), got %d: %v", len(got), got)
+	}
+	for _, removed := range []string{"desk", "staff"} {
+		for _, n := range got {
+			if n == removed {
+				t.Fatalf("removed verb %q still exposed in tools/list: %v", removed, got)
+			}
+		}
 	}
 
 	// Write and read a note through the unified MCP door.

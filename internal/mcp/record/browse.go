@@ -125,7 +125,7 @@ func BrowseRows(ctx context.Context, tx *workspace.Tx, b Browse) (Page, *answer.
 		return Page{}, nil, err
 	}
 	defer restore()
-	g, unguard, err := guard(tx.Conn, &readOnly{Access: s.access})
+	g, unguard, err := guardReadOnly(ctx, tx.Conn)
 	if err != nil {
 		return Page{}, nil, err
 	}
@@ -160,7 +160,7 @@ func BrowseRows(ctx context.Context, tx *workspace.Tx, b Browse) (Page, *answer.
 func (s *session) browseFailed(ctx context.Context, r result) (*answer.Refusal, error) {
 	switch {
 	case r.denial != nil:
-		return s.denied(ctx, statement{}, 0, 1, r.denial)
+		return s.denied(0, 1, r.denial), nil
 	case r.stopped:
 		return timedOut(0, 1), nil
 	case r.err != nil:

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/store"
@@ -153,9 +152,7 @@ func (s *session) undoAnswer(ctx context.Context, u undoPlan, ex *execution) (an
 	touched := touchedTables(ex, tables)
 	where := ""
 	if len(touched) > 0 {
-		if where, err = s.whereAll(ctx, touched); err != nil {
-			return answer.Answer{}, err
-		}
+		where = s.whereAll(touched)
 	}
 	st := &answer.Status{Did: "record undo  " + changeName(u.change.ID) + " (" + statementShape(u.change) + ")", Where: where}
 	var parts []string
@@ -189,9 +186,7 @@ func (s *session) undoAnswer(ctx context.Context, u undoPlan, ex *execution) (an
 		if len(next) >= answer.MaxNext {
 			break
 		}
-		if s.may(grants.Read, t) {
-			next = append(next, answer.C("record", "history", "table", t))
-		}
+		next = append(next, answer.C("record", "history", "table", t))
 	}
 	return answer.Answer{Status: st, Body: body, Next: next}.WithData(kept)
 }

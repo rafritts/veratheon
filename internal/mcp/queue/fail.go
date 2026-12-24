@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -18,19 +17,18 @@ import (
 )
 
 var failOp = verb.Op{
-	Name:          "fail",
-	NotForSupport: true,
-	Summary:       "Give back items you could not finish, saying why: each waits for another try, or goes on the stuck pile when tries run out or retry=false. Never dropped.",
+	Name:    "fail",
+	Summary: "Give back items you could not finish, saying why: each waits for another try, or goes on the stuck pile when tries run out or retry=false. Never dropped.",
 	Args: []verb.Arg{
 		{Name: "id", Type: verb.String, Summary: "The item: 482 or i482.", Example: "482"},
-		{Name: "reason", Type: verb.String, Summary: "What went wrong, for the next bot and the human; at most 2000 bytes.", Example: "sales_leads/877 has no email"},
-		{Name: "retry", Type: verb.Boolean, Summary: "false sets it aside: the item goes on the stuck pile for a person or a manager. Default true."},
+		{Name: "reason", Type: verb.String, Summary: "What went wrong; at most 2000 bytes.", Example: "general_leads/877 has no email"},
+		{Name: "retry", Type: verb.Boolean, Summary: "false sets it aside: the item goes on the stuck pile. Default true."},
 		{Name: "not_before", Type: verb.String, Summary: "Retry no sooner than this time or span (2h, 3d); at most 30 days."},
 		{Name: "items", Type: verb.List, Summary: `Several, all or none: [{"id":482, "reason":…, "retry":false}], up to 20.`},
 		inQueueArg,
 	},
 	Mutates: true,
-	Example: []string{"id", "482", "reason", "sales_leads/877 has no email"},
+	Example: []string{"id", "482", "reason", "general_leads/877 has no email"},
 	Build: func(args verb.Args) (verb.Work, error) {
 		list, err := readFailing(args)
 		if err != nil {
@@ -162,7 +160,7 @@ type failedItem struct {
 }
 
 func failOne(ctx context.Context, tx *workspace.Tx, f failing) (failedItem, *answer.Refusal, error) {
-	s, it, ref, err := loadItem(ctx, tx, f.id, grants.Write)
+	s, it, ref, err := loadItem(ctx, tx, f.id)
 	if err != nil || ref != nil {
 		return failedItem{}, ref, err
 	}
@@ -197,7 +195,7 @@ func failOne(ctx context.Context, tx *workspace.Tx, f failing) (failedItem, *ans
 			why = fmt.Sprintf("its %d attempts are spent", s.q.Attempts)
 		}
 		changed += "stuck (" + why + ")"
-		then = ": a manager requeues it, drops it, or opens an issue from it"
+		then = ": requeue it, drop it, or open an issue from it"
 	} else {
 		it.ReadyAt = tx.Now
 		if t := f.nb.from(tx.Now); t.After(it.ReadyAt) {

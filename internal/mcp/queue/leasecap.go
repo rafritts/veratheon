@@ -12,8 +12,7 @@ import (
 
 // A queue's lease is how long a take or extend holds an item when it asks
 // for nothing else, and the most it may ask for unless the queue sets
-// lease_max. Managers are held to it too: uncapped, a bot took for 24h on a
-// queue whose lease was 30 minutes and sat on the work.
+// lease_max.
 
 // spanArg is a whole span as lease= takes it: 90m, 2h.
 func spanArg(d time.Duration) string {
@@ -44,7 +43,7 @@ func overCap(q store.Queue, asked time.Duration, op string, fix answer.Call) *an
 		return nil
 	}
 	return &answer.Refusal{Code: obs.BadRequest, Fix: &fix,
-		Why: fmt.Sprintf("lease=%s is over what one %s on %s may ask for: %s (%s). A manager raises it with queue op=change queue=%s lease_max=…. Nothing was changed.",
+		Why: fmt.Sprintf("lease=%s is over what one %s on %s may ask for: %s (%s). Raise it with queue op=change queue=%s lease_max=…. Nothing was changed.",
 			spanArg(asked), op, q.Name, left(q.LeaseCap()), capName(q), q.Name)}
 }
 

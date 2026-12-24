@@ -1,11 +1,11 @@
-refused (rule_broken): This would break Rule 1 on folder general/notes/, set by librarian-bot: "Only notes go here." Nothing was changed.
+refused (rule_broken): This would break Rule 1 on folder general/notes/, set by human: "Only notes go here." Nothing was changed.
   missing: Rule 1 on folder general/notes/ (accepts)
   fix:     doc op=add path="<another folder>/cv.pdf" bytes=…  (replace each … or <…> first)
 
-Rule 1 · on folder general/notes/ · set by librarian-bot just now
+Rule 1 · on folder general/notes/ · set by human just now
   says:        "Only notes go here."
   wrong:       this place takes only notes, and this is a doc.
   to satisfy:  file it in another folder.
-to break it on purpose: doc op=add path=general/notes/cv.pdf bytes=… declare="<why this must break the Rule>" (your reason is recorded for the librarian)
+to break it on purpose: doc op=add path=general/notes/cv.pdf bytes=… declare="<why this must break the Rule>" (your reason is recorded in the audit trail)
 
 next:   look at=general/notes/

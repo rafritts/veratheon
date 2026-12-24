@@ -12,10 +12,9 @@ import (
 	"github.com/rafritts/veratheon/internal/refs"
 )
 
-// Three of five bots looked at a table, saw its columns and no rows, and
-// spent a call on record op=sql to see what a row looks like. A table's
-// view shows its first few rows, each on one line as a row's view writes
-// it (id 42 · company Northwind), every value cut short.
+// A table's view shows its first few rows, each on one line as a row's view
+// writes it (id 42 · company Northwind), every value cut short, so a caller
+// does not need a second record op=sql call just to see what rows look like.
 const (
 	peekRows  = 5
 	peekCell  = 40  // runes of one value
@@ -66,8 +65,8 @@ func cellText(val any) string {
 	return fmt.Sprint(val)
 }
 
-// rowArgs are the arguments a bot sent to look meaning to page or filter a
-// table's rows; closer sent look at=#table limit=30.
+// rowArgs are arguments a caller might send to look meaning to page or
+// filter a table's rows (such as look at=#table limit=30).
 var rowArgs = map[string]bool{"limit": true, "rows": true, "n": true, "offset": true, "where": true, "order": true, "columns": true, "sql": true}
 
 // unknownShow points such an argument, sent with at=#table, at record

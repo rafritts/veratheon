@@ -40,7 +40,7 @@ func TestOneStatementCannotTakeTheMachinesMemory(t *testing.T) {
 			runtime.ReadMemStats(&before)
 			sqlite.HeapHighwater(true)
 			began := time.Now()
-			a := e.sql(e.fin, c.sql)
+			a := e.sql(e.tyrant, c.sql)
 			took := time.Since(began)
 			var after runtime.MemStats
 			runtime.ReadMemStats(&after)
@@ -61,13 +61,13 @@ func TestOneStatementCannotTakeTheMachinesMemory(t *testing.T) {
 		})
 	}
 	// A change is refused the same way, and nothing of it is kept.
-	a := e.sql(e.fin, `INSERT INTO fin_leads (name) VALUES ('ok'); UPDATE fin_leads SET name = zeroblob(5000000) WHERE id = 1`, "request_id", "big")
+	a := e.sql(e.tyrant, `INSERT INTO fin_leads (name) VALUES ('ok'); UPDATE fin_leads SET name = zeroblob(5000000) WHERE id = 1`, "request_id", "big")
 	want(t, a, obs.TooLarge)
 	has(t, a, "Statement 2 of 2 built or read a value longer than 4 MB", "None of the statements were applied")
 	if n := e.one(`SELECT count(*) FROM fin_leads`); n != 3 {
 		t.Fatalf("%d rows after a refused group", n)
 	}
-	want(t, e.sql(e.fin, `SELECT count(*) FROM fin_leads`), obs.OK)
+	want(t, e.sql(e.tyrant, `SELECT count(*) FROM fin_leads`), obs.OK)
 }
 
 // Large values that are legitimate still work: a value near the limit is
@@ -77,13 +77,13 @@ func TestOneStatementCannotTakeTheMachinesMemory(t *testing.T) {
 // can compiles within the most instructions.
 func TestLargeLegitimateValuesStillWork(t *testing.T) {
 	e := newEnv(t)
-	want(t, e.sql(e.fin, `CREATE TABLE fin_doc (id INTEGER PRIMARY KEY, body TEXT)`, "request_id", "c"), obs.OK)
-	want(t, e.sql(e.fin, `INSERT INTO fin_doc (id, body) VALUES (1, printf('%.*c', 3000000, 'x'))`, "request_id", "i"), obs.OK)
-	want(t, e.sql(e.fin, `UPDATE fin_doc SET body = printf('%.*c', 3500000, 'y') WHERE id = 1`, "request_id", "u"), obs.OK)
+	want(t, e.sql(e.tyrant, `CREATE TABLE fin_doc (id INTEGER PRIMARY KEY, body TEXT)`, "request_id", "c"), obs.OK)
+	want(t, e.sql(e.tyrant, `INSERT INTO fin_doc (id, body) VALUES (1, printf('%.*c', 3000000, 'x'))`, "request_id", "i"), obs.OK)
+	want(t, e.sql(e.tyrant, `UPDATE fin_doc SET body = printf('%.*c', 3500000, 'y') WHERE id = 1`, "request_id", "u"), obs.OK)
 	if n := e.one(`SELECT max(length(old_values) + length(new_values)) FROM v_row_changes`); n < 6000000 {
 		t.Fatalf("row history holds %d bytes of the change, want both values", n)
 	}
-	a := e.sql(e.fin, `SELECT length(body), substr(body, 1, 10) FROM fin_doc`)
+	a := e.sql(e.tyrant, `SELECT length(body), substr(body, 1, 10) FROM fin_doc`)
 	want(t, a, obs.OK)
 	has(t, a, "3500000", "yyyyyyyyyy")
 
@@ -98,7 +98,7 @@ func TestLargeLegitimateValuesStillWork(t *testing.T) {
 		rows++
 	}
 	b.WriteString(")")
-	a = e.sql(e.fin, b.String())
+	a = e.sql(e.tyrant, b.String())
 	want(t, a, obs.OK)
 	has(t, a, "count(*): "+strconv.Itoa(rows))
 }
@@ -112,7 +112,7 @@ func TestAnExportStopsAtItsSize(t *testing.T) {
 	e := newEnv(t)
 	e.withFiles()
 	q := `WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x, hex(zeroblob(100000)) FROM c`
-	a := e.do(e.a, e.fin, "export", verb.Args{"sql": q, "format": "csv"})
+	a := e.do(e.a, e.tyrant, "export", verb.Args{"sql": q, "format": "csv"})
 	want(t, a, obs.TooLarge)
 	has(t, a, "The export passed 1 MB, the most one export file may be", "No file was made.", "fix:")
 	if n := e.one(`SELECT count(*) FROM v_exports`); n != 0 {

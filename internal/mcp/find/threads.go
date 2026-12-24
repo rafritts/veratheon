@@ -3,7 +3,6 @@ package find
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/rafritts/veratheon/internal/mcp/comment"
 	"github.com/rafritts/veratheon/internal/search"
@@ -24,7 +23,7 @@ type saidLine struct {
 // threadSaid finds the first comment in the open threads on a note, doc or
 // the rows shown of a table hit that holds the words of the search.
 func (s *searcher) threadSaid(ctx context.Context, h *shown, terms []search.Term) error {
-	if len(terms) == 0 || s.visitor() {
+	if len(terms) == 0 {
 		return nil
 	}
 	var kind string
@@ -45,10 +44,6 @@ func (s *searcher) threadSaid(ctx context.Context, h *shown, terms []search.Term
 		return err
 	}
 	for _, c := range said {
-		t, ok := s.thread(ctx, strconv.FormatInt(c.Thread, 10))
-		if !ok || !comment.ThreadReadable(s.tx, t) {
-			continue
-		}
 		if p := search.Passages(c.Body, terms, 1, lineWidth); len(p) > 0 {
 			h.said = &saidLine{thread: fmt.Sprintf("c%d", c.Thread), line: p[0]}
 			return nil

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
@@ -42,7 +41,7 @@ var readOp = verb.Op{
 }
 
 func read(ctx context.Context, tx *workspace.Tx, id int64, from, version int) (answer.Answer, error) {
-	s, ref, err := load(ctx, tx, id, grants.Read)
+	s, ref, err := load(ctx, tx, id)
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
@@ -95,7 +94,7 @@ func read(ctx context.Context, tx *workspace.Tx, id int64, from, version int) (a
 		return answer.Answer{}, err
 	}
 	b.WriteString("\n\n" + tl)
-	w, err := where(ctx, tx, s.people)
+	w, err := where(ctx, tx)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -215,10 +214,13 @@ func (s *session) event(e store.IssueEvent) string {
 	return line
 }
 
-// assigneeWords reads an assignee as an event stores it, "kind:id".
+// assigneeWords reads an assignee as an event stores it (principal id, or
+// legacy "kind:id").
 func (s *session) assigneeWords(v string) string {
-	kind, id, _ := strings.Cut(v, ":")
-	return assigneeOf(s.tx, s.people, store.Issue{AssigneeKind: kind, Assignee: id}).Label
+	if _, id, ok := strings.Cut(v, ":"); ok {
+		v = id
+	}
+	return assigneeOf(s.tx, s.people, store.Issue{Assignee: v}).Label
 }
 
 func orNone(s string) string {
@@ -236,24 +238,14 @@ func indent(s string) string {
 // close it, or reopen it.
 func (s *session) next() []answer.Call {
 	tx, i, id := s.tx, s.issue, ID(s.issue.ID)
-	if tx.Caller.Kind == store.KindSupport {
-		return nil
-	}
 	next := []answer.Call{answer.C("issue", "comment", "id", id, "body", "…")}
-	write := tx.May(grants.Write, folder)
 	switch {
 	case !store.IssueActive(i.Status):
-		if CanClose(tx, i) {
-			next = append(next, answer.C("issue", "change", "id", id, "status", "open", "note", "…"))
-		}
-		return next
-	case write && i.Status == store.IssueOpen && holds(tx.Caller, i):
+		return append(next, answer.C("issue", "change", "id", id, "status", "open", "note", "…"))
+	case i.Status == store.IssueOpen && holds(tx.Caller, i):
 		next = append(next, answer.C("issue", "change", "id", id, "status", "in_progress"))
-	case write && i.AssigneeKind == "":
+	case i.Assignee == "":
 		next = append(next, answer.C("issue", "change", "id", id, "assign", "@"+tx.Caller.Name, "status", "in_progress"))
 	}
-	if CanClose(tx, i) {
-		next = append(next, answer.C("issue", "close", "id", id, "note", "…"))
-	}
-	return next
+	return append(next, answer.C("issue", "close", "id", id, "note", "…"))
 }

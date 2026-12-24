@@ -6,27 +6,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/grants"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
-	"github.com/rafritts/veratheon/internal/sqlguard"
 	"github.com/rafritts/veratheon/internal/sqlite"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
-
-// readOnly is the caller's Access on the read path: it may read what its
-// Grants allow and nothing else. A statement that tries to write, create,
-// alter or drop is refused by the authorizer while SQLite prepares it,
-// before anything runs, and tried records that it happened.
-type readOnly struct {
-	sqlguard.Access
-	tried bool
-}
-
-func (r *readOnly) CanWrite(string) bool  { r.tried = true; return false }
-func (r *readOnly) CanManage(string) bool { r.tried = true; return false }
-func (r *readOnly) CanCreate(string) bool { r.tried = true; return false }
-func (r *readOnly) CanMakeViews() bool    { r.tried = true; return false }
 
 // misread is the refusal for a statement that was sent down the read path
 // and turned out to change something. Classification is conservative, so
@@ -53,8 +37,7 @@ func runRead(ctx context.Context, tx *workspace.Tx, p plan) (answer.Answer, erro
 		return answer.Answer{}, err
 	}
 	defer restore()
-	ro := &readOnly{Access: s.access}
-	g, unguard, err := guard(tx.Conn, ro)
+	g, unguard, err := guardReadOnly(ctx, tx.Conn)
 	if err != nil {
 		return answer.Answer{}, err
 	}
@@ -76,11 +59,10 @@ func runRead(ctx context.Context, tx *workspace.Tx, p plan) (answer.Answer, erro
 		}
 		sel, r := selectRows(limited, g, st, keep)
 		switch {
-		case r.denial != nil && ro.tried:
-			return answer.Answer{Refusal: misread(ctx, i, n)}, nil
 		case r.denial != nil:
-			ref, err := s.denied(ctx, st, i, n, r.denial)
-			return answer.Answer{Refusal: ref}, err
+			return answer.Answer{Refusal: s.denied(i, n, r.denial)}, nil
+		case !r.eff.ReadOnly():
+			return answer.Answer{Refusal: misread(ctx, i, n)}, nil
 		case r.stopped:
 			return answer.Answer{Refusal: timedOut(i, n)}, nil
 		case r.err != nil:
@@ -99,7 +81,6 @@ func runRead(ctx context.Context, tx *workspace.Tx, p plan) (answer.Answer, erro
 		profileRows(limited, g, &last)
 	}
 	tables := keys(reads)
-	s.overrides(ctx, grants.Read, tables)
 	body := renderSelect(&last)
 	out, err := readOutcome(last)
 	if err != nil {
@@ -123,9 +104,7 @@ func runRead(ctx context.Context, tx *workspace.Tx, p plan) (answer.Answer, erro
 		}
 	}
 	if len(tables) > 0 {
-		if a.Where, err = s.whereAll(ctx, tables); err != nil {
-			return answer.Answer{}, err
-		}
+		a.Where = s.whereAll(tables)
 		if a.Recent, err = s.recent(ctx, tables); err != nil {
 			return answer.Answer{}, err
 		}

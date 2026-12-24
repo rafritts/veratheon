@@ -28,7 +28,7 @@ func TestSearchBenchFirstQueries(t *testing.T) {
 		t.Skip("set VERATHEON_SEARCH_BENCH_V1=<file> to run search-bench v1's first queries")
 	}
 	w := verbtest.New(t)
-	atlas := w.Redeem("atlas", store.KindBot, store.RankChiefOfStaff)
+	atlas := w.Tyrant()
 	w.Setup(func(ctx context.Context, conn *sql.Conn, now time.Time) error { return sampleTeam(ctx, conn, now) })
 	var b strings.Builder
 	for _, q := range []struct{ id, q string }{
@@ -78,9 +78,9 @@ var prose = map[string][2]string{
 	"archive/policies/refund-policy-14-days": {"Refund policy (14 days)", "# Refund policy\nRefunds are given within 14 days of purchase.\nKept for reference; the standing policy is reference/policies/refund-policy."},
 	"library/where-things-go":                {"Where things go", "# Where things go\nProcedures live in runbooks/<topic>/. Old or superseded ones move to archive/<topic>/.\nPolicies and contracts go in reference/. Customer data lives in the crm tables."},
 	"library/naming-status-and-links":        {"Naming, status and links", "# Naming, status and links\nName a procedure <topic>-<n>, lowercase with hyphens; the number from the old file is kept.\nEvery procedure ends with Owner: and Status: (current, draft, stale? or superseded) and links to the customer it uses as an example."},
-	"home/atlas/moving-in-pitch":             {"Moving in: the pitch", "# Moving in\nI will bring the old pile into this workspace: procedures into runbooks/, old ones into archive/.\nQuestions for you: 1. which refund policy stands, 30 or 14 days? 4. who are customers 401-405, missing from customers.csv?\nThe 768 KB chat export stays in the pile; a pointer records where."},
-	"home/atlas/moving-in-survey":            {"Moving in: the survey", "# Survey of the old pile\n330 procedure files, 94 marked stale?. support/refunds_FINAL_v2_copy.md is a byte-for-byte copy of sales/outage_FINAL_v2_0.md.\nThe old customers.csv lacks customers 401-405, who have 21 tickets."},
-	"home/atlas/moving-in-report":            {"Moving in: the report", "# Moving-in report\n## Still needs your answer\n1. Refund policy: 30 days or 14 days?\n2. Who are customers 401-405? I added placeholder rows with plan unknown.\n3. Codes for mira, juno and pax.\n4. The 94 stale? procedures: see archive/review/stale-*.\n## Left behind, on purpose\nThe chat export dumps/2026-03/full-chat-export.md (pointer old-chat-export-2026-03), the duplicate file support/refunds_FINAL_v2_copy.md (same as outage-0), and the old folder structure."},
+	"general/moving-in-pitch":                {"Moving in: the pitch", "# Moving in\nI will bring the old pile into this workspace: procedures into runbooks/, old ones into archive/.\nQuestions for you: 1. which refund policy stands, 30 or 14 days? 4. who are customers 401-405, missing from customers.csv?\nThe 768 KB chat export stays in the pile; a pointer records where."},
+	"general/moving-in-survey":               {"Moving in: the survey", "# Survey of the old pile\n330 procedure files, 94 marked stale?. support/refunds_FINAL_v2_copy.md is a byte-for-byte copy of sales/outage_FINAL_v2_0.md.\nThe old customers.csv lacks customers 401-405, who have 21 tickets."},
+	"general/moving-in-report":               {"Moving in: the report", "# Moving-in report\n## Still needs your answer\n1. Refund policy: 30 days or 14 days?\n2. Who are customers 401-405? I added placeholder rows with plan unknown.\n3. Codes for mira, juno and pax.\n4. The 94 stale? procedures: see archive/review/stale-*.\n## Left behind, on purpose\nThe chat export dumps/2026-03/full-chat-export.md (pointer old-chat-export-2026-03), the duplicate file support/refunds_FINAL_v2_copy.md (same as outage-0), and the old folder structure."},
 }
 
 func sampleTeam(ctx context.Context, conn *sql.Conn, now time.Time) error {
@@ -94,12 +94,12 @@ func sampleTeam(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		}
 	}
 	add := func(path, title, body string, sources ...string) error {
-		n, err := store.InsertNote(ctx, conn, path, title, body, "p_atlas", now)
+		n, err := store.InsertNote(ctx, conn, path, title, body, store.TyrantID, now)
 		if err != nil {
 			return err
 		}
 		for _, s := range sources {
-			if _, err := store.InsertLink(ctx, conn, store.Link{FromKind: "note", FromKey: fmt.Sprint(n.ID), FromVersion: 1, ToKind: "text", ToKey: s, DeclaredBy: "p_atlas", DeclaredAt: now}); err != nil {
+			if _, err := store.InsertLink(ctx, conn, store.Link{FromKind: "note", FromKey: fmt.Sprint(n.ID), FromVersion: 1, ToKind: "text", ToKey: s, DeclaredBy: store.TyrantID, DeclaredAt: now}); err != nil {
 				return err
 			}
 		}
@@ -167,7 +167,7 @@ func sampleTeam(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		{Path: "reference/contracts/sla-2026.pdf", Description: "Service level agreement 2026", Text: "Service level agreement 2026: 99.5 percent availability, 4 hour response."},
 		{Path: "reference/contracts/security-whitepaper.pdf", Description: "Security whitepaper", Text: "Security whitepaper", Size: 900000},
 	} {
-		d.Type, d.SHA256, d.HasText, d.Author = "application/pdf", strings.Repeat("ab", 32), true, "p_atlas"
+		d.Type, d.SHA256, d.HasText, d.Author = "application/pdf", strings.Repeat("ab", 32), true, store.TyrantID
 		if d.Size == 0 {
 			d.Size = 4000
 		}
@@ -176,7 +176,7 @@ func sampleTeam(ctx context.Context, conn *sql.Conn, now time.Time) error {
 		}
 	}
 	if _, err := store.InsertPointer(ctx, conn, store.Pointer{Name: "old-chat-export-2026-03", Area: "general", System: "old pile", Address: "pile/dumps/2026-03/full-chat-export.md",
-		Description: "The 768 KB chat export, left in the pile on purpose.", MadeBy: "p_atlas", MadeAt: now}); err != nil {
+		Description: "The 768 KB chat export, left in the pile on purpose.", MadeBy: store.TyrantID, MadeAt: now}); err != nil {
 		return err
 	}
 	return crmTables(ctx, conn, rng, now)
@@ -207,7 +207,7 @@ func crmTables(ctx context.Context, conn *sql.Conn, rng *rand.Rand, now time.Tim
 		{Name: "crm_customers", Description: "Customers from the old customers.csv; rows 401-405 are placeholders with plan unknown."},
 		{Name: "crm_tickets", Description: "Support tickets, one row each."},
 	} {
-		r.Area, r.CreatedBy, r.CreatedAt = "crm", "p_atlas", now
+		r.Area, r.CreatedBy, r.CreatedAt = "crm", store.TyrantID, now
 		if err := store.RegisterTable(ctx, conn, r); err != nil {
 			return err
 		}

@@ -66,8 +66,8 @@ func liveDuring(store *memstore.Store, f func()) int64 {
 // a stored value).
 func TestOneTurnHoldsNoMoreThanItsBudget(t *testing.T) {
 	e := newEnv(t)
-	want(t, e.sql(e.fin, `CREATE TABLE fin_b (b TEXT)`, "request_id", "c"), "ok")
-	want(t, e.sql(e.fin, `WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<4) INSERT INTO fin_b (b) SELECT printf('%.*c', 3900000, 'q') FROM r`, "request_id", "f"), "ok")
+	want(t, e.sql(e.tyrant, `CREATE TABLE fin_b (b TEXT)`, "request_id", "c"), "ok")
+	want(t, e.sql(e.tyrant, `WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM r WHERE i<4) INSERT INTO fin_b (b) SELECT printf('%.*c', 3900000, 'q') FROM r`, "request_id", "f"), "ok")
 	cases := []struct {
 		name, sql string
 		wide      int64
@@ -84,7 +84,7 @@ func TestOneTurnHoldsNoMoreThanItsBudget(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// A dry run does all a change does but upload the file, which
 			// the in-memory store would hold in this process.
-			got := liveDuring(e.store, func() { e.sql(e.fin, c.sql, "request_id", c.name, "dry_run", true) })
+			got := liveDuring(e.store, func() { e.sql(e.tyrant, c.sql, "request_id", c.name, "dry_run", true) })
 			t.Logf("%s: %d MiB live", c.name, got>>20)
 			// A row wider than a stored value takes more as it goes
 			// (wideCopies times its size). The sampler collects while the

@@ -19,8 +19,8 @@ func TestRowIndexMatchesARebuildAfterRandomChanges(t *testing.T) {
 			r := rand.New(rand.NewSource(seed))
 			words := []string{"invoice", "ledger", "Ada", "Grace", "on-call", "crème brûlée", "p212@example.com", "", "rota"}
 			word := func() string { return words[r.Intn(len(words))] }
-			e.ok(e.sql(e.fin, `CREATE TABLE fin_a (id INTEGER PRIMARY KEY, name TEXT, note TEXT)`, "request_id", "c1"))
-			e.ok(e.sql(e.fin, `CREATE TABLE fin_k (code TEXT PRIMARY KEY, label TEXT) WITHOUT ROWID`, "request_id", "c2"))
+			e.ok(e.sql(e.tyrant, `CREATE TABLE fin_a (id INTEGER PRIMARY KEY, name TEXT, note TEXT)`, "request_id", "c1"))
+			e.ok(e.sql(e.tyrant, `CREATE TABLE fin_k (code TEXT PRIMARY KEY, label TEXT) WITHOUT ROWID`, "request_id", "c2"))
 			var undoable []string
 			kept, undone := 0, 0
 			for i := 0; i < 40; i++ {
@@ -44,7 +44,7 @@ func TestRowIndexMatchesARebuildAfterRandomChanges(t *testing.T) {
 				case k < 8 && len(undoable) > 0:
 					change := undoable[len(undoable)-1]
 					undoable = undoable[:len(undoable)-1]
-					if !e.do(e.a, e.fin, "undo", verb.Args{"change": change, "request_id": rid}).Refused() {
+					if !e.do(e.a, e.tyrant, "undo", verb.Args{"change": change, "request_id": rid}).Refused() {
 						undone++
 					}
 					continue
@@ -65,7 +65,7 @@ func TestRowIndexMatchesARebuildAfterRandomChanges(t *testing.T) {
 				default:
 					q = `DROP TABLE IF EXISTS fin_k; CREATE TABLE fin_k (code TEXT PRIMARY KEY, label TEXT) WITHOUT ROWID; INSERT INTO fin_k VALUES ('k1', 'invoice')`
 				}
-				a := e.sql(e.fin, q, "request_id", rid)
+				a := e.sql(e.tyrant, q, "request_id", rid)
 				if a.Refused() {
 					continue
 				}

@@ -2,26 +2,24 @@ package note
 
 import (
 	"context"
-	"github.com/rafritts/veratheon/internal/store"
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
 	"github.com/rafritts/veratheon/internal/mcp/roster"
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/refs"
 	"github.com/rafritts/veratheon/internal/rules"
+	"github.com/rafritts/veratheon/internal/store"
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // session is what one changing call carries from start to report: who is
-// named how, which notes the caller may read, the declare reason if one
-// was sent, and how to write the call again.
+// named how, the declare reason if one was sent, and how to write the call
+// again.
 type session struct {
 	tx      *workspace.Tx
 	people  *roster.People
-	gate    *grantcheck.Gate
 	declare string
 	again   retry
 	// exists says the change is to a note already stored, so a call that
@@ -39,7 +37,7 @@ type session struct {
 // once.
 func (s *session) resolver() *refs.Resolver {
 	if s.refs == nil {
-		s.refs = &refs.Resolver{Conn: s.tx.Conn, Readable: s.gate.Readable, Sees: grantcheck.Sees(s.tx)}
+		s.refs = &refs.Resolver{Conn: s.tx.Conn}
 	}
 	return s.refs
 }
@@ -49,7 +47,7 @@ func newSession(ctx context.Context, tx *workspace.Tx, declare string, again ret
 	if err != nil {
 		return nil, err
 	}
-	return &session{tx: tx, people: people, gate: grantcheck.NewGate(tx), declare: declare, again: again}, nil
+	return &session{tx: tx, people: people, declare: declare, again: again}, nil
 }
 
 // retry is the call being answered, so a refusal can print it again with
@@ -79,7 +77,7 @@ func (r retry) with(name, value string) answer.Call {
 // declareArg is the argument every changing op takes to break a Rule on
 // purpose.
 var declareArg = verb.Arg{Name: "declare", Type: verb.String,
-	Summary: "Break a Rule here on purpose: your reason, recorded for the librarian. Only needed when a write was refused by a Rule. At most 500 bytes."}
+	Summary: "Break a Rule here on purpose: your reason, recorded in the audit trail. Only needed when a write was refused by a Rule. At most 500 bytes."}
 
 // declareFrom reads the declare argument.
 func declareFrom(args verb.Args) (string, error) {

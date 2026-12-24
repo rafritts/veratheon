@@ -18,12 +18,12 @@ const MaxList = 20
 
 var listOp = verb.Op{
 	Name:    "list",
-	Summary: "The board, one line per thread, oldest open first. for=me: threads naming you or your group, or assigned to you.",
+	Summary: "The board, one line per thread, oldest open first. for=me: threads naming you with @ or assigned to you.",
 	Args: []verb.Arg{
 		{Name: "for", Type: verb.String, Summary: "me or @name."},
-		{Name: "on", Type: verb.String, Summary: "path, path L4-6, folder/, area, #table/42, @bot, or board."},
+		{Name: "on", Type: verb.String, Summary: "path, path L4-6, folder/, area, #table/42, @name, or board."},
 		{Name: "state", Type: verb.String, Summary: "open, done or all."},
-		{Name: "by", Type: verb.String, Summary: "human, bot or @name."},
+		{Name: "by", Type: verb.String, Summary: "human, agent or @name."},
 		{Name: "from", Type: verb.Integer, Summary: "Threads to skip."},
 	},
 	Build: func(args verb.Args) (verb.Work, error) {
@@ -70,9 +70,6 @@ func list(ctx context.Context, tx *workspace.Tx, f Filter) (answer.Answer, error
 	if rest > 0 {
 		fmt.Fprintf(&b, "\n  … %d more: %s", rest, moreCall(f, f.From+len(board.Items)))
 	}
-	if board.Hidden > 0 {
-		fmt.Fprintf(&b, "\n  and %s on things you do not have the Grant to read, not shown", answer.Count(board.Hidden, "thread"))
-	}
 	tx.Count(obs.Counts{RowsReturned: int64(len(board.Items))})
 	var next []answer.Call
 	for _, it := range board.Items {
@@ -106,7 +103,7 @@ func Line(tx *workspace.Tx, people *roster.People, it Item) string {
 	return s
 }
 
-// author names a comment's writer: "the human", "you", or a bot's name.
+// author names a comment's writer: "the human", "you", or the principal's name.
 func author(tx *workspace.Tx, people *roster.People, c store.Comment) string {
 	if c.Kind == store.HumanComment && c.Author != tx.Caller.ID {
 		return "the human"

@@ -20,7 +20,7 @@ func (r *records) undoOp() verb.Op {
 	return verb.Op{
 		Name: "undo",
 		Summary: "Take back your last change to a table, or change=<id> from record op=history: rows go back to what they were, " +
-			"and a table the change created is dropped. Rows changed since are left alone and listed. The librarian and above undo anyone's change.",
+			"and a table the change created is dropped. Rows changed since are left alone and listed. The human can undo any change.",
 		Mutates: true,
 		Example: []string{"table", "general_leads", "request_id", "u1"},
 		Args: []verb.Arg{
@@ -70,9 +70,9 @@ func runUndo(ctx context.Context, tx *workspace.Tx, table string, id int64, decl
 	if err != nil || ref != nil {
 		return answer.Answer{Refusal: ref}, err
 	}
-	if c.PrincipalID != tx.Caller.ID && !s.librarianOrAbove() {
-		return answer.Answer{Refusal: &answer.Refusal{Code: obs.RankRequired, Missing: "rank librarian or above, to undo another bot's change",
-			Why: fmt.Sprintf("Change %s was made by %s. A bot takes back its own changes; the librarian and above take back anyone's. Nothing was changed.",
+	if c.PrincipalID != tx.Caller.ID && tx.Caller.Kind != store.KindHuman {
+		return answer.Answer{Refusal: &answer.Refusal{Code: obs.Conflict,
+			Why: fmt.Sprintf("Change %s was made by %s. Only the human can undo someone else's change. Nothing was changed.",
 				changeName(c.ID), s.name(ctx, c.PrincipalID))}}, nil
 	}
 	give, err := holdHistory(ctx, func() (int64, error) { return store.HistoryBytesOfChange(ctx, tx.Conn, c.ID) })
@@ -171,7 +171,7 @@ func (s *session) planUndo(ctx context.Context, c store.Change) (undoPlan, error
 			}
 		case sh.Kind == "drop_table":
 			u.notes = append(u.notes, "the drop of "+sh.Table+" is taken back from the marked copy kept before it: library op=recover table="+
-				sh.Table+" at="+store.FormatTime(sh.At)+" (the librarian and above)")
+				sh.Table+" at="+store.FormatTime(sh.At))
 		default:
 			u.notes = append(u.notes, "the "+strings.ReplaceAll(sh.Kind, "_", " ")+" of "+sh.Table+" is not taken back by undo: the shape before is in record op=history table="+sh.Table)
 		}

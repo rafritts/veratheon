@@ -12,8 +12,8 @@ import (
 // A word no hit holds is not thereby in nothing. The filters may have
 // left out what holds it, or it may lie where find cannot read words:
 // rows of a table too big to index, a doc with no text. The words line
-// says which, so a bot can trust "in nothing you may read": a false
-// "nothing" for a customer's name made every negative answer suspect.
+// says which, so a caller can trust "in nothing": a false "nothing" for a
+// customer's name made every negative answer suspect.
 
 // explainWords sorts the words no hit holds into those outside the
 // filters and those in nothing, and says what find could not search.
@@ -49,8 +49,7 @@ func (r request) narrowed() bool {
 	return r.filtered() || len(r.in) > 0 || len(r.any) > 0 || len(r.not) > 0
 }
 
-// looseReadable says whether the one term, with no filter, shows the
-// caller anything.
+// looseReadable says whether the one term, with no filter, matches anything.
 func (s *searcher) looseReadable(ctx context.Context, t search.Term) (bool, error) {
 	s2 := *s
 	s2.r = request{q: t.Text, query: search.Query{Terms: []search.Term{t}}, sort: sortBest, limit: s.r.limit, from: 1}
@@ -59,23 +58,22 @@ func (s *searcher) looseReadable(ctx context.Context, t search.Term) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	items, _, err := s2.items(ctx, ms, nil, "")
+	items, err := s2.items(ctx, ms, nil, "")
 	if err != nil || len(items) > 0 {
 		return len(items) > 0, err
 	}
-	rows, _, _, err := s2.rows(ctx, ms, "")
+	rows, _, err := s2.rows(ctx, ms, "")
 	return len(rows) > 0, err
 }
 
 // unsearchable names what a word in nothing may still be in: the rows of
-// tables too big to index, and the docs the caller may read with little
-// or no text.
+// tables too big to index, and the docs with little or no text.
 func (res *result) unsearchable(ctx context.Context) error {
 	s := res.s
 	var parts []string
 	big := 0
 	for _, t := range s.indexed {
-		if t.State == store.RowsTooBig && s.tableReadable(t.Name) {
+		if t.State == store.RowsTooBig {
 			big++
 		}
 	}
@@ -88,12 +86,7 @@ func (res *result) unsearchable(ctx context.Context) error {
 	}
 	little := 0
 	for _, d := range docs {
-		if !littleDoc(d) {
-			continue
-		}
-		if ok, err := s.gate.Readable(d.Name); err != nil {
-			return err
-		} else if ok || s.visitor() {
+		if littleDoc(d) {
 			little++
 		}
 	}

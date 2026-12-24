@@ -6,28 +6,25 @@ import (
 	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
-// A batch add's receipt reported the references of its last
-// item only, so an adder of 13 could not tell whether the other 12 were
-// checked, and a reference in an earlier item that names nothing went
-// unsaid.
+// A batch add's receipt speaks for every item's references.
 func TestABatchAddReceiptSpeaksForEveryItemsReferences(t *testing.T) {
 	s := newScene(t)
 	s.line()
-	all := s.must(s.sales, "add", verb.Args{"queue": "research", "items": []any{
-		map[string]any{"payload": "ask @scout about Hooli"},
-		map[string]any{"payload": "ask @writer about Initech"},
+	all := s.must(s.human, "add", verb.Args{"queue": "research", "items": []any{
+		map[string]any{"payload": "ask @tyrant about Hooli"},
+		map[string]any{"payload": "ask @human about Initech"},
 		map[string]any{"payload": "Umbrella, nobody to ask"},
 	}}).Render()
 	has(t, all, "references: 2 found across 2 items")
-	hasNot(t, all, "@writer found")
+	hasNot(t, all, "@human found")
 
-	mixed := s.must(s.sales, "add", verb.Args{"queue": "research", "items": []any{
+	mixed := s.must(s.human, "add", verb.Args{"queue": "research", "items": []any{
 		map[string]any{"payload": "see #general/no-such-note for Globex"},
-		map[string]any{"payload": "ask @scout about Acme"},
+		map[string]any{"payload": "ask @tyrant about Acme"},
 	}}).Render()
 	has(t, mixed, "1 found across 1 item · ", "#general/no-such-note", "not found", "(i4)")
 
 	// One item keeps its own finding, as before.
-	one := s.must(s.sales, "add", verb.Args{"queue": "research", "payload": "ask @scout about Stark"}).Render()
-	has(t, one, "references: @scout found")
+	one := s.must(s.human, "add", verb.Args{"queue": "research", "payload": "ask @tyrant about Stark"}).Render()
+	has(t, one, "references: @tyrant found")
 }
