@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // QueueItem is one row of v_queue_items. State is as written; work.Effective

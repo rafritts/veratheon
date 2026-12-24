@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/search"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/search"
+	"github.com/rafritts/veratheon/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // rowsShown is how many rows of one table a hit shows.

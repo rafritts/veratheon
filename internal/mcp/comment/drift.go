@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/markdown"
+	"github.com/rafritts/veratheon/internal/mcp/markdown"
 )
 
 // Drift is what became of the lines a thread is anchored on.

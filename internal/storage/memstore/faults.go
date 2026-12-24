@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Op names one ObjectStore method, for aiming faults at it.

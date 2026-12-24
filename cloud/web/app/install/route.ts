@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 const SCRIPT = `#!/usr/bin/env sh
 set -eu
 
-REPO="https://github.com/rafritts/veratheon-tyrant.git"
+REPO="https://github.com/rafritts/veratheon.git"
 DIR="\${VERATHEON_SRC:-\$HOME/.local/src/veratheon}"
 PREFIX="\${VERATHEON_PREFIX:-\$HOME/.local/bin}"
 

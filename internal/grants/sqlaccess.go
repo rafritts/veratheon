@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // SQLAccess answers sqlguard's questions about one caller from memory.

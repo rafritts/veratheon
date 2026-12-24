@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/search"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/search"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A word no hit holds is not thereby in nothing. The filters may have

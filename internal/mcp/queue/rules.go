@@ -6,17 +6,17 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/comment"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/grantcheck"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/markdown"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/roster"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
-	"github.com/rafritts/veratheon-tyrant/internal/rules"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/comment"
+	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
+	"github.com/rafritts/veratheon/internal/mcp/markdown"
+	"github.com/rafritts/veratheon/internal/mcp/roster"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/refs"
+	"github.com/rafritts/veratheon/internal/rules"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // verdict is what the Rules on a queue said about one item's content.

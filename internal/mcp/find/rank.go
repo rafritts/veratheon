@@ -4,9 +4,9 @@ import (
 	"context"
 	"math"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/search"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/search"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // Ranking by rarity. A word held by a few items says much about a hit; a

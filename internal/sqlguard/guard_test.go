@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlite"
 )
 
 // fake is a caller with explicit Grants. A librarian is allowed everything.

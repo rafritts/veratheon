@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/app"
-	"github.com/rafritts/veratheon-tyrant/internal/localws"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/unified"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/tailnet"
+	"github.com/rafritts/veratheon/internal/app"
+	"github.com/rafritts/veratheon/internal/localws"
+	"github.com/rafritts/veratheon/internal/mcp/unified"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/tailnet"
 )
 
 func pidFile(dir string) string { return filepath.Join(dir, "server.pid") }

@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/checkout"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/checkout"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // Request is one verb op as a door hands it over.

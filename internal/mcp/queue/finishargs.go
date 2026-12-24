@@ -3,9 +3,9 @@ package queue
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // finishing is one item a finish call finishes.

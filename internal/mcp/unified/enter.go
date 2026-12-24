@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/identity"
-	mcpserver "github.com/rafritts/veratheon-tyrant/internal/mcp/server"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/identity"
+	mcpserver "github.com/rafritts/veratheon/internal/mcp/server"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 const enterHelp = `enter — orient yourself on this host, devices, Grants, guide chapters, and attached workspace.

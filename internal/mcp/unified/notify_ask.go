@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const notifyHelp = `notify — non-blocking signals to the owner.

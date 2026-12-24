@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Grant is one row of v_grants. Exactly one of Group and PrincipalID is set.

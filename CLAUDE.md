@@ -1,4 +1,4 @@
-# CLAUDE.md — Veratheon (`veratheon-tyrant`)
+# CLAUDE.md — Veratheon
 
 ## Architecture
 

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/note"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/mcp/note"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 func TestInitWriteExport(t *testing.T) {

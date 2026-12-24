@@ -9,7 +9,7 @@ import (
 	"embed"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 //go:embed *.md

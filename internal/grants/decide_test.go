@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 var now = time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)

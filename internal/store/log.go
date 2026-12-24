@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // LogEntry is one row of v_log. It never holds note bodies or row values;

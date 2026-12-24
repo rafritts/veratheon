@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // GroupsOf returns the groups a principal is in, by name. A team bot is

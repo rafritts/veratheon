@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"unicode"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // MaxHandleName is the longest name a handle may have.

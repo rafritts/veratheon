@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // storedAnswer is the answer already given to this caller for this request

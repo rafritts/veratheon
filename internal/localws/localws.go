@@ -22,18 +22,18 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs/fsblobs"
-	"github.com/rafritts/veratheon-tyrant/internal/checkout"
-	"github.com/rafritts/veratheon-tyrant/internal/host"
-	"github.com/rafritts/veratheon-tyrant/internal/identity"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/fslock"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/fsstore"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/blobs/fsblobs"
+	"github.com/rafritts/veratheon/internal/checkout"
+	"github.com/rafritts/veratheon/internal/host"
+	"github.com/rafritts/veratheon/internal/identity"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/storage"
+	"github.com/rafritts/veratheon/internal/storage/fslock"
+	"github.com/rafritts/veratheon/internal/storage/fsstore"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // Meta describes one local workspace in the registry.

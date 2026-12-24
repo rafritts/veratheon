@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A take repeats text that is the same from one take to the next by the

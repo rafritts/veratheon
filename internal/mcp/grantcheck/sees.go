@@ -1,10 +1,10 @@
 package grantcheck
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/refs"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // Sees is the resolver's Sees for the caller: "#14 in sales_leads" links

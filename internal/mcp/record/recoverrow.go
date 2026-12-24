@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 var timeZero time.Time

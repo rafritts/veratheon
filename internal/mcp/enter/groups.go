@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A Chief of Staff made a queue for two bots by name when a group of

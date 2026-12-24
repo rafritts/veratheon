@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // An unknown argument was once answered with the op's example,

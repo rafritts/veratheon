@@ -10,7 +10,7 @@
 // passed straight back as at=).
 package look
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+import "github.com/rafritts/veratheon/internal/mcp/verb"
 
 // Verb is the look tool.
 var Verb = verb.Verb{

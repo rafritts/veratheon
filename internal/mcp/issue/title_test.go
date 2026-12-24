@@ -4,10 +4,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // issue op=list once cut "Malformed phone: Lantern Security

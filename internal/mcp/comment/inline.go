@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/grantcheck"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/markdown"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/roster"
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
+	"github.com/rafritts/veratheon/internal/mcp/markdown"
+	"github.com/rafritts/veratheon/internal/mcp/roster"
+	"github.com/rafritts/veratheon/internal/refs"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // Budgets for what a thread shows inline: the docs' "up to 40 quoted

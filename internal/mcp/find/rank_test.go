@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/note"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/note"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // rankScene adds to the scene a word held so widely it is too common to

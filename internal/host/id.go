@@ -1,6 +1,6 @@
 package host
 
-import "github.com/rafritts/veratheon-tyrant/internal/obs"
+import "github.com/rafritts/veratheon/internal/obs"
 
 // maxIDLen keeps a workspace directory name well inside any file system's
 // limit on one path element.

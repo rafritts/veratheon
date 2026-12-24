@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Change is one row of v_sql_writes as history and undo read it: one call

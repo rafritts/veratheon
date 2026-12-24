@@ -6,13 +6,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/lineage"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/itempath"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/locate"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/lineage"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/itempath"
+	"github.com/rafritts/veratheon/internal/mcp/locate"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/refs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // change is one change to a note, ready to be checked, stored and reported.

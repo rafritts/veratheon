@@ -3,8 +3,8 @@ package watch
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // The arguments ops share. One name means one thing on every op, so the

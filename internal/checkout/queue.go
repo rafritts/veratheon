@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/host"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/turn"
+	"github.com/rafritts/veratheon/internal/host"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/turn"
 )
 
 // job is one write waiting for an accepted upload.

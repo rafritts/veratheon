@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/push"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
+	"github.com/rafritts/veratheon/internal/mux/push"
+	"github.com/rafritts/veratheon/internal/mux/sessions"
 )
 
 func (s *Server) pushMessageFor(sess sessions.Session) push.Message {

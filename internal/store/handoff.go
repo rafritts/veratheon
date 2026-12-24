@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Told is what the human said, passed on word for word when a librarian is

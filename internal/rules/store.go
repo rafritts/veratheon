@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 const ruleCols = `id, on_kind, target, kind, params, statement, coalesce(made_by, ''), made_at, coalesce(removed_by, ''), removed_at`

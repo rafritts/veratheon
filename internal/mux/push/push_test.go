@@ -16,7 +16,7 @@ func TestEncryptAndVAPID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseVAPIDPrivate: %v", err)
 	}
-	jwt, err := SignVAPIDJWT("https://push.example.com", "https://github.com/rafritts/veratheon-tyrant", priv, 1900000000)
+	jwt, err := SignVAPIDJWT("https://push.example.com", "https://github.com/rafritts/veratheon", priv, 1900000000)
 	if err != nil {
 		t.Fatalf("SignVAPIDJWT: %v", err)
 	}

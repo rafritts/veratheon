@@ -1,4 +1,4 @@
-module github.com/rafritts/veratheon-tyrant
+module github.com/rafritts/veratheon
 
 go 1.27.4
 

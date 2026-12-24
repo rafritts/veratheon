@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/rafritts/veratheon-tyrant/internal/logread"
+	"github.com/rafritts/veratheon/internal/logread"
 )
 
 func main() {

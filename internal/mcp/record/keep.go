@@ -3,11 +3,11 @@ package record
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/checkout"
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/note"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/checkout"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/note"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // keep writes what a kept change leaves behind, in the same transaction as

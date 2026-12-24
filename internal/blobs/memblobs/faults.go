@@ -1,7 +1,7 @@
 package memblobs
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Op names one Store method, for aiming faults at it.

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
 )
 
 // liveDuring runs f and returns the most the Go heap held live above what

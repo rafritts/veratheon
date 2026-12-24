@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/identity"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/doc"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/library"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/identity"
+	"github.com/rafritts/veratheon/internal/mcp/doc"
+	"github.com/rafritts/veratheon/internal/mcp/library"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // argsOf turns an example call back into what a bot would send: numbers,

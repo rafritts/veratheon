@@ -3,15 +3,15 @@ package record
 import (
 	"context"
 	"database/sql"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlguard"
+	"github.com/rafritts/veratheon/internal/sqlguard"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // A call on the write path runs every statement inside a savepoint of its

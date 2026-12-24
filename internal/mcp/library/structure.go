@@ -3,8 +3,8 @@ package library
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // recordStructure keeps one change to how the workspace is organised, with

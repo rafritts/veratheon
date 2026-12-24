@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 var now = time.Date(2026, 11, 26, 10, 30, 0, 0, time.UTC)
@@ -21,7 +21,7 @@ func opts(files ...string) (*Options, *bytes.Buffer, *bytes.Buffer) {
 	var out, errOut bytes.Buffer
 	return &Options{
 		Files: files, Out: &out, ErrOut: &errOut, Since: "all", Over: 2 * time.Second, N: 50,
-		Root: "/src/veratheon-tyrant", Module: "github.com/rafritts/veratheon-tyrant",
+		Root: "/src/veratheon", Module: "github.com/rafritts/veratheon",
 		PollEvery: 10 * time.Millisecond, Now: func() time.Time { return now },
 	}, &out, &errOut
 }

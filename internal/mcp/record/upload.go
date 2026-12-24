@@ -3,7 +3,7 @@ package record
 import (
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/upload"
+	"github.com/rafritts/veratheon/internal/mcp/upload"
 )
 
 // Files larger than a call carries travel by internal/mcp/upload. An

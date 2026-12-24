@@ -9,15 +9,15 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
+	"github.com/rafritts/veratheon/internal/limits"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/blobs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Run checks the contract under a fresh workspace prefix. client sends the

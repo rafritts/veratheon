@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/comment"
-	"github.com/rafritts/veratheon-tyrant/internal/search"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/comment"
+	"github.com/rafritts/veratheon/internal/search"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A hit whose open threads hold the words of the search shows the comment

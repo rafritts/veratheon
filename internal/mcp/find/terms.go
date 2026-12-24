@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/search"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/search"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // maxVocabScan is the most index words read when looking for a near

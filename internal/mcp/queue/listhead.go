@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/roster"
-	"github.com/rafritts/veratheon-tyrant/internal/rules"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/roster"
+	"github.com/rafritts/veratheon/internal/rules"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // mayTake is the list header's word on taking. When the caller may take from

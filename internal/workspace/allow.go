@@ -3,7 +3,7 @@ package workspace
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
+	"github.com/rafritts/veratheon/internal/grants"
 )
 
 // Allower decides whether the caller of tx may act at level on target.

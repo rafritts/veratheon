@@ -9,8 +9,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/control"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
+	"github.com/rafritts/veratheon/internal/mux/control"
+	"github.com/rafritts/veratheon/internal/mux/sessions"
 )
 
 const (

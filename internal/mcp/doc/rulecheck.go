@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/itempath"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/markdown"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/rules"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/itempath"
+	"github.com/rafritts/veratheon/internal/mcp/markdown"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/rules"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // verdict is what the Rules that apply said about one change.

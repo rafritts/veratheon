@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 func TestHistoryOfATableAndOfARow(t *testing.T) {

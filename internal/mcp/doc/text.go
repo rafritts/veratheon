@@ -6,9 +6,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/rafritts/veratheon-tyrant/internal/extract"
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/markdown"
+	"github.com/rafritts/veratheon/internal/extract"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/mcp/markdown"
 )
 
 // maxPagesShown is the most pages an outline names.

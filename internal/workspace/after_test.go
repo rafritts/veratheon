@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // An op's After runs once for a call that was accepted, and never for a

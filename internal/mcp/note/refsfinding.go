@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/refcheck"
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/refcheck"
+	"github.com/rafritts/veratheon/internal/refs"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // refsFinding is what the checked: line says about stored references:

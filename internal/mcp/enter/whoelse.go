@@ -7,8 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // briefWorking is the most working bots "Who else is here" names. A Chief

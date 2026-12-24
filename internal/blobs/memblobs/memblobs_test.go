@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs/blobstest"
-	"github.com/rafritts/veratheon-tyrant/internal/blobs/memblobs"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/blobs/blobstest"
+	"github.com/rafritts/veratheon/internal/blobs/memblobs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 func TestContract(t *testing.T) {

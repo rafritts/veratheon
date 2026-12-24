@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
 )
 
 // selected is one query's result as the answer shows it.

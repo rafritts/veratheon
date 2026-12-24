@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const docVersionCols = `doc_id, version, path, type, size, sha256, description, text IS NOT NULL, text_note, author, created_at, event, why`

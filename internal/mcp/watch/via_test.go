@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/note"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/mcp/note"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // A use counts for the Grant that allowed it, not for every Grant that

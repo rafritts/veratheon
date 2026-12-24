@@ -11,10 +11,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/record"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/rules/ruleop"
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
+	"github.com/rafritts/veratheon/internal/mcp/record"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/rules/ruleop"
+	"github.com/rafritts/veratheon/internal/storage"
 )
 
 // Recorder records a new one-time code in Supabase, where it is looked up

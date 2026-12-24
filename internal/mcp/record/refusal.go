@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlguard"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlguard"
+	"github.com/rafritts/veratheon/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // which says which statement, when there is more than one.

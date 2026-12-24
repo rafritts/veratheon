@@ -3,8 +3,8 @@ package workspace
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // RunNested runs one step of a larger change (a batch) inside tx, in its

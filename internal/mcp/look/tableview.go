@@ -6,15 +6,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/comment"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/grantcheck"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/locate"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/comment"
+	"github.com/rafritts/veratheon/internal/mcp/grantcheck"
+	"github.com/rafritts/veratheon/internal/mcp/locate"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/refs"
+	"github.com/rafritts/veratheon/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // maxColumns is how many columns a table's view names.

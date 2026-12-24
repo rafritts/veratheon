@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // A purpose that names an owner other than the

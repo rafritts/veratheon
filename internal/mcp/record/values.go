@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/sqlquote"
 )
 
 // cell is how a value is shown to a bot: short, one line, NULL spelt out.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // Guests are indexed as bots but listed apart (kind=guest), so a bot

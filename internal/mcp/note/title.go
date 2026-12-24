@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/markdown"
+	"github.com/rafritts/veratheon/internal/mcp/markdown"
 )
 
 // slug makes a note name from a title: lower case, words joined by "-".

@@ -20,8 +20,8 @@ import (
 	"syscall"
 	"unicode/utf8"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
 )
 
 const (

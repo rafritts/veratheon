@@ -7,10 +7,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/mux/sessions"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const terminalHelp = `terminal — manage tmux sessions and run/read/send shell commands.

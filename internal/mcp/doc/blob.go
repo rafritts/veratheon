@@ -5,11 +5,11 @@ import (
 	"context"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs"
-	"github.com/rafritts/veratheon-tyrant/internal/extract"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/blobs"
+	"github.com/rafritts/veratheon/internal/extract"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // putInline stores bytes sent in the call under their content name,

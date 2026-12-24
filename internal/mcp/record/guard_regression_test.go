@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/sqlguard"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/sqlguard"
+	"github.com/rafritts/veratheon/internal/sqlite"
 )
 
 // What record found wrong with internal/sqlguard while building on it,

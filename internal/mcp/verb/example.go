@@ -1,6 +1,6 @@
 package verb
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+import "github.com/rafritts/veratheon/internal/mcp/answer"
 
 // exampleValues are valid values for arguments that mean the same thing
 // wherever they appear, so each op need not repeat them. An argument whose

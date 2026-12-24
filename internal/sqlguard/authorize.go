@@ -3,7 +3,7 @@ package sqlguard
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 
 	"modernc.org/sqlite"
 )

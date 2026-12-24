@@ -3,7 +3,7 @@ package note
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
 )
 
 // hunk says: lines a[AFrom:ATo] of the old text became b[BFrom:BTo] of the

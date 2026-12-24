@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // line is one request in a list: id, state, age, filer, the ask, and the

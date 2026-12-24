@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // SQLWrite is one row of v_sql_writes: the statement text of a call that

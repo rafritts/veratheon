@@ -3,8 +3,8 @@ package locate
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // NowAt is where the note or doc of this kind that was at path is now,

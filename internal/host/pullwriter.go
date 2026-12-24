@@ -3,7 +3,7 @@ package host
 import (
 	"os"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // pullWriter receives a download into a temporary file in the entry's

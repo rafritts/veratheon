@@ -3,7 +3,7 @@ package queue_test
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // A batch add's receipt reported the references of its last

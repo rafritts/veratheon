@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 	sendTimeout = 10 * time.Second
 	ttlSeconds  = 6 * 3600
 	jwtSeconds  = 12 * 3600
-	defaultSubj = "https://github.com/rafritts/veratheon-tyrant"
+	defaultSubj = "https://github.com/rafritts/veratheon"
 )
 
 // Subscription is a validated browser PushSubscription.

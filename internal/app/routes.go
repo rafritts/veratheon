@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/push"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
+	"github.com/rafritts/veratheon/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/mux/push"
+	"github.com/rafritts/veratheon/internal/mux/sessions"
 )
 
 func (s *Server) handlePush(w http.ResponseWriter, r *http.Request, parts []string, access string) {

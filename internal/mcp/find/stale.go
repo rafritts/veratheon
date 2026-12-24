@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/itempath"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/itempath"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // Current material ranks above stale, and a stale hit says why on its

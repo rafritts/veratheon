@@ -3,9 +3,9 @@ package checkout
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/host"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/host"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlite"
 )
 
 // maxUpgrades bounds how often one read has the file upgraded. More than

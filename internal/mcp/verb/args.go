@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Args is a call's arguments as they arrived, minus the universal ones.

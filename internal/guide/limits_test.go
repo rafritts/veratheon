@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
+	"github.com/rafritts/veratheon/internal/limits"
 )
 
 // The limits page states every limit with the value the code enforces.

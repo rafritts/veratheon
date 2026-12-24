@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/rules"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/rules"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // The trail of a busy workspace: every op must answer it quickly and in

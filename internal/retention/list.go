@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
+	"github.com/rafritts/veratheon/internal/storage"
 )
 
 // Kinds is every retained-copy prefix, in the order they are searched.

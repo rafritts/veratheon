@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 )
 
 const (

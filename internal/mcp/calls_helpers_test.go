@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // helpOp is the op every verb answers at the door; it is not in Ops.

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
 )
 
 const (

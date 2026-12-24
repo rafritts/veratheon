@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // SQLAccess must decide every table exactly as Decide does: it is the same

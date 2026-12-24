@@ -11,7 +11,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // A PAT is  vth_pat_<workspace>_<secret>_<mac>

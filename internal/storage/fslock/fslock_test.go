@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memlock"
+	"github.com/rafritts/veratheon/internal/storage"
+	"github.com/rafritts/veratheon/internal/storage/memlock"
 )
 
 func TestLockLifecycle(t *testing.T) {

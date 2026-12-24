@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts []string) {

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 const overviewVersion = 1

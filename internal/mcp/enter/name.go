@@ -3,8 +3,8 @@ package enter
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const maxNameLen = limits.BotNameBytes

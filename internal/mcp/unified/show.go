@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const showHelp = `show — put files, diffs, git changes, folders, terminal output, or workspace refs on the owner's device.

@@ -9,7 +9,7 @@
 // lineage through the same code (internal/lineage).
 package source
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+import "github.com/rafritts/veratheon/internal/mcp/verb"
 
 // Verb is the source tool.
 var Verb = verb.Verb{

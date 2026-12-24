@@ -5,9 +5,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/host"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
+	"github.com/rafritts/veratheon/internal/host"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage"
 )
 
 // group is the writes that go into one upload.

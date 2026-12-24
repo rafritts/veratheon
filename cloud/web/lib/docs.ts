@@ -42,8 +42,8 @@ curl -fsSL https://veratheon.com/install | sh
 Or build directly from source (requires Go 1.24+):
 
 \`\`\`sh
-git clone https://github.com/rafritts/veratheon-tyrant.git
-cd veratheon-tyrant
+git clone https://github.com/rafritts/veratheon.git
+cd veratheon
 make build
 make install
 \`\`\`
@@ -403,7 +403,7 @@ In plain English:
 - **You CAN** use Veratheon for free (personally or commercially inside your company), read and modify the source code, self-host it on as many machines as you own, and contribute patches.
 - **You CANNOT** offer Veratheon as a third-party hosted/managed cloud SaaS product, circumvent license-key/feature checks, or remove copyright/license notices.
 
-See the verbatim [LICENSE](https://github.com/rafritts/veratheon-tyrant/blob/main/LICENSE) file in the repository for the exact legal terms.`,
+See the verbatim [LICENSE](https://github.com/rafritts/veratheon/blob/main/LICENSE) file in the repository for the exact legal terms.`,
   },
   {
     slug: 'faq',
@@ -485,7 +485,7 @@ export function buildLlmsTxt(): string {
     '- Website: https://veratheon.com',
     '- Install script: https://veratheon.com/install',
     '- Machines dashboard: https://veratheon.com/app',
-    '- Source: https://github.com/rafritts/veratheon-tyrant',
+    '- Source: https://github.com/rafritts/veratheon',
     '',
   );
   return lines.join('\n');

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
 )
 
 // Heading is one Markdown heading and the lines its section spans,

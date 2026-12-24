@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/blobs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 type blob struct {

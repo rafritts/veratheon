@@ -12,10 +12,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/identity"
-	"github.com/rafritts/veratheon-tyrant/internal/localws"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/identity"
+	"github.com/rafritts/veratheon/internal/localws"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const agentCredFile = "agent.json"

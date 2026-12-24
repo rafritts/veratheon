@@ -3,14 +3,14 @@ package mcp
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/identity"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/doc"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/library"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/identity"
+	"github.com/rafritts/veratheon/internal/mcp/doc"
+	"github.com/rafritts/veratheon/internal/mcp/library"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // Every op that changes the workspace, or hands out the means to (an

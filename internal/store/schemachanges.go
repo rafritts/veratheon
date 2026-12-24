@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // SchemaChange is one row of v_schema_changes: a change to the shape of a

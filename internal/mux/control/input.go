@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/input"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tty"
+	"github.com/rafritts/veratheon/internal/mux/input"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/tty"
 )
 
 // HandleMessage processes an incoming browser WebSocket frame.

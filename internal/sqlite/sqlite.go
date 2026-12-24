@@ -10,7 +10,7 @@ import (
 	"database/sql"
 	"net/url"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 
 	_ "modernc.org/sqlite" // the driver
 )

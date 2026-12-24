@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
+	"github.com/rafritts/veratheon/internal/refs"
 )
 
 // nearMiss is a number written beside the name of a table or queue

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 )
 
 func newTestServer(t *testing.T) *Server {

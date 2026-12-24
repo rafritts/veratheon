@@ -3,9 +3,9 @@ package note
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/lineage"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/lineage"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // The checks on what a note is made of, the same for note op=write and for

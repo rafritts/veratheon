@@ -1,4 +1,4 @@
-module github.com/rafritts/veratheon-tyrant/cmd/veratheon-tray
+module github.com/rafritts/veratheon/cmd/veratheon-tray
 
 go 1.27.4
 

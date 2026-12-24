@@ -25,10 +25,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/host"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
-	"github.com/rafritts/veratheon-tyrant/internal/turn"
+	"github.com/rafritts/veratheon/internal/host"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage"
+	"github.com/rafritts/veratheon/internal/turn"
 )
 
 // WriteFunc changes a workspace. It runs inside its own transaction on the

@@ -1,7 +1,7 @@
 package note
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
 )
 
 // Touched is the Data of a note write, move, remove or restore that was

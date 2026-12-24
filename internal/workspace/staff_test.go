@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // The caller seam for Veratheon's own callers: the developer reads and

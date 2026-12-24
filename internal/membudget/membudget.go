@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // The machine's memory, in bytes. GOMEMLIMIT in fly.toml is GoLimit;

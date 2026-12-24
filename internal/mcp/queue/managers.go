@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
+	"github.com/rafritts/veratheon/internal/grants"
 )
 
 // managers names who may requeue and drop in the queue, for an undo line

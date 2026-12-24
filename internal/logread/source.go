@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // seekAbove is the file size past which --since binary-searches for its

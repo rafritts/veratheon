@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
 )
 
 // look at=queues/vetting was once refused with "queue op=list

@@ -3,7 +3,7 @@ package queue_test
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // "held by vetter-1 1" read as a typo. queue op=read and

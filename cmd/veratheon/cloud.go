@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/app"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/app"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 )
 
 func cmdLogin(args []string) error {

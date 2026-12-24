@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 // DefaultCloudURL is the hosted Veratheon control-plane URL.

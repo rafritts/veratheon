@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // WorkRef is one reference an issue's text or discussion, or a queue

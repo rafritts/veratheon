@@ -6,7 +6,7 @@
 // through the same code. See VERATHEON_APP.md section 5, "The desk".
 package desk
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+import "github.com/rafritts/veratheon/internal/mcp/verb"
 
 // Verb is the desk tool.
 var Verb = verb.Verb{

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
 )
 
 const (

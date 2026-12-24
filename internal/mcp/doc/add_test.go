@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs"
-	"github.com/rafritts/veratheon-tyrant/internal/blobs/memblobs"
-	"github.com/rafritts/veratheon-tyrant/internal/extract/extracttest"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/rules"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/blobs"
+	"github.com/rafritts/veratheon/internal/blobs/memblobs"
+	"github.com/rafritts/veratheon/internal/extract/extracttest"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/rules"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 var resume = extracttest.PDF([][]string{{"Ada Lovelace", "Analyst, Analytical Engine"}})

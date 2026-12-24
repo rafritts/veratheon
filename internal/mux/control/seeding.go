@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
 )
 
 func (a *Attachment) seed(target string, prefix []string) {

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Seen is what a take last showed a principal whole of a queue: when, and

@@ -10,7 +10,7 @@
 // may read is shown; what it may not is counted, never named.
 package find
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+import "github.com/rafritts/veratheon/internal/mcp/verb"
 
 // Verb is the find tool.
 var Verb = verb.Verb{

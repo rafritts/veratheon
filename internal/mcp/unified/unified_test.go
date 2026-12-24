@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/app"
+	"github.com/rafritts/veratheon/internal/app"
 )
 
 type handlerRT struct{ h http.Handler }

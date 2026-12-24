@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tty"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/mux/sessions"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/tty"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const (

@@ -3,9 +3,9 @@ package batch
 import (
 	"strconv"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/server"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/server"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // step is one built step, or the refusal that stopped it being built.

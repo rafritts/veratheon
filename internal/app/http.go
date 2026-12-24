@@ -10,11 +10,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/files"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/sessions"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/mux/files"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/mux/sessions"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 var pushKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}/\$\d+$`)

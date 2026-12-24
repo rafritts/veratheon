@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 	"strings"
 	"unicode"
 	"unicode/utf8"

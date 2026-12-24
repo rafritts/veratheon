@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // IssueFilter picks issues for a list. Zero fields do not filter.

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // TableRecord is one row of v_tables: a bot-made table's area, description

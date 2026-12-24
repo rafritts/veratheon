@@ -3,8 +3,8 @@ package library
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // CodeRecord records a new one-time code in Supabase from inside Run, once

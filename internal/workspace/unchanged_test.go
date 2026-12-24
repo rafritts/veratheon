@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A write that changed nothing (closing what is already closed) uploads

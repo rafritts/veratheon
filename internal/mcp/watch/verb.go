@@ -17,7 +17,7 @@
 package watch
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // rank is the lowest rank that calls watch, op=can aside.

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/peers"
-	"github.com/rafritts/veratheon-tyrant/internal/tailnet"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/tailnet"
 )
 
 type tailnetNodeMeta struct {

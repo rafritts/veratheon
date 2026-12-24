@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memlock"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage"
+	"github.com/rafritts/veratheon/internal/storage/memlock"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
 )
 
 // flyCall stands for one request as Fly delivers it: whether it may still

@@ -1,6 +1,6 @@
 package queue
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+import "github.com/rafritts/veratheon/internal/mcp/answer"
 
 // Touched is the Data of a queue create, change or add, and of an item
 // requeue or drop, that was not refused: the queue, the items and whether

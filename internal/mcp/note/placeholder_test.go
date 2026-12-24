@@ -3,7 +3,7 @@ package note
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // A Chief of Staff writing template text, "name it as #id", was told

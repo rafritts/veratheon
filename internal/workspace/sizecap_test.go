@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/storage/memstore"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/storage/memstore"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A write refused at the file's size cap can be rolled back whole by

@@ -7,7 +7,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // A one-time code is eight characters shown as A1B2-C3D4, from an alphabet

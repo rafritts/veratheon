@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/localws"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/localws"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 )
 
 func cmdWorkspace(args []string) error {

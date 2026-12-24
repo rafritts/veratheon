@@ -4,12 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/extract/extracttest"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/find"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/look"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb/verbtest"
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/extract/extracttest"
+	"github.com/rafritts/veratheon/internal/mcp/find"
+	"github.com/rafritts/veratheon/internal/mcp/look"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb/verbtest"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // A doc is found by the words of its extracted text and its description,

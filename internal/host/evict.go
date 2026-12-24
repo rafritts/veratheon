@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // trashPrefix names an evicted directory renamed aside to be removed outside

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Refusal is a call that was not carried out. It always says why in one

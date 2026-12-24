@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/extract"
-	"github.com/rafritts/veratheon-tyrant/internal/extract/extracttest"
+	"github.com/rafritts/veratheon/internal/extract"
+	"github.com/rafritts/veratheon/internal/extract/extracttest"
 )
 
 // stream hides that a reader is in memory, to take the spooling path.

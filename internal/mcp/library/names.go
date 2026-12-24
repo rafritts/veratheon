@@ -3,7 +3,7 @@ package library
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // cleanName checks a name for a group or an area: lower case letters,

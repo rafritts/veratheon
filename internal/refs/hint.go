@@ -3,7 +3,7 @@ package refs
 import (
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // Hint is what a writer is told beside a reference that names nothing: the

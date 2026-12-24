@@ -9,8 +9,8 @@
 package note
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/blobs"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/blobs"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // Verb is the note tool on a door that carries no files: op=load answers

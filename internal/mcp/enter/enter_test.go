@@ -3,7 +3,7 @@ package enter
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 func TestFolderName(t *testing.T) {

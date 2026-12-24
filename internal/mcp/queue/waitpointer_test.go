@@ -3,7 +3,7 @@ package queue_test
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 const pointer = "with wait=50s a take waits up to 50s for an item: queue op=take queue=research wait=50s"

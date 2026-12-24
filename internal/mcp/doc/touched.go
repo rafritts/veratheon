@@ -1,6 +1,6 @@
 package doc
 
-import "github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+import "github.com/rafritts/veratheon/internal/mcp/answer"
 
 // Touched is the Data of a doc commit, describe, remove or restore that
 // was carried out: which doc and the version the change made, for the

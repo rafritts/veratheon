@@ -3,7 +3,7 @@ package workspace
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
 )
 
 // askForGrant is how a refusal for a missing Grant tells the caller to ask

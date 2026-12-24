@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
+	"github.com/rafritts/veratheon/internal/limits"
 )
 
 // The rows of a result are shown as a compact aligned table of the short

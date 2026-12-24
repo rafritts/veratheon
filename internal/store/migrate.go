@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/migrations"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/migrations"
 )
 
 type migration struct {

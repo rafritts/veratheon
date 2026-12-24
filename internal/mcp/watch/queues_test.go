@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/issue"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/queue"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/issue"
+	"github.com/rafritts/veratheon/internal/mcp/queue"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // A stuck pile and a paused queue with work waiting are among what the

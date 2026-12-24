@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/extract"
+	"github.com/rafritts/veratheon/internal/extract"
 )
 
 // byExt is the media type a file name's extension says. Only common kinds

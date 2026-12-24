@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
+	"github.com/rafritts/veratheon/internal/limits"
 )
 
 // The caps on one extraction, stated on the limits page.

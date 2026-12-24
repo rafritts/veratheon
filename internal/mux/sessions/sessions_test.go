@@ -3,7 +3,7 @@ package sessions
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agents"
+	"github.com/rafritts/veratheon/internal/mux/agents"
 )
 
 func TestCleanTitleAndKeys(t *testing.T) {

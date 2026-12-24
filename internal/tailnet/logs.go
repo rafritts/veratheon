@@ -12,7 +12,7 @@ import (
 	"tailscale.com/envknob"
 	"tailscale.com/logtail"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Sign-in links, auth keys, and private keys must never reach the log, so every line

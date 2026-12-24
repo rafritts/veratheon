@@ -3,9 +3,9 @@ package find
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/library"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/queue"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/library"
+	"github.com/rafritts/veratheon/internal/mcp/queue"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // Queue items are found by whoever may read their queue; another bot

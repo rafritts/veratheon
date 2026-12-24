@@ -1,8 +1,8 @@
 package record
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/answer"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/mcp/answer"
+	"github.com/rafritts/veratheon/internal/sqlquote"
 )
 
 // maxEmbedded is the longest statement a next: call repeats inside a new

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Command sends an agent RPC op to view v and waits for its reply.

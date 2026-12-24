@@ -3,9 +3,9 @@ package enter
 import (
 	"context"
 
-	"github.com/rafritts/veratheon-tyrant/internal/grants"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/desk"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/grants"
+	"github.com/rafritts/veratheon/internal/mcp/desk"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // fileWants files each Grant an agent asked for with its code as a desk

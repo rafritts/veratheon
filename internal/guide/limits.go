@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
+	"github.com/rafritts/veratheon/internal/limits"
 )
 
 // Limits is the limits page: every limit a bot can meet, rendered from

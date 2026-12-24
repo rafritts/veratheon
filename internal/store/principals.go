@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Principal is one row of v_principals.

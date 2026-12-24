@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/sqlite"
+	"github.com/rafritts/veratheon/internal/sqlite"
 )
 
 func prepared(t *testing.T) (*sql.Conn, time.Time) {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"sort"
 
-	"github.com/rafritts/veratheon-tyrant/internal/search"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/search"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 // A word matches itself and its inflections (search.Key): the forms are

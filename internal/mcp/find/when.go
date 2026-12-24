@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // units are the lengths a relative time may be written in.

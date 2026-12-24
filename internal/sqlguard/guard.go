@@ -27,10 +27,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlquote"
 
-	wsqlite "github.com/rafritts/veratheon-tyrant/internal/sqlite"
+	wsqlite "github.com/rafritts/veratheon/internal/sqlite"
 
 	"modernc.org/sqlite"
 )

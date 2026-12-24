@@ -5,7 +5,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // Outcome is what a call of op=sql did, as the Data of its answer, for a

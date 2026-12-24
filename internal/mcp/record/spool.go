@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 // A changeLog is every row a call changed, in the order SQLite changed

@@ -5,8 +5,8 @@
 package staff
 
 import (
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/library"
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/library"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // rank is the only rank that calls staff.

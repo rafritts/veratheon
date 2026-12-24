@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/blobs/blobstest"
+	"github.com/rafritts/veratheon/internal/blobs/blobstest"
 )
 
 type handlerRT struct{ h http.Handler }

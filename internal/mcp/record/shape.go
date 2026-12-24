@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/rafritts/veratheon-tyrant/internal/obs"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlguard"
-	"github.com/rafritts/veratheon-tyrant/internal/sqlquote"
+	"github.com/rafritts/veratheon/internal/obs"
+	"github.com/rafritts/veratheon/internal/sqlguard"
+	"github.com/rafritts/veratheon/internal/sqlquote"
 )
 
 // column is one column of a table as SQLite describes it.

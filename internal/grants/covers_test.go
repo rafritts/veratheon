@@ -3,7 +3,7 @@ package grants
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/store"
+	"github.com/rafritts/veratheon/internal/store"
 )
 
 func TestCovers(t *testing.T) {

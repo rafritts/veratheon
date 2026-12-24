@@ -15,12 +15,12 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agenthub"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agents"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/attention"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/preview"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/agenthub"
+	"github.com/rafritts/veratheon/internal/mux/agents"
+	"github.com/rafritts/veratheon/internal/mux/attention"
+	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/preview"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
 )
 
 const (

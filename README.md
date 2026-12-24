@@ -1,4 +1,4 @@
-# Veratheon (`veratheon-tyrant`)
+# Veratheon
 
 Self-hostable, single-binary pure-Go terminal multiplexer, local SQLite workspace engine, and unified MCP server.
 

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rafritts/veratheon-tyrant/internal/limits"
-	"github.com/rafritts/veratheon-tyrant/internal/store"
-	"github.com/rafritts/veratheon-tyrant/internal/work"
-	"github.com/rafritts/veratheon-tyrant/internal/workspace"
+	"github.com/rafritts/veratheon/internal/limits"
+	"github.com/rafritts/veratheon/internal/store"
+	"github.com/rafritts/veratheon/internal/work"
+	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 // settle records the lapses reads have been computing: every item of the

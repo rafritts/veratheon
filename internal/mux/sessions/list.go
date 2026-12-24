@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mux/agents"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/attention"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/preview"
-	"github.com/rafritts/veratheon-tyrant/internal/mux/tmux"
+	"github.com/rafritts/veratheon/internal/mux/agents"
+	"github.com/rafritts/veratheon/internal/mux/attention"
+	"github.com/rafritts/veratheon/internal/mux/preview"
+	"github.com/rafritts/veratheon/internal/mux/tmux"
 )
 
 // List returns the owned sessions with active agent detection, previews, and attention.

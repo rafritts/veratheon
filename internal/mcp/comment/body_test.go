@@ -3,7 +3,7 @@ package comment
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/refs"
+	"github.com/rafritts/veratheon/internal/refs"
 )
 
 // A comment that refers to a row its writer cannot see now is warned, as

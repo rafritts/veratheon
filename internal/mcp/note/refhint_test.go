@@ -3,7 +3,7 @@ package note
 import (
 	"testing"
 
-	"github.com/rafritts/veratheon-tyrant/internal/mcp/verb"
+	"github.com/rafritts/veratheon/internal/mcp/verb"
 )
 
 // A bot wrote #issues meaning the issue list and was told only that it
