@@ -1106,6 +1106,32 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 #term-wrap.drop-target::after { opacity: 1; }
 
+/* Session switch loading indicator: appears only when switching takes >140 ms,
+   dimming the stale terminal underneath so the old session never reads as active. */
+#scroller { transition: opacity var(--dur-fast) var(--ease-arrive); }
+#term-wrap.loading #scroller { opacity: .22; pointer-events: none; }
+#switch-loader {
+  position: absolute; inset: 0; z-index: 6;
+  display: grid; place-items: center;
+  pointer-events: none;
+}
+#switch-loader[hidden] { display: none; }
+.switch-pill {
+  display: inline-flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 32px); padding: 9px 15px; border-radius: 999px;
+  font-size: 13px; font-weight: 500; color: var(--text);
+  background: var(--float-bg); border: 1px solid var(--float-line);
+  box-shadow: var(--shadow-chip);
+}
+#switch-loader-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch-spinner {
+  flex: none; width: 15px; height: 15px; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--accent);
+  animation: vth-spin 700ms linear infinite;
+}
+:root[data-motion="off"] .switch-spinner { animation: none; border-color: var(--accent); opacity: .65; }
+@keyframes vth-spin { to { transform: rotate(360deg); } }
+
 /* Switching session (screen-switch.js): the old screen, copied as rows of text, fading out over
    the new one. Still, see-through to nothing, and never in the way of a touch. Over the live
    text (z 4, and after it), under the notice (z 5). The caret and inline field stay over the

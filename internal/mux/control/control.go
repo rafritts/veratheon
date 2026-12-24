@@ -78,6 +78,7 @@ type Attachment struct {
 	cancel context.CancelFunc
 
 	mu             sync.Mutex
+	cmdMu          sync.Mutex
 	alive          bool
 	exitReason     string
 	viewPane       string
@@ -184,9 +185,11 @@ func (a *Attachment) sendCtl(v any) {
 
 func (a *Attachment) command(cmds []string, syncFn func([]cmdResult)) <-chan []cmdResult {
 	ch := make(chan []cmdResult, 1)
+	a.cmdMu.Lock()
 	a.mu.Lock()
 	if !a.alive {
 		a.mu.Unlock()
+		a.cmdMu.Unlock()
 		empty := make([]cmdResult, len(cmds))
 		if syncFn != nil {
 			syncFn(empty)
@@ -197,7 +200,9 @@ func (a *Attachment) command(cmds []string, syncFn func([]cmdResult)) <-chan []c
 	g := &cmdGroup{n: len(cmds), syncFn: syncFn, done: ch}
 	a.groups = append(a.groups, g)
 	a.mu.Unlock()
-	if err := a.proc.WriteLine(strings.Join(cmds, " ; ")); err != nil {
+	err := a.proc.WriteLine(strings.Join(cmds, " ; "))
+	a.cmdMu.Unlock()
+	if err != nil {
 		a.End("closed")
 	}
 	return ch

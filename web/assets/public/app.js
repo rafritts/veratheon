@@ -34,6 +34,7 @@ import { History } from './history.js';
 import { LiveText } from './live.js';
 import { createFilesPanel } from './files.js';
 import { $, store, isTouch, narrowMq, toast, showNotice, hideNotice, reveal, pulseDot, NOTICE_DELAY } from './ui.js';
+import { labelsFor } from './labels.js';
 import { isMac, ctrlify, ctrlChord, keySeq } from './keys.js';
 import { initClipboard, termSelection, doPaste, copyText } from './clipboard.js';
 import { classifyLink, linkLabel, siteMismatch } from './links.js';
@@ -470,9 +471,40 @@ function showConnLabel(label) {
   reveal(connLabel, true, LABEL_POSE);
 }
 
+const switchLoader = $('#switch-loader');
+const switchLoaderText = $('#switch-loader-text');
+const SWITCH_LOADER_DELAY = 140;
+const SEED_TIMEOUT_MS = 6000;
+let switchLoaderTimer = 0;
+let seedWatchdog = 0;
+
+function startSwitchLoader(label, { immediate = false } = {}) {
+  clearTimeout(switchLoaderTimer);
+  const text = label || 'Switching…';
+  switchLoaderText.textContent = text;
+  const showNow = () => {
+    if (seeded) return;
+    termWrap.classList.add('loading');
+    reveal(switchLoader, true, { from: { y: 4, scale: 0.96, opacity: 0 } });
+  };
+  if (immediate) showNow();
+  else switchLoaderTimer = setTimeout(showNow, SWITCH_LOADER_DELAY);
+}
+function hideSwitchLoader() {
+  clearTimeout(switchLoaderTimer);
+  switchLoaderTimer = 0;
+  termWrap.classList.remove('loading');
+  reveal(switchLoader, false, { instant: true });
+}
+function clearSeedWatchdog() {
+  clearTimeout(seedWatchdog);
+  seedWatchdog = 0;
+}
+
 function connect() {
   clearTimeout(retryTimer);
   retryTimer = null;
+  clearSeedWatchdog();
   const ref = sessionRef(currentKey);
   if (!ref) return;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
@@ -495,6 +527,14 @@ function connect() {
   ttyKey = currentKey;
   lastSentSize = `${want.cols}x${want.rows}`;
   setConn('connecting', retry ? 'reconnecting…' : '');
+  if (!seeded && retry > 0) startSwitchLoader('Reconnecting…', { immediate: true });
+  // If a socket hangs before delivering the initial seed (e.g. half-open mobile Tailscale
+  // connection), close it so the normal reconnect loop recovers cleanly.
+  seedWatchdog = setTimeout(() => {
+    if (gen === wsGen && ws === sock && !seeded) {
+      try { sock.close(); } catch {}
+    }
+  }, SEED_TIMEOUT_MS);
   let opened = false;
 
   sock.onopen = () => {
@@ -507,7 +547,9 @@ function connect() {
     // starts on a fresh line.
     flushOnSeed = inlineInput.value.replace(/\n/g, '') !== inlineShadow;
     if (!flushOnSeed) inlineReset();
-    setConn('open');
+    // Stay in 'connecting' until the seed arrives so the bar never shows green while the
+    // previous session's pixels are still on screen.
+    if (seeded) setConn('open');
     reportView();
     agent.connected();
   };
@@ -517,6 +559,9 @@ function connect() {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.t === 'seed') {
+      clearSeedWatchdog();
+      hideSwitchLoader();
+      setConn('open');
       redraw.release();
       screenSwitch.beforeSeed(); // a switch: the old screen fades out over what is written now
       inputHold.flush(); // held while the connection was down: before anything typed since
@@ -555,9 +600,11 @@ function connect() {
   };
   sock.onclose = () => {
     if (gen !== wsGen) return;
+    clearSeedWatchdog();
     redraw.release();
     ws = null;
     if (ended === 'ended' || ended === 'missing') {
+      hideSwitchLoader();
       inputHold.drop();
       setConn('closed', '');
       showNotice(ended === 'ended' ? 'This session has ended.' : 'That session no longer exists.',
@@ -567,6 +614,7 @@ function connect() {
       return;
     }
     if (ended === 'detached') {
+      hideSwitchLoader();
       setConn('closed', 'disconnected');
       showNotice('This view was disconnected from the session.', ['Reconnect', () => connect()], ['Sessions', openDrawerOrFocusList], { delay: NOTICE_DELAY });
       return;
@@ -588,6 +636,7 @@ function scheduleReconnect(wasOpen) {
 function disconnect() {
   wsGen++;
   clearTimeout(retryTimer);
+  clearSeedWatchdog();
   if (ws) { try { ws.close(); } catch {} }
   ws = null;
 }
@@ -683,6 +732,8 @@ function selectSession(key, { explicit = true, inPlace = false } = {}) {
   if (ref) store.set('lastHost', ref.host.id);
   const picked = findSession(key);
   if (picked && document.visibilityState === 'visible') picked.attention = null; // the server clears it on attach
+  const switchName = picked ? labelsFor(picked).primary : '';
+  startSwitchLoader(switchName ? `Switching to ${switchName}…` : 'Switching…');
   inlineReset();
   line = null; // unknown on the new session until something is sent there
   setAgentKeys([]); // the new session's own come from its host

@@ -52,9 +52,12 @@ func (a *Attachment) finishSeed(r []cmdResult) {
 	if !ok {
 		next := a.reseedTarget
 		a.reseedTarget = ""
+		retryInitial := a.alive && !a.hasPaneSize
 		a.mu.Unlock()
 		if next != "" {
 			a.seed(next, nil)
+		} else if retryInitial {
+			a.scheduleReseed()
 		}
 		return
 	}
@@ -132,10 +135,13 @@ func (a *Attachment) scheduleReseed() {
 	}
 	a.reseedTimer = time.AfterFunc(300*time.Millisecond, func() {
 		a.mu.Lock()
-		alive, vp := a.alive, a.viewPane
+		alive, target := a.alive, a.viewPane
+		if target == "" {
+			target = a.cfg.SID
+		}
 		a.mu.Unlock()
-		if alive && vp != "" {
-			a.seed(vp, nil)
+		if alive && target != "" {
+			a.seed(target, nil)
 		}
 	})
 }
