@@ -27,20 +27,24 @@ type callerCtxKey struct{}
 // callers with an attached workspace see all 6 core verbs plus the Veratheon
 // workspace verbs seamlessly in one MCP session.
 type Server struct {
-	app        *app.Server
-	hostToken  string
-	version    string
-	wsVerbs    map[string]verb.Verb
-	coreServer *mcp.Server
-	fullServer *mcp.Server
-	httpHand   http.Handler
+	app            *app.Server
+	hostToken      string
+	version        string
+	feedbackURL    string
+	feedbackClient *http.Client
+	wsVerbs        map[string]verb.Verb
+	coreServer     *mcp.Server
+	fullServer     *mcp.Server
+	httpHand       http.Handler
 }
 
 // Config configures the unified MCP Server.
 type Config struct {
-	App       *app.Server
-	HostToken string
-	Version   string
+	App            *app.Server
+	HostToken      string
+	Version        string
+	FeedbackURL    string
+	FeedbackClient *http.Client
 }
 
 // New constructs the unified MCP server and wires both the 6 core multiplexer
@@ -51,10 +55,12 @@ func New(cfg Config) *Server {
 		ver = "1.0.0"
 	}
 	s := &Server{
-		app:       cfg.App,
-		hostToken: cfg.HostToken,
-		version:   ver,
-		wsVerbs:   map[string]verb.Verb{},
+		app:            cfg.App,
+		hostToken:      cfg.HostToken,
+		version:        ver,
+		feedbackURL:    cfg.FeedbackURL,
+		feedbackClient: cfg.FeedbackClient,
+		wsVerbs:        map[string]verb.Verb{},
 	}
 
 	if eng := cfg.App.Engine(); eng != nil {
@@ -182,6 +188,20 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 			"session":  map[string]any{"type": "string"},
 		},
 		s.handleAsk,
+	)
+	s.addCoreTool(ms, "feedback",
+		"Submit a Veratheon bug or friction report directly to the Veratheon team (fire-and-forget). Call op=list first to inspect already-submitted reports and avoid duplicates, then op=create (which also returns all currently submitted reports with timestamps). NEVER include project data of any kind (no source code, datasets, file contents, repo/customer names, API keys, tokens, or secrets) — ONLY generic reproduction steps or how you found the Veratheon bug.",
+		[]string{"create", "list", "help"},
+		map[string]any{
+			"title":        map[string]any{"type": "string"},
+			"steps":        map[string]any{"type": "string"},
+			"kind":         map[string]any{"type": "string", "enum": []string{"bug", "friction", "suggestion"}},
+			"area":         map[string]any{"type": "string", "enum": []string{"mcp", "terminal", "ui", "mobile", "tailscale", "workspace", "cli", "cloud", "other"}},
+			"expected":     map[string]any{"type": "string"},
+			"actual":       map[string]any{"type": "string"},
+			"duplicate_ok": map[string]any{"type": "boolean"},
+		},
+		s.handleFeedback,
 	)
 
 	// Workspace verbs (exposed dynamically when a workspace is attached).

@@ -312,6 +312,7 @@ func (s *Server) Tmux() *tmux.Client            { return s.tmux }
 func (s *Server) Engine() *localws.Engine       { return s.engine }
 func (s *Server) ConfigDir() string             { return s.cfg.ConfigDir }
 func (s *Server) HomeDir() string               { return s.home }
+func (s *Server) BuildInfo() BuildInfo          { return s.cfg.Build }
 
 // ControlPIDs returns the union of active browser control-client and attention PIDs.
 func (s *Server) ControlPIDs() map[int]bool {

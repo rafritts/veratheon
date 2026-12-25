@@ -9,7 +9,9 @@ import (
 	"net/http/httptest"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/rafritts/veratheon/internal/app"
 )
@@ -40,7 +42,7 @@ func setupUnified(t *testing.T) (*app.Server, *Server, string) {
 	if err != nil {
 		t.Fatalf("WriteAgentFile: %v", err)
 	}
-	u := New(Config{App: srv, HostToken: tok, Version: "test"})
+	u := New(Config{App: srv, HostToken: tok, Version: "test", FeedbackURL: "off"})
 	srv.SetMCPHandler(u)
 	return srv, u, tok
 }
@@ -112,10 +114,10 @@ func TestMultiplexerOnlyModeAndGrants(t *testing.T) {
 		t.Fatalf("expected 401 without token, got %d", rec.Code)
 	}
 
-	// Multiplexer-only mode exposes ONLY the 6 core verbs.
+	// Multiplexer-only mode exposes ONLY the 7 core verbs.
 	listResp := mcpRPC(t, srv, tok, "", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	got := toolNames(t, listResp)
-	want := []string{"ask", "device", "enter", "notify", "show", "terminal"}
+	want := []string{"ask", "device", "enter", "feedback", "notify", "show", "terminal"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("core tools = %v, want %v", got, want)
 	}
@@ -164,11 +166,11 @@ func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
 		t.Fatalf("Engine.Init: %v", err)
 	}
 
-	// Attached workspace exposes 6 core + 12 workspace verbs (no desk/staff).
+	// Attached workspace exposes 7 core + 12 workspace verbs (no desk/staff).
 	listResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 	got := toolNames(t, listResp)
-	if len(got) != 18 {
-		t.Fatalf("expected 18 verbs (6 core + 12 workspace), got %d: %v", len(got), got)
+	if len(got) != 19 {
+		t.Fatalf("expected 19 verbs (7 core + 12 workspace), got %d: %v", len(got), got)
 	}
 	for _, removed := range []string{"desk", "staff"} {
 		for _, n := range got {
@@ -262,5 +264,132 @@ func TestKeySendParsing(t *testing.T) {
 	}
 	if _, _, ok := ParseKeySend("1234567890123"); ok {
 		t.Fatal(">12 chars should fail")
+	}
+}
+
+func TestFeedbackVerbDedupSecretsAndFireAndForget(t *testing.T) {
+	var mu sync.Mutex
+	var posted []FeedbackReport
+	postedCh := make(chan FeedbackReport, 4)
+
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			mu.Lock()
+			list := append([]FeedbackReport{{
+				ID:        "fb_remote01",
+				Kind:      "bug",
+				Area:      "mobile",
+				Title:     "Keyboard hides status line on iOS Safari",
+				Status:    "open",
+				CreatedAt: "2026-12-24T12:00:00Z",
+			}}, posted...)
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"reports": list})
+			return
+		}
+		if r.Method == http.MethodPost {
+			var rep FeedbackReport
+			_ = json.NewDecoder(r.Body).Decode(&rep)
+			mu.Lock()
+			posted = append(posted, rep)
+			mu.Unlock()
+			postedCh <- rep
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "report": rep})
+		}
+	}))
+	defer remote.Close()
+
+	dir := t.TempDir()
+	srv, err := app.New(app.Config{
+		ConfigDir: dir,
+		Port:      8372,
+		HasFixed:  true,
+		Build:     app.BuildInfo{ID: "test-fb"},
+		Logf:      func(string, ...any) {},
+	})
+	if err != nil {
+		t.Fatalf("app.New: %v", err)
+	}
+	t.Cleanup(srv.Close)
+	tok, err := WriteAgentFile(dir, 8372)
+	if err != nil {
+		t.Fatalf("WriteAgentFile: %v", err)
+	}
+	u := New(Config{App: srv, HostToken: tok, Version: "test", FeedbackURL: remote.URL, FeedbackClient: remote.Client()})
+	srv.SetMCPHandler(u)
+
+	// 1. op=list shows existing remote reports with timestamp.
+	listResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{"op": "list"}},
+	})
+	txt, isErr := callText(t, listResp)
+	if isErr || !strings.Contains(txt, "fb_remote01") || !strings.Contains(txt, "2026-12-24 12:00 UTC") {
+		t.Fatalf("unexpected feedback list: isErr=%v txt=%s", isErr, txt)
+	}
+
+	// 2. Refuses secret leaks.
+	secretResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op":    "create",
+			"title": "Auth fails on retry",
+			"steps": "Passed key sk-proj-abcdefghijklmnopqrstuvwxyz123456 and got 401",
+		}},
+	})
+	if txt, isErr := callText(t, secretResp); !isErr || !strings.Contains(txt, "NEVER send project data") {
+		t.Fatalf("expected secret refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+
+	// 3. Refuses likely duplicate of existing remote report.
+	dupResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op":    "create",
+			"title": "Keyboard hides status line on iOS",
+			"steps": "Open mobile browser and tap terminal.",
+		}},
+	})
+	if txt, isErr := callText(t, dupResp); !isErr || !strings.Contains(txt, "fb_remote01") || !strings.Contains(txt, "duplicate_ok=true") {
+		t.Fatalf("expected duplicate refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+
+	// 4. Valid op=create returns updated list AND fires async POST.
+	createResp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op":    "create",
+			"kind":  "bug",
+			"area":  "mcp",
+			"title": "terminal op=read truncates wide lines",
+			"steps": "1. Print a 300-column line.\n2. Call terminal op=read.",
+		}},
+	})
+	txt, isErr = callText(t, createResp)
+	if isErr || !strings.Contains(txt, "terminal op=read truncates wide lines") || !strings.Contains(txt, "fb_remote01") {
+		t.Fatalf("unexpected create response: isErr=%v txt=%s", isErr, txt)
+	}
+	select {
+	case got := <-postedCh:
+		if got.Title != "terminal op=read truncates wide lines" || got.Build != "test-fb" || got.Area != "mcp" {
+			t.Fatalf("unexpected async POST payload: %+v", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for fire-and-forget POST to feedback API")
+	}
+
+	// 5. Submitting the exact same bug again is refused locally even before re-fetching.
+	dupLocal := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op":    "create",
+			"title": "terminal op=read truncates wide lines",
+			"steps": "Same repro.",
+		}},
+	})
+	if txt, isErr := callText(t, dupLocal); !isErr || !strings.Contains(txt, "already submitted") {
+		t.Fatalf("expected local duplicate refusal, got isErr=%v txt=%s", isErr, txt)
 	}
 }

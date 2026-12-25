@@ -19,6 +19,7 @@ Core verbs (each takes op=):
   device    settings (action=list|get|set), mode (on|off|auto), draft, keys, clear
   notify    attention, toast, link
   ask       choice, confirm, answer, cancel
+  feedback  list, create (report Veratheon bugs; NEVER include project data or secrets)
 
 Every verb also answers op=help (and op=help about=<op>) with exact arguments and examples.
 
@@ -71,7 +72,7 @@ Use terminal to inspect and manage tmux sessions on this host:
 
 	"workspace": `## Attached Workspaces
 
-When a local Veratheon workspace is attached (via VERATHEON_WORKSPACE), Veratheon automatically exposes the 12 workspace verbs alongside the 6 core multiplexer verbs:
+When a local Veratheon workspace is attached (via VERATHEON_WORKSPACE), Veratheon automatically exposes the 12 workspace verbs alongside the 7 core multiplexer verbs:
   look, find, note, doc, source, record, comment, issue, queue, library, watch, batch
 
 - Start with enter op=briefing to see both your terminal status block and your workspace comments/issues/queues/Conventions in one call.
@@ -89,6 +90,7 @@ When a workspace is attached:
 	"limits": `## Limits & Refusal Grammar
 
 - Labels: 1 line, <= 60 chars. Attention/toast text: 1 line, <= 200 chars. Questions: 1 line, <= 300 chars; 2–4 options <= 40 chars each; max 3 open questions per session.
+- Feedback: title 1 line <= 160 chars; steps <= 2000 chars; expected/actual <= 500 chars. NEVER include project data, source code, datasets, API keys, or secrets — call feedback op=list first to avoid duplicate reports.
 - Drafts: 1 line, <= 2000 chars. terminal op=send: 1 line, <= 4000 chars. Link copy: <= 4000 chars. Key bar: <= 4 keys, label <= 12 chars, visible text <= 12 chars.
 - Every refusal names the exact Grant, Rule, or condition and gives a concrete next call to copy.`,
 }

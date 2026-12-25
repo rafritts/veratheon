@@ -185,9 +185,9 @@ Read the host token from \`~/.veratheon/agent.json\` and point your HTTP MCP cli
 http://127.0.0.1:8372/mcp
 \`\`\`
 
-## Progressive disclosure: 6 core verbs + 12 workspace verbs
+## Progressive disclosure: 7 core verbs + 12 workspace verbs
 
-By default, an agent sees **only the 6 core multiplexer verbs** so its tool context stays lean and focused. When \`VERATHEON_WORKSPACE=<slug>\` is set in the session environment, Veratheon automatically exposes **12 additional workspace verbs** in the same MCP session.
+By default, an agent sees **only the 7 core multiplexer verbs** so its tool context stays lean and focused. When \`VERATHEON_WORKSPACE=<slug>\` is set in the session environment, Veratheon automatically exposes **12 additional workspace verbs** in the same MCP session.
 
 ### Core multiplexer verbs (always available)
 
@@ -199,6 +199,7 @@ By default, an agent sees **only the 6 core multiplexer verbs** so its tool cont
 | \`device\` | \`settings\`, \`mode\`, \`draft\`, \`keys\`, \`clear\`, \`help\` | Read/update device settings, autocorrect mode, prompt draft, and custom mobile key bar buttons. |
 | \`notify\` | \`attention\`, \`toast\`, \`link\`, \`help\` | Flag a session as waiting for the owner, display a toast banner, or surface a tap-to-open link or copyable snippet. |
 | \`ask\` | \`choice\`, \`confirm\`, \`answer\`, \`cancel\`, \`help\` | Show a blocking tap question (multiple choice or confirm) on the owner's device and wait for the answer (up to 110s). |
+| \`feedback\` | \`list\`, \`create\`, \`help\` | Report a Veratheon bug or friction (fire-and-forget) with duplicate checks and strict redaction against project data or secrets. |
 
 ### Workspace verbs (unlocked when a workspace is attached)
 
@@ -326,7 +327,7 @@ Or set it across your current tmux session so every pane and agent launched in t
 tmux set-environment VERATHEON_WORKSPACE my-project
 \`\`\`
 
-Once \`VERATHEON_WORKSPACE\` is set, \`veratheon mcp\` automatically unlocks all 12 workspace verbs (\`look\`, \`find\`, \`note\`, \`doc\`, \`source\`, \`record\`, \`comment\`, \`issue\`, \`queue\`, \`library\`, \`watch\`, \`batch\`) alongside the 6 core multiplexer verbs.
+Once \`VERATHEON_WORKSPACE\` is set, \`veratheon mcp\` automatically unlocks all 12 workspace verbs (\`look\`, \`find\`, \`note\`, \`doc\`, \`source\`, \`record\`, \`comment\`, \`issue\`, \`queue\`, \`library\`, \`watch\`, \`batch\`) alongside the 7 core multiplexer verbs.
 
 ## Export and back up a workspace
 
@@ -360,7 +361,7 @@ Veratheon is built on a strict **zero-knowledge control plane** model: the cloud
 | Machine name, slug, color, OS, build ID, session counts, Tailscale HTTPS origin | Yes | Yes (metadata only) |
 | Per-host \`browser_token\` (RLS-protected) | Yes (\`~/.veratheon/cloud.json\`) | Yes (readable only by your authenticated account) |
 
-If you never run \`veratheon login\`, the binary makes **zero** outbound requests to \`veratheon.com\`.
+If you never run \`veratheon login\` (and never invoke the \`feedback\` MCP verb), the binary makes **zero** outbound requests to \`veratheon.com\`. When an agent calls \`feedback\`, it is strictly instructed never to send project data, source code, datasets, or secrets, and both client and server reject credential patterns automatically.
 
 ## How \`veratheon.com/app/[slug]\` is authenticated
 
