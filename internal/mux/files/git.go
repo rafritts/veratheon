@@ -31,6 +31,36 @@ var safeGitConfig = [][2]string{
 
 var filterKeyRe = regexp.MustCompile(`(?i)^filter\.([\s\S]*)\.([^.]+)$`)
 
+const gitOutCap = 4 << 20
+
+type cappedWriter struct {
+	buf      bytes.Buffer
+	limit    int
+	overflow bool
+	cancel   context.CancelFunc
+}
+
+func (w *cappedWriter) Write(p []byte) (int, error) {
+	rem := w.limit - w.buf.Len()
+	if rem > 0 {
+		if len(p) <= rem {
+			_, _ = w.buf.Write(p)
+		} else {
+			_, _ = w.buf.Write(p[:rem])
+			w.overflow = true
+			if w.cancel != nil {
+				w.cancel()
+			}
+		}
+	} else {
+		w.overflow = true
+		if w.cancel != nil {
+			w.cancel()
+		}
+	}
+	return len(p), nil
+}
+
 func runGit(ctx context.Context, cwd string, args []string, okCodes []int, extra [][2]string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -67,21 +97,24 @@ func runGit(ctx context.Context, cwd string, args []string, okCodes []int, extra
 	env = append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", existingCount+len(pairs)))
 	cmd.Env = env
 
-	var stdout bytes.Buffer
-	cmd.Stdout = &stdout
+	stdout := &cappedWriter{limit: gitOutCap, cancel: cancel}
+	cmd.Stdout = stdout
 	err := cmd.Run()
+	if stdout.overflow {
+		return stdout.buf.Bytes(), nil
+	}
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
 			for _, c := range okCodes {
 				if ee.ExitCode() == c {
-					return stdout.Bytes(), nil
+					return stdout.buf.Bytes(), nil
 				}
 			}
 		}
 		return nil, err
 	}
-	return stdout.Bytes(), nil
+	return stdout.buf.Bytes(), nil
 }
 
 // guardFilters neutralises any repo-local filter.<driver>.clean/smudge/process

@@ -1,8 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cleanText, sha256Hex } from '@/lib/crypto';
+import { checkRateLimit, clientIPKey } from '@/lib/validate';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
 
 export async function POST(req: NextRequest) {
+  if (!checkRateLimit(`dev-poll:${clientIPKey(req)}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
+  }
   let body: Record<string, unknown> = {};
   try {
     body = (await req.json()) as Record<string, unknown>;
@@ -53,11 +59,14 @@ export async function POST(req: NextRequest) {
       .eq('id', row.user_id)
       .maybeSingle();
 
-    return NextResponse.json({
-      status: 'approved',
-      token: row.issued_token_once,
-      email: profile?.email || '',
-    });
+    return NextResponse.json(
+      {
+        status: 'approved',
+        token: row.issued_token_once,
+        email: profile?.email || '',
+      },
+      { headers: NO_STORE },
+    );
   }
 
   return NextResponse.json({ status: row.status }, { status: 410 });

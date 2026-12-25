@@ -71,7 +71,7 @@ func New(cfg Config, store storage.ObjectStore) (*Cache, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 		return nil, obs.E(obs.Internal, "create cache directory", err)
 	}
 	c := &Cache{

@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { MUX_SHELL_HTML } from '@/lib/mux-template';
 import { requestOrigin } from '@/lib/origin';
+import { validateBrowserToken, validateTailscaleOrigin } from '@/lib/validate';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +92,7 @@ function htmlResponse(html: string, status: number, csp: string): NextResponse {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store, private',
+      'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
       'Content-Security-Policy': csp,
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
@@ -117,7 +120,8 @@ export async function GET(
     return NextResponse.redirect(`${requestOrigin(req)}/auth?next=${encodeURIComponent(`/app/${slug}`)}`);
   }
 
-  const { data: host } = await supabase
+  const admin = createAdminClient();
+  const { data: host } = await admin
     .from('hosts')
     .select('host_id, slug, name, origin, reach_state, port, browser_token')
     .eq('user_id', user.id)
@@ -138,17 +142,7 @@ export async function GET(
     );
   }
 
-  let origin = '';
-  try {
-    if (host.origin) {
-      const parsed = new URL(host.origin);
-      if (parsed.protocol === 'https:') {
-        origin = parsed.origin;
-      }
-    }
-  } catch {
-    origin = '';
-  }
+  const origin = validateTailscaleOrigin(host.origin || '') || '';
 
   if (!origin) {
     const port = host.port || 8372;
@@ -168,7 +162,7 @@ export async function GET(
     );
   }
 
-  if (!host.browser_token) {
+  if (!host.browser_token || !validateBrowserToken(host.browser_token)) {
     return htmlResponse(
       statusPage({
         title: host.name,
@@ -193,6 +187,9 @@ export async function GET(
     "style-src 'self' 'unsafe-inline'",
     "script-src 'self'",
     "font-src 'self' data:",
+    "base-uri 'none'",
+    "object-src 'none'",
+    "form-action 'self'",
     "frame-ancestors 'none'",
   ].join('; ');
 
@@ -206,8 +203,8 @@ export async function GET(
   ].join('\n');
 
   const html = MUX_SHELL_HTML
-    .replace('<!--VERATHEON_HOST_META-->', metaTags)
-    .replace('<title>Veratheon</title>', `<title>${escHtml(host.name)} — Veratheon</title>`);
+    .replace('<!--VERATHEON_HOST_META-->', () => metaTags)
+    .replace('<title>Veratheon</title>', () => `<title>${escHtml(host.name)} — Veratheon</title>`);
 
   return htmlResponse(html, 200, csp);
 }

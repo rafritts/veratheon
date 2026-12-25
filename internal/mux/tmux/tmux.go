@@ -89,7 +89,7 @@ func cleanEnv(environ []string) []string {
 		filtered := out[:0]
 		for _, kv := range out {
 			k, _, _ := strings.Cut(kv, "=")
-			if k == "LC_ALL" || k == "LC_CTYPE" {
+			if k == "LC_ALL" || k == "LC_CTYPE" || k == "LANG" {
 				continue
 			}
 			filtered = append(filtered, kv)

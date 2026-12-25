@@ -69,12 +69,17 @@ func (t *rowTable) indexAll(ctx context.Context, conn *sql.Conn, name string) er
 	for i, c := range cols {
 		exprs[i] = "+" + sqlquote.Ident(c)
 	}
-	rows, err := conn.QueryContext(ctx, `SELECT rowid, `+strings.Join(exprs, ", ")+` FROM `+sqlquote.Ident(name))
+	var (
+		rows *sql.Rows
+		qerr error
+	)
 	if t.keyed {
-		rows, err = conn.QueryContext(ctx, `SELECT 0, `+strings.Join(exprs, ", ")+` FROM `+sqlquote.Ident(name))
+		rows, qerr = conn.QueryContext(ctx, `SELECT 0, `+strings.Join(exprs, ", ")+` FROM `+sqlquote.Ident(name))
+	} else {
+		rows, qerr = conn.QueryContext(ctx, `SELECT rowid, `+strings.Join(exprs, ", ")+` FROM `+sqlquote.Ident(name))
 	}
-	if err != nil {
-		return obs.E(obs.Internal, "read rows to index", err)
+	if qerr != nil {
+		return obs.E(obs.Internal, "read rows to index", qerr)
 	}
 	defer rows.Close()
 	ins, err := conn.PrepareContext(ctx, `INSERT INTO v_search_rows (rowid, text) VALUES (?, ?)`)

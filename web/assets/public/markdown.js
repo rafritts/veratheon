@@ -42,20 +42,31 @@ const URL_BARE = /\bhttps?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/g;
 
 // Inline Markdown -> HTML. Code spans, links and escapes are lifted out as placeholders
 // first, so nothing inside them is touched by the emphasis rules; then the rest is escaped.
-export function inline(src) {
-  const keep = [];
+export function inline(src, sharedKeep = null) {
+  const top = !sharedKeep;
+  const keep = sharedKeep || [];
+  const rawEsc = [];
   const ph = (html) => `\u0000${keep.push(html) - 1}\u0000`;
-  let s = String(src).replace(/\u0000/g, '');
-  s = s.replace(/\\([\\`*_{}\[\]()#+\-.!|~<>])/g, (_, c) => ph(escapeHtml(c)));
-  s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, _t, code) => ph(`<code>${escapeHtml(code.replace(/^ (.*) $/, '$1'))}</code>`));
+  let s = top ? String(src).replace(/\u0000/g, '') : String(src);
+  if (top) {
+    s = s.replace(/\\([\\`*_{}\[\]()#+\-.!|~<>])/g, (_, c) => {
+      const idx = keep.push(escapeHtml(c)) - 1;
+      rawEsc[idx] = c;
+      return `\u0000${idx}\u0000`;
+    });
+    s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, _t, code) => ph(`<code>${escapeHtml(code.replace(/^ (.*) $/, '$1'))}</code>`));
+  }
+  const restoreRaw = (str) => (str ? str.replace(/\u0000(\d+)\u0000/g, (_, n) => rawEsc[Number(n)] ?? '') : str);
   // Images (not loaded: a link to them, labelled with their alt text) and links.
   s = s.replace(/(!?)\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(\s*(<[^>]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+"([^"]*)")?\s*\)/g, (all, bang, label, url, title) => {
-    const href = safeHref(url);
-    const text = bang ? `🖼 ${label || url}` : label;
-    const inner = bang ? escapeHtml(text) : inline(text);
-    return ph(href ? linkHtml(href, inner, title) : inner);
+    const cleanUrl = restoreRaw(url);
+    const cleanTitle = restoreRaw(title);
+    const href = safeHref(cleanUrl);
+    const text = bang ? `🖼 ${restoreRaw(label) || cleanUrl}` : label;
+    const inner = bang ? escapeHtml(text) : inline(text, keep);
+    return ph(href ? linkHtml(href, inner, cleanTitle) : inner);
   });
-  s = s.replace(/<((?:https?|mailto):[^\s<>]+)>/gi, (_, u) => { const h = safeHref(u); return ph(h ? linkHtml(h, escapeHtml(u)) : escapeHtml(u)); });
+  s = s.replace(/<((?:https?|mailto):[^\s<>]+)>/gi, (_, u) => { const cu = restoreRaw(u); const h = safeHref(cu); return ph(h ? linkHtml(h, escapeHtml(cu)) : escapeHtml(cu)); });
   s = s.replace(URL_BARE, (u) => ph(linkHtml({ href: u, external: true }, escapeHtml(u))));
   s = escapeHtml(s);
   s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
@@ -64,7 +75,9 @@ export function inline(src) {
     .replace(/(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_]*?[^\s_])_(?![\p{L}\p{N}_])/gu, '$1<em>$2</em>')
     .replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<del>$1</del>')
     .replace(/ {2,}\n|\\\n/g, '<br>');
-  for (let i = 0; i < 3 && s.includes('\u0000'); i++) s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[Number(n)]);
+  if (top) {
+    for (let i = 0; i < 4 && s.includes('\u0000'); i++) s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[Number(n)]);
+  }
   return s;
 }
 
@@ -108,7 +121,7 @@ function blocks(lines) {
     }
     if ((m = HEADING.exec(line))) {
       const n = m[1].length, text = m[2] || '';
-      out += `<h${n} id="${escapeHtml(slug(text))}">${inline(text)}</h${n}>`;
+      out += `<h${n} data-md-anchor="${escapeHtml(slug(text))}">${inline(text)}</h${n}>`;
       i++;
       continue;
     }
@@ -148,7 +161,7 @@ function blocks(lines) {
     if (para.length && i < lines.length && /^ {0,3}(=+|-+)\s*$/.test(lines[i])) {
       const n = lines[i].trim()[0] === '=' ? 1 : 2;
       const text = para.join(' ');
-      out += `<h${n} id="${escapeHtml(slug(text))}">${inline(text)}</h${n}>`;
+      out += `<h${n} data-md-anchor="${escapeHtml(slug(text))}">${inline(text)}</h${n}>`;
       i++;
       continue;
     }

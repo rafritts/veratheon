@@ -169,7 +169,7 @@ const fit = new FitAddon();
 term.loadAddon(fit);
 term.loadAddon(new Unicode11Addon());
 term.unicode.activeVersion = '11';
-term.loadAddon(new WebLinksAddon((ev, uri) => window.open(uri, '_blank', 'noopener')));
+term.loadAddon(new WebLinksAddon((ev, uri) => window.open(uri, '_blank', 'noopener,noreferrer')));
 // xterm's touch gestures register non-passive touchstart/touchmove listeners on the document,
 // which would make every scroll wait for the main thread. Scrolling here is native (see
 // history.js), so those listeners are never installed. xterm creates that handler only while
@@ -292,7 +292,6 @@ const filesPanel = createFilesPanel({
   host: app,
   sessionUrl: (key) => { const r = sessionRef(key); return r ? r.host.url(r.host.sessionPath(r.sid)) : '/api/sessions/-'; },
   sessionHeaders: (key) => { const r = sessionRef(key); return r ? r.host.authHeaders() : {}; },
-  sessionRawUrl: (key, rest) => { const r = sessionRef(key); return r ? r.host.rawUrl(r.host.sessionPath(r.sid, rest)) : `/api/sessions/-${rest}`; },
   sessionPath: (key) => findSession(key)?.path || '',
   toast: (text, ms) => toast(text, ms),
   onOpenChange: (open) => {
@@ -540,7 +539,6 @@ function connect() {
   sock.onopen = () => {
     if (gen !== wsGen) return;
     opened = true;
-    retry = 0;
     flowPaused = false;
     // Text typed into the inline field while there was no connection is kept and sent once
     // the session's screen comes (the session is listening by then); otherwise tracking
@@ -559,6 +557,7 @@ function connect() {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.t === 'seed') {
+      retry = 0;
       clearSeedWatchdog();
       hideSwitchLoader();
       setConn('open');
@@ -619,7 +618,7 @@ function connect() {
       showNotice('This view was disconnected from the session.', ['Reconnect', () => connect()], ['Sessions', openDrawerOrFocusList], { delay: NOTICE_DELAY });
       return;
     }
-    scheduleReconnect(opened);
+    scheduleReconnect(seeded);
   };
 }
 
@@ -833,7 +832,7 @@ function isVirtualKeyboardDrop(vvW, vvH) {
   // Defense in depth: on browsers/WebViews that still shrink window.innerHeight when a
   // virtual keyboard appears (ignoring interactive-widget=resizes-visual), detect a pure
   // vertical drop (>140px) on a touch device while width is unchanged.
-  const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
+  const coarse = isTouch();
   if (coarse && fullViewportW && Math.abs(fullViewportW - vvW) <= 2 && fullViewportH - vvH > 140) {
     return fullViewportH - vvH;
   }
@@ -870,7 +869,7 @@ function applyViewport() {
     fullViewportH = Math.max(window.innerHeight, vvH);
     kbDownRoom = null;
   } else {
-    const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
+    const coarse = isTouch();
     if (!coarse) {
       // Desktop vertical window resize: always track current height.
       fullViewportH = Math.max(window.innerHeight, vvH);
@@ -893,7 +892,7 @@ function applyViewport() {
     roomSize({ withKeyboard: true });
   }
 
-  const coarse = isTouch || matchMedia('(pointer: coarse)').matches;
+  const coarse = isTouch();
   const heightOnlyOnTouch = !widthChanged && heightChanged && (coarse || kbOpen || lastKbOpen || kbHeight > 0);
   if (heightOnlyOnTouch) markKbAnimating();
 
@@ -1828,7 +1827,7 @@ function openHistoryLink(target, clientX, clientY) {
   if (named) return openNamed(named.url || named.uri, named);
   const url = live ? link?.url : History.linkAt(row, x);
   if (url) {
-    window.open(url, '_blank', 'noopener');
+    window.open(url, '_blank', 'noopener,noreferrer');
     return true;
   }
   // A file path: opens in the files panel (once the server says it exists).
@@ -2045,7 +2044,7 @@ async function openTextView() {
       const a = document.createElement('a');
       a.href = m[0];
       a.target = '_blank';
-      a.rel = 'noopener';
+      a.rel = 'noopener noreferrer';
       a.textContent = m[0];
       body.append(a);
       i = m.index + m[0].length;

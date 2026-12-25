@@ -458,10 +458,11 @@ func tildePath(p, home string) string {
 }
 
 func trunc(s string, max int) string {
-	if len(s) <= max {
+	r := []rune(s)
+	if len(r) <= max {
 		return s
 	}
-	return s[:max]
+	return string(r[:max])
 }
 
 func strArg(args map[string]any, k string) string {

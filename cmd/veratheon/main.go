@@ -151,8 +151,8 @@ func cmdServe(args []string) error {
 
 	// Write agent credential after port is known (for ephemeral port=0, update once bound).
 	tok, err := unified.WriteAgentFile(*configDir, *port)
-	if err != nil {
-		log.Printf("veratheon: warning: could not write agent.json: %v", err)
+	if err != nil || tok == "" {
+		return fmt.Errorf("could not write agent.json: %w", err)
 	}
 	mcpSrv := unified.New(unified.Config{
 		App:       srv,

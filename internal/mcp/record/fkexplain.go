@@ -152,6 +152,9 @@ func missingParents(ctx context.Context, conn *sql.Conn, table string, keys []fo
 	var out []missingParent
 next:
 	for _, k := range keys {
+		if isReservedTableName(k.table) {
+			continue
+		}
 		vals := make([]any, len(k.from))
 		for i, c := range k.from {
 			v, ok := byCol[strings.ToLower(c)]

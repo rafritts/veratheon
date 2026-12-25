@@ -19,6 +19,7 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState<'github' | 'email' | null>(null);
   const [error, setError] = useState(initialError);
+  const [notice, setNotice] = useState('');
 
   async function onGitHub() {
     setError('');
@@ -43,19 +44,32 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setNotice('');
     setBusy('email');
     try {
       const supabase = createClient();
       const res =
         mode === 'signin'
           ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-          : await supabase.auth.signUp({ email: email.trim(), password });
+          : await supabase.auth.signUp({
+              email: email.trim(),
+              password,
+              options: {
+                emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+              },
+            });
 
       if (res.error) {
         setError(res.error.message);
         return;
       }
-      router.push(nextPath);
+      if (mode === 'signup' && !res.data.session) {
+        setNotice('Check your inbox to confirm your email address before signing in.');
+        return;
+      }
+      const target =
+        nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.includes('\\') ? nextPath : '/app';
+      router.push(target);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
@@ -117,6 +131,12 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
         {error && (
           <p className="rounded-md border border-[var(--bad)]/40 bg-[var(--bad)]/10 px-3 py-2 text-xs text-[var(--bad)]">
             {error}
+          </p>
+        )}
+
+        {notice && (
+          <p className="rounded-md border border-[var(--ok)]/40 bg-[var(--ok)]/10 px-3 py-2 text-xs text-[var(--ok)]">
+            {notice}
           </p>
         )}
 

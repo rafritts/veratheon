@@ -239,7 +239,7 @@ export function initClipboard(opts) {
     const text = e.clipboardData?.getData('text/plain');
     e.preventDefault();
     ctxPasteDone();
-    paste(text);
+    if (text != null) paste(text);
   });
   ctxPaste.addEventListener('input', () => { // pasted without a paste event
     const text = ctxPaste.value;

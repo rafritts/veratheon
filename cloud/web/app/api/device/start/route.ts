@@ -2,10 +2,16 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cleanText, randomToken, randomUserCode, sha256Hex } from '@/lib/crypto';
 import { requestOrigin } from '@/lib/origin';
+import { checkRateLimit, clientIPKey } from '@/lib/validate';
 
 const TTL_SECONDS = 600;
+const PURGE_INTERVAL_MS = 5 * 60 * 1000;
+let lastPurgeAt = 0;
 
 export async function POST(req: NextRequest) {
+  if (!checkRateLimit(`dev-start:${clientIPKey(req)}`, 15, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
+  }
   let body: Record<string, unknown> = {};
   try {
     body = (await req.json()) as Record<string, unknown>;
@@ -25,8 +31,12 @@ export async function POST(req: NextRequest) {
   const expiresAt = new Date(Date.now() + TTL_SECONDS * 1000).toISOString();
 
   const admin = createAdminClient();
-  // Best-effort purge of expired device codes.
-  await admin.from('device_auth_codes').delete().lt('expires_at', new Date().toISOString());
+  // Throttled best-effort purge of expired device codes (at most once per 5 minutes).
+  const nowMs = Date.now();
+  if (nowMs - lastPurgeAt > PURGE_INTERVAL_MS) {
+    lastPurgeAt = nowMs;
+    await admin.from('device_auth_codes').delete().lt('expires_at', new Date(nowMs).toISOString());
+  }
 
   const { error } = await admin.from('device_auth_codes').insert({
     device_code_hash: sha256Hex(deviceCode),
@@ -43,12 +53,15 @@ export async function POST(req: NextRequest) {
   }
 
   const verificationUri = `${requestOrigin(req)}/login/device`;
-  return NextResponse.json({
-    device_code: deviceCode,
-    user_code: userCode,
-    verification_uri: verificationUri,
-    verification_uri_complete: `${verificationUri}?code=${encodeURIComponent(userCode)}`,
-    expires_in: TTL_SECONDS,
-    interval: 2,
-  });
+  return NextResponse.json(
+    {
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: verificationUri,
+      verification_uri_complete: `${verificationUri}?code=${encodeURIComponent(userCode)}`,
+      expires_in: TTL_SECONDS,
+      interval: 2,
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  );
 }

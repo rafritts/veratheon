@@ -2,10 +2,14 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { bearerToken, cleanText, sha256Hex } from '@/lib/crypto';
 import { resolveHostSlug } from '@/lib/hosts';
+import { checkRateLimit, clientIPKey, validateBrowserToken, validateTailscaleOrigin } from '@/lib/validate';
 
 const VALID_COLORS = new Set(['', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
 
 export async function POST(req: NextRequest) {
+  if (!checkRateLimit(`hb:${clientIPKey(req)}`, 120, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+  }
   const token = bearerToken(req);
   if (!token) {
     return NextResponse.json({ error: 'Missing bearer token' }, { status: 401 });
@@ -33,7 +37,11 @@ export async function POST(req: NextRequest) {
   const name = cleanText(body.name, 64) || tok.host_id;
   const rawColor = cleanText(body.color, 16).toLowerCase();
   const color = VALID_COLORS.has(rawColor) ? rawColor : '';
-  const origin = cleanText(body.origin, 240);
+  const rawOrigin = cleanText(body.origin, 240);
+  const origin = validateTailscaleOrigin(rawOrigin);
+  if (origin === null) {
+    return NextResponse.json({ error: 'origin must be an https://*.ts.net address' }, { status: 400 });
+  }
   const reachState = cleanText(body.reach_state, 40) || 'unknown';
   const build = cleanText(body.build, 40);
   const os = cleanText(body.os, 64);
@@ -41,6 +49,9 @@ export async function POST(req: NextRequest) {
   const sessionsCount = typeof body.sessions === 'number' && body.sessions >= 0 ? Math.min(9999, Math.trunc(body.sessions)) : 0;
   const waitingCount = typeof body.waiting === 'number' && body.waiting >= 0 ? Math.min(9999, Math.trunc(body.waiting)) : 0;
   const browserToken = cleanText(body.browser_token, 128);
+  if (browserToken && !validateBrowserToken(browserToken)) {
+    return NextResponse.json({ error: 'Invalid browser_token format' }, { status: 400 });
+  }
   const now = new Date().toISOString();
 
   await admin.from('host_tokens').update({ last_used_at: now }).eq('id', tok.id);

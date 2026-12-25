@@ -62,7 +62,7 @@ func (e *Entry) Unpin() {
 // any a crash left.
 func (e *Entry) WorkPath() string {
 	// An error here resurfaces as soon as the caller creates the file.
-	_ = os.MkdirAll(e.dir, 0o755)
+	_ = os.MkdirAll(e.dir, 0o700)
 	return filepath.Join(e.dir, workPrefix+randHex())
 }
 
@@ -107,7 +107,7 @@ func (e *Entry) installLocked(src, etag string, size int64) error {
 		return obs.E(obs.Internal, "rename new workspace file into place", err)
 	}
 	tmp := filepath.Join(e.dir, etagPrefix+randHex())
-	if err := os.WriteFile(tmp, []byte(etag), 0o644); err != nil {
+	if err := os.WriteFile(tmp, []byte(etag), 0o600); err != nil {
 		_ = os.Remove(tmp)
 		return obs.E(obs.Internal, "write etag file", err)
 	}

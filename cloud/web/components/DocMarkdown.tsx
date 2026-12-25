@@ -46,7 +46,7 @@ function renderInline(text: string): ReactNode[] {
       const lm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
       if (lm) {
         const [, label, href] = lm;
-        if (href.startsWith('/')) {
+        if (href.startsWith('/') && !href.startsWith('//') && !href.includes('\\')) {
           out.push(
             <Link
               key={`l-${idx++}`}
@@ -56,7 +56,7 @@ function renderInline(text: string): ReactNode[] {
               {renderInline(label)}
             </Link>,
           );
-        } else {
+        } else if (/^https?:\/\//i.test(href)) {
           out.push(
             <a
               key={`a-${idx++}`}
@@ -68,6 +68,8 @@ function renderInline(text: string): ReactNode[] {
               {renderInline(label)}
             </a>,
           );
+        } else {
+          out.push(label);
         }
       } else {
         out.push(tok);

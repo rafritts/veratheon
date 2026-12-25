@@ -39,6 +39,8 @@ var vocabularyAllowed = map[[2]string]string{
 	{"internal/app/cloud.go", "Access-Control"}:       "standard HTTP CORS header names (Access-Control-*)",
 	{"internal/app/routes.go", "Access-Control"}:      "standard HTTP CORS header names (Access-Control-*)",
 	{"internal/app/static.go", "Policy"}:              "standard HTTP header name (Content-Security-Policy)",
+	{"internal/blobs/fsblobs/fsblobs.go", "Policy"}:   "standard HTTP header name (Content-Security-Policy)",
+	{"internal/storage/fsstore/fsstore.go", "Policy"}: "standard HTTP header name (Content-Security-Policy)",
 	{"internal/mux/files/http.go", "Policy"}:          "standard HTTP header name (Content-Security-Policy)",
 	{"internal/mux/peers/relay.go", "Policy"}:         "standard HTTP header names (Content-Security-Policy, Referrer-Policy)",
 	{"internal/mux/peers/relay.go", "policy"}:         "standard lowercase HTTP header names (content-security-policy, referrer-policy)",

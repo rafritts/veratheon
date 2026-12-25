@@ -5,6 +5,7 @@ package peers
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -34,12 +35,18 @@ type TailscaleNode struct {
 	TailscaleIPs    []string `json:"TailscaleIPs,omitempty"`
 }
 
+// TailscaleUserProfile is the subset of a Tailscale user entry we inspect.
+type TailscaleUserProfile struct {
+	LoginName string `json:"LoginName"`
+}
+
 // TailscaleStatusData is the subset of `tailscale status --json` we inspect.
 type TailscaleStatusData struct {
-	BackendState string                   `json:"BackendState"`
-	Self         *TailscaleNode           `json:"Self"`
-	Peer         map[string]TailscaleNode `json:"Peer"`
-	CertDomains  []string                 `json:"CertDomains"`
+	BackendState string                          `json:"BackendState"`
+	Self         *TailscaleNode                  `json:"Self"`
+	Peer         map[string]TailscaleNode        `json:"Peer"`
+	User         map[string]TailscaleUserProfile `json:"User"`
+	CertDomains  []string                        `json:"CertDomains"`
 }
 
 // OwnedMachine is a tailnet device belonging to the same untagged user.
@@ -61,10 +68,15 @@ func DNSName(v string) string {
 func HostOnly(header string) string {
 	h := strings.ToLower(strings.TrimSpace(header))
 	if strings.HasPrefix(h, "[") {
-		if i := strings.IndexByte(h, ']'); i >= 0 {
-			return h[:i+1]
+		i := strings.IndexByte(h, ']')
+		if i < 0 {
+			return ""
 		}
-		return h
+		rest := h[i+1:]
+		if rest != "" && !strings.HasPrefix(rest, ":") {
+			return ""
+		}
+		return h[:i+1]
 	}
 	if i := strings.IndexByte(h, ':'); i >= 0 {
 		h = h[:i]
@@ -98,6 +110,9 @@ func NormaliseOrigin(input string, defaultPort int) string {
 	}
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
 	if host == "" {
+		return ""
+	}
+	if host != "localhost" && DNSName(host) == "" && net.ParseIP(host) == nil {
 		return ""
 	}
 	port := u.Port()

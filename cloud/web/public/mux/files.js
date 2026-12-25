@@ -61,9 +61,16 @@ let hljsP = null;
 const langP = new Map();
 async function highlighter(lang) {
   if (!lang) return null;
-  hljsP ||= import('./vendor/hljs/core.js').then((m) => m.default);
+  if (!hljsP) {
+    hljsP = import('./vendor/hljs/core.js').then((m) => m.default).catch((err) => { hljsP = null; throw err; });
+  }
   const hljs = await hljsP;
-  if (!langP.has(lang)) langP.set(lang, import(`./vendor/hljs/lang/${lang}.js`).then((m) => { hljs.registerLanguage(lang, m.default); }));
+  if (!langP.has(lang)) {
+    const p = import(`./vendor/hljs/lang/${lang}.js`)
+      .then((m) => { hljs.registerLanguage(lang, m.default); })
+      .catch((err) => { langP.delete(lang); throw err; });
+    langP.set(lang, p);
+  }
   await langP.get(lang);
   return hljs;
 }
@@ -99,7 +106,7 @@ const iconBtn = (meaning, size, label, onclick, cls = '') => h('button', { type:
 //                 has settled; closing, as it starts; after dragging the panel's edge)
 //   side()        'right', or 'left' with the sessions at the right (places.js): the side of
 //                 the terminal it sits on, slides from and is dragged by the inner edge of
-export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({}), sessionRawUrl = null, sessionPath = () => '', toast: appToast = () => {}, onOpenChange = () => {}, followers = () => [], onRoomChange = () => {}, side = () => 'right' }) {
+export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({}), sessionPath = () => '', toast: appToast = () => {}, onOpenChange = () => {}, followers = () => [], onRoomChange = () => {}, side = () => 'right' }) {
   const root = h('section', { id: 'files', class: 'files', 'aria-label': 'Files', tabindex: '-1', hidden: true });
   const resize = h('div', { class: 'files-resize', 'aria-hidden': 'true' });
   const bar = h('header', { class: 'files-bar' });
@@ -114,6 +121,10 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   // own here (sheets.js form 'none').
   const scrim = h('div', { class: 'files-scrim', hidden: true });
   host.append(scrim, root);
+  let imgBlobUrl = null;
+  const clearImgBlob = () => {
+    if (imgBlobUrl) { URL.revokeObjectURL(imgBlobUrl); imgBlobUrl = null; }
+  };
   const sheet = createSheet({
     wrap: root,
     sheet: root,
@@ -123,14 +134,14 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     noDrag: 'input, textarea',
     handle: grab,
     requestClose: () => close(),
-    onHidden: () => { body.textContent = ''; },
+    onHidden: () => { clearImgBlob(); body.textContent = ''; },
   });
   scrim.addEventListener('click', () => close());
 
   // Beside the terminal on a wide screen it slides in from the right, the terminal resized
   // once (files-motion.js). Each time it opens, one of the two moves it: the sheet on a phone,
   // the slide on a wide screen; a phone turned wide while it is open keeps it in place.
-  const slide = panelSlide({ root, followers, onRoomChange, side, wide: () => !narrowMq.matches, onHidden: () => { body.textContent = ''; } });
+  const slide = panelSlide({ root, followers, onRoomChange, side, wide: () => !narrowMq.matches, onHidden: () => { clearImgBlob(); body.textContent = ''; } });
   let mover = null;
   narrowMq.addEventListener?.('change', () => {
     slide.settle();
@@ -834,14 +845,24 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     if (f.mode === 'diff') return drawDiff(gen); // what was there stays until the diff comes
     if (d.kind === 'missing') nodes.push(h('p', { class: 'fnote' }, 'This file has been deleted.'));
     else if (d.kind === 'image') {
-      // Fetched in CORS mode, so a peer host is told which page asks and lets its own
-      // verified peers in (a plain image request from another site is refused, BUG-0026).
-      const imgSrc = sessionRawUrl
-        ? sessionRawUrl(st.sid, `/files/raw?path=${enc(d.path)}&v=${enc(d.version)}`)
-        : api('raw', `?path=${enc(d.path)}&v=${enc(d.version)}`);
-      const img = h('img', { src: imgSrc, alt: d.name, crossorigin: 'anonymous' });
+      // Fetch image bytes via authenticated header so bearer tokens never appear in <img src> or browser cache.
+      clearImgBlob();
+      const img = h('img', { alt: d.name });
       nodes.push(h('div', { class: 'fimage' }, img), h('p', { class: 'fnote' }, fmtSize(d.size)));
-      after = () => imageIn(img);
+      const rawEndpoint = api('raw', `?path=${enc(d.path)}&v=${enc(d.version)}`);
+      const hdrs = sessionHeaders(st.sid);
+      after = () => {
+        fetch(rawEndpoint, { cache: 'no-store', credentials: 'omit', headers: hdrs })
+          .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
+          .then((blob) => {
+            if (gen !== st.gen || !img.isConnected) return;
+            clearImgBlob();
+            imgBlobUrl = URL.createObjectURL(blob);
+            img.src = imgBlobUrl;
+            imageIn(img);
+          })
+          .catch(() => {});
+      };
     } else if (d.kind === 'large') nodes.push(h('p', { class: 'fnote' }, `This file is ${fmtSize(d.size)}, over the ${fmtSize(d.cap)} that can be shown here.`));
     else if (d.kind === 'binary') nodes.push(h('p', { class: 'fnote' }, `This looks like a binary file (or text that is not UTF-8), ${fmtSize(d.size)}. It isn't shown here.`));
     else if (f.mode === 'doc') {
@@ -1208,7 +1229,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     if (!a || !st.file) return;
     e.preventDefault();
     if (a.dataset.anchor != null) {
-      const t = body.querySelector(`[id="${CSS.escape(a.dataset.anchor)}"]`);
+      const t = body.querySelector(`[data-md-anchor="${CSS.escape(a.dataset.anchor)}"]`);
       if (t) body.scrollTop = t.offsetTop - 8;
       return;
     }

@@ -64,6 +64,9 @@ func (a *Attachment) finishSeed(r []cmdResult) {
 	st := parseState(r[0].lines)
 	w, _ := strconv.Atoi(st["pane_width"])
 	h, _ := strconv.Atoi(st["pane_height"])
+	if h < 0 {
+		h = 0
+	}
 	a.viewPane = st["pane_id"]
 	a.viewWindow = st["window_id"]
 	a.inMode = st["pane_in_mode"] != "" && st["pane_in_mode"] != "0"

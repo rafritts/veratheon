@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, RefreshCw, Server, Terminal, Trash2 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { CopyButton } from './CopyButton';
 
 export interface HostRow {
@@ -52,14 +51,12 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
     setHosts(initialHosts);
   }, [initialHosts]);
 
-  async function removeHost(id: string, hostId: string, name: string) {
+  async function removeHost(id: string, name: string) {
     if (!confirm(`Remove ${name} from your Veratheon dashboard? (Your machine keeps running locally.)`)) return;
     setBusyId(id);
     try {
-      const supabase = createClient();
-      await supabase.from('host_tokens').delete().eq('host_id', hostId);
-      const { error } = await supabase.from('hosts').delete().eq('id', id);
-      if (!error) {
+      const res = await fetch(`/api/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (res.ok) {
         setHosts((prev) => prev.filter((h) => h.id !== id));
       }
     } finally {
@@ -106,8 +103,11 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
         <div className="grid gap-4 sm:grid-cols-2">
           {hosts.map((h) => {
             const { label, online } = seenAgo(h.last_seen_at);
-            const appHref = h.slug ? `/app/${encodeURIComponent(h.slug)}` : (h.origin || `http://127.0.0.1:${h.port || 8372}`);
-            const directHref = h.origin || `http://127.0.0.1:${h.port || 8372}`;
+            const safeOrigin = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?$/i.test(h.origin || '')
+              ? h.origin
+              : '';
+            const appHref = h.slug ? `/app/${encodeURIComponent(h.slug)}` : (safeOrigin || `http://127.0.0.1:${h.port || 8372}`);
+            const directHref = safeOrigin || `http://127.0.0.1:${h.port || 8372}`;
             const accentColor = COLOR_HEX[h.color] || (online ? 'var(--ok)' : 'var(--faint)');
             return (
               <article
@@ -169,24 +169,24 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
                       <Terminal className="h-3.5 w-3.5" />
                       Open
                     </a>
-                    {h.origin && (
+                    {safeOrigin && (
                       <a
                         href={directHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={`Open direct Tailscale URL (${h.origin})`}
+                        title={`Open direct Tailscale URL (${safeOrigin})`}
                         aria-label={`Open ${h.name} directly`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] text-[var(--dim)] hover:border-[var(--accent)] hover:text-[var(--text)]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
                     )}
-                    {h.origin && <CopyButton text={h.origin} label="Copy URL" />}
+                    {safeOrigin && <CopyButton text={safeOrigin} label="Copy URL" />}
                   </div>
                   <button
                     type="button"
                     disabled={busyId === h.id}
-                    onClick={() => removeHost(h.id, h.host_id, h.name)}
+                    onClick={() => removeHost(h.id, h.name)}
                     aria-label={`Remove ${h.name}`}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] text-[var(--dim)] hover:border-[var(--bad)] hover:text-[var(--bad)] disabled:opacity-40"
                   >

@@ -38,7 +38,7 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request, parts []stri
 		Renotify     bool              `json:"renotify"`
 	}
 	if err := readJSONBody(r, 16*1024, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeBodyErr(w, err, "")
 		return
 	}
 	switch op {
@@ -105,7 +105,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 		if r.Method == http.MethodPost {
 			var in sessions.CreateInput
 			if err := readJSONBody(r, 64*1024, &in); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				writeBodyErr(w, err, "")
 				return
 			}
 			created, err := s.sessions.Create(ctx, in)
@@ -221,7 +221,7 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 	if access == "cloud" {
 		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 	}
-	if r.Header.Get("Sec-Fetch-Site") == "cross-site" && access != "cloud" {
+	if sfs := r.Header.Get("Sec-Fetch-Site"); (sfs == "cross-site" || sfs == "same-site") && access != "cloud" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin request refused"})
 		return
 	}

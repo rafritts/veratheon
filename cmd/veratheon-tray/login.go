@@ -61,7 +61,8 @@ func (l LoginItem) Plist() string {
 }
 
 func desktopQuote(s string) string {
-	if !strings.ContainsAny(s, " \t\n\"'\\><~|&;$*?#()`") {
+	s = strings.NewReplacer("\r", "", "\n", "").Replace(s)
+	if !strings.ContainsAny(s, " \t\"'\\><~|&;$*?#()`") {
 		return strings.ReplaceAll(s, "%", "%%")
 	}
 	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, "%", "%%")

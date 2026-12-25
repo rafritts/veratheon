@@ -8,24 +8,28 @@ import (
 	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
-func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts []string) {
+func (s *Server) handleHostOrPeers(w http.ResponseWriter, r *http.Request, parts []string, access string) {
 	if parts[1] == "host" {
-		s.handleHost(w, r, parts)
+		s.handleHost(w, r, parts, access)
 		return
 	}
-	s.handlePeers(w, r, parts)
+	s.handlePeers(w, r, parts, access)
 }
 
-func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []string) {
+func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []string, access string) {
 	m := r.Method
 	if len(parts) == 2 {
 		switch m {
 		case http.MethodGet:
 			writeJSON(w, http.StatusOK, s.hostInfo())
 		case http.MethodPut:
+			if access == "peer" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Peers cannot change this host's settings"})
+				return
+			}
 			var body map[string]any
 			if err := readJSONBody(r, 64*1024, &body); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				writeBodyErr(w, err, "")
 				return
 			}
 			var nextColor string
@@ -62,9 +66,13 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 	switch parts[2] {
 	case "agents":
 		if m == http.MethodPut {
+			if access == "peer" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Peers cannot change agent switches"})
+				return
+			}
 			var body map[string]any
 			if err := readJSONBody(r, 64*1024, &body); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Expected { enabled } or { terminals }"})
+				writeBodyErr(w, err, "Expected { enabled } or { terminals }")
 				return
 			}
 			if v, ok := body["enabled"]; ok {
@@ -105,7 +113,7 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 	}
 }
 
-func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request, parts []string) {
+func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request, parts []string, access string) {
 	m := r.Method
 	peerList := func() map[string]any {
 		snap := s.peers.Snapshot()
@@ -125,12 +133,16 @@ func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request, parts []str
 		writeJSON(w, http.StatusOK, peerList())
 		return
 	}
+	if access == "peer" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Peers cannot modify this host's peer list"})
+		return
+	}
 	var body struct {
 		Origin string `json:"origin"`
 		ID     string `json:"id"`
 	}
 	if err := readJSONBody(r, 64*1024, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeBodyErr(w, err, "")
 		return
 	}
 	switch parts[2] {

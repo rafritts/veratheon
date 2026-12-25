@@ -7,13 +7,17 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const (
@@ -126,7 +130,22 @@ func NewSender(cfg Config) (*Sender, error) {
 	}
 	client := cfg.Client
 	if client == nil {
-		client = &http.Client{Timeout: sendTimeout}
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		if !cfg.AllowHTTP {
+			dialer := &net.Dialer{
+				Timeout:   5 * time.Second,
+				KeepAlive: 30 * time.Second,
+				Control:   blockPrivateDial,
+			}
+			tr.DialContext = dialer.DialContext
+		}
+		client = &http.Client{
+			Timeout:   sendTimeout,
+			Transport: tr,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	s := &Sender{
 		dir:       cfg.ConfigDir,
@@ -193,6 +212,9 @@ func (s *Sender) saveLocked() {
 func (s *Sender) logOnceLocked(kind, line string) {
 	if s.logged[kind] {
 		return
+	}
+	if len(s.logged) >= 256 {
+		clear(s.logged)
 	}
 	s.logged[kind] = true
 	s.logf("%s", line)
@@ -336,6 +358,9 @@ func (s *Sender) authHeader(audience string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if len(s.jwts) >= 128 {
+			clear(s.jwts)
+		}
 		j = cachedJWT{token: tok, until: now + jwtSeconds}
 		s.jwts[audience] = j
 	}
@@ -402,7 +427,7 @@ func (s *Sender) Send(ctx context.Context, msg Message, topic, urgency, onlyEndp
 			}
 			resp, err := s.client.Do(req)
 			if err != nil {
-				s.LogOnce(u.Host+" 0", fmt.Sprintf("veratheon: a notification to %s failed (%v); further failures of this kind are not logged", u.Host, err))
+				s.LogOnce(u.Host+" 0", fmt.Sprintf("veratheon: a notification to %s failed (network error); further failures of this kind are not logged", u.Host))
 				return
 			}
 			_ = resp.Body.Close()
@@ -426,4 +451,23 @@ func (s *Sender) Send(ctx context.Context, msg Message, topic, urgency, onlyEndp
 		s.Unsubscribe(ep)
 	}
 	return sent
+}
+
+var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
+
+func blockPrivateDial(_ string, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return obs.E(obs.BadRequest, "push: invalid dial address", err)
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return obs.E(obs.BadRequest, "push: invalid dial ip", err)
+	}
+	addr = addr.Unmap()
+	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() ||
+		addr.IsMulticast() || addr.IsUnspecified() || cgnatPrefix.Contains(addr) {
+		return obs.E(obs.BadRequest, "push: non-public target address refused", nil)
+	}
+	return nil
 }

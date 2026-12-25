@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -72,7 +73,7 @@ func cmdLogin(args []string) error {
 	fmt.Printf("  Code: %s\n", start.UserCode)
 	fmt.Printf("  URL:  %s\n\n", openTarget)
 	if !*noBrowser {
-		openBrowserURL(openTarget)
+		openBrowserURL(openTarget, base)
 	}
 	fmt.Println("Waiting for approval in your browser...")
 
@@ -144,7 +145,12 @@ func cmdLogout(args []string) error {
 	req, err := http.NewRequest(http.MethodPost, cfg.URL+"/api/hosts/revoke", nil)
 	if err == nil {
 		req.Header.Set("Authorization", "Bearer "+cfg.Token)
-		c := &http.Client{Timeout: 5 * time.Second}
+		c := &http.Client{
+			Timeout: 5 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 		if resp, err := c.Do(req); err == nil {
 			_ = resp.Body.Close()
 		}
@@ -166,7 +172,12 @@ func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host, port int, fall
 		"browser_token": cfg.BrowserToken,
 	}
 	// If local server is running, read its live reachability & session counts.
-	c := &http.Client{Timeout: 3 * time.Second}
+	c := &http.Client{
+		Timeout: 3 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	if resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/api/host/overview", port)); err == nil {
 		var ov map[string]any
 		if json.NewDecoder(resp.Body).Decode(&ov) == nil {
@@ -205,12 +216,28 @@ func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host, port int, fall
 	return out.Host.Slug
 }
 
-func openBrowserURL(u string) {
+func openBrowserURL(raw, expectedBase string) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || u.User != nil {
+		return
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	isLocal := host == "127.0.0.1" || host == "localhost" || host == "::1"
+	if scheme != "https" && !(scheme == "http" && isLocal) {
+		return
+	}
+	if baseU, err := url.Parse(expectedBase); err == nil && baseU.Host != "" {
+		if !strings.EqualFold(u.Scheme, baseU.Scheme) || !strings.EqualFold(u.Host, baseU.Host) {
+			return
+		}
+	}
+	clean := u.String()
 	var cmd *exec.Cmd
 	if runtime.GOOS == "darwin" {
-		cmd = exec.Command("open", u)
+		cmd = exec.Command("open", "--", clean)
 	} else {
-		cmd = exec.Command("xdg-open", u)
+		cmd = exec.Command("xdg-open", clean)
 	}
 	_ = cmd.Start()
 }

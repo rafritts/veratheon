@@ -57,9 +57,14 @@ async function sendable(file) {
   const canvas = document.createElement('canvas');
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;
-  canvas.getContext('2d').drawImage(bitmap, 0, 0);
-  bitmap.close?.();
+  const ctx2d = canvas.getContext('2d');
+  if (!ctx2d) {
+    bitmap.close?.();
+    throw new Error('This image could not be converted.');
+  }
+  ctx2d.drawImage(bitmap, 0, 0);
   const photo = bitmap.width * bitmap.height > 2_000_000;
+  bitmap.close?.();
   const blob = await new Promise((r) => canvas.toBlob(r, photo ? 'image/jpeg' : 'image/png', 0.9));
   if (!blob) throw new Error('This image could not be converted.');
   return blob;

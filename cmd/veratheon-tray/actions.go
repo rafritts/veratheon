@@ -62,7 +62,10 @@ func runVeratheon(command []string, args ...string) (string, int, error) {
 	if len(command) == 0 {
 		return "", -1, errors.New("no veratheon command")
 	}
-	timeout := actionTimeout[args[0]]
+	var timeout time.Duration
+	if len(args) > 0 {
+		timeout = actionTimeout[args[0]]
+	}
 	if timeout == 0 {
 		timeout = time.Minute
 	}

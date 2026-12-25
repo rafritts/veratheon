@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -106,7 +107,12 @@ func (s *Server) forwardPush(msg push.Message) {
 	if err != nil {
 		return
 	}
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	for _, origin := range s.push.Forwards() {
 		if !s.peers.IsTrusted(origin) {
 			continue
@@ -124,7 +130,7 @@ func (s *Server) forwardPush(msg push.Message) {
 		var reply struct {
 			Subscribers int `json:"subscribers"`
 		}
-		_ = json.NewDecoder(resp.Body).Decode(&reply)
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&reply)
 		_ = resp.Body.Close()
 		if resp.StatusCode == http.StatusNotFound || (resp.StatusCode == http.StatusOK && reply.Subscribers == 0) {
 			s.push.DropForward(origin)

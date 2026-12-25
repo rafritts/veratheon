@@ -4,5 +4,5 @@ package web
 
 import "embed"
 
-//go:embed all:assets
+//go:embed assets
 var Assets embed.FS

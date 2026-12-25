@@ -116,13 +116,20 @@ func (s *Server) hasCloudBrowserToken(r *http.Request) bool {
 			tok = strings.TrimSpace(auth[7:])
 		}
 	}
-	if tok == "" {
+	if tok == "" && isWSUpgrade(r) {
 		tok = strings.TrimSpace(r.URL.Query().Get("token"))
 	}
 	if len(tok) != len(cfg.BrowserToken) {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(tok), []byte(cfg.BrowserToken)) == 1
+}
+
+func isWSUpgrade(r *http.Request) bool {
+	if r.URL.Path == "/ws" {
+		return true
+	}
+	return peers.IsPeerRequest(r.URL.Path) && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 }
 
 func (s *Server) isCloudPreflight(r *http.Request) bool {
@@ -163,7 +170,12 @@ func stripTokenQuery(raw string) string {
 // startCloudHeartbeat periodically reports lightweight host metadata to the control plane
 // ONLY when <configDir>/cloud.json exists. Terminal I/O and files are never sent.
 func (s *Server) startCloudHeartbeat(ctx context.Context) {
-	client := &http.Client{Timeout: 8 * time.Second}
+	client := &http.Client{
+		Timeout: 8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	send := func() {
 		cfg, ok := LoadCloudConfig(s.cfg.ConfigDir)
 		if !ok {

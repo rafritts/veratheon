@@ -189,8 +189,8 @@ func (h *Hub) SetEnabled(on bool) {
 	was := h.enabled
 	h.enabled = on
 	term := h.terminals
-	h.mu.Unlock()
 	_ = hostcfg.WriteJSON(h.configDir, agentsFile, agentsConfig{Enabled: &on, Terminals: &term})
+	h.mu.Unlock()
 	if was == on {
 		return
 	}
@@ -228,8 +228,8 @@ func (h *Hub) SetTerminals(on bool) {
 	was := h.terminals
 	h.terminals = on
 	en := h.enabled
-	h.mu.Unlock()
 	_ = hostcfg.WriteJSON(h.configDir, agentsFile, agentsConfig{Enabled: &en, Terminals: &on})
+	h.mu.Unlock()
 	if was == on {
 		return
 	}

@@ -145,8 +145,8 @@ func (h *Host) SetName(v string) bool {
 	h.mu.Lock()
 	h.configuredName = n
 	hf := hostFile{ID: h.id, Name: h.configuredName, Color: h.color}
-	h.mu.Unlock()
 	_ = WriteJSON(h.dir, "host.json", hf)
+	h.mu.Unlock()
 	return true
 }
 
@@ -158,8 +158,8 @@ func (h *Host) SetColor(v string) bool {
 	h.mu.Lock()
 	h.color = c
 	hf := hostFile{ID: h.id, Name: h.configuredName, Color: h.color}
-	h.mu.Unlock()
 	_ = WriteJSON(h.dir, "host.json", hf)
+	h.mu.Unlock()
 	return true
 }
 
@@ -204,8 +204,23 @@ func WriteJSON(dir, name string, v any) error {
 		_ = os.Remove(tmpName)
 		return err
 	}
-	_ = tmp.Chmod(0o600)
-	_ = tmp.Sync()
-	_ = tmp.Close()
-	return os.Rename(tmpName, filepath.Join(dir, name))
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, filepath.Join(dir, name)); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return nil
 }

@@ -167,6 +167,10 @@ func (s *Server) handleNotify(ctx context.Context, c Caller, op string, args map
 			if err != nil {
 				return "", false, err
 			}
+			previewTxt = trunc(previewTxt, 4000)
+			if cleaned, ok := agenthub.CleanText(previewTxt, 4000, true); ok && cleaned != "" {
+				previewTxt = cleaned
+			}
 			if label == "" {
 				label = trunc(rawRef, 80)
 			}

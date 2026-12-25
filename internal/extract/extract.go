@@ -96,6 +96,7 @@ func structured(ctx context.Context, r io.Reader, size int64, what string, read 
 	if err != nil {
 		return none("the bytes could not be read for extraction")
 	}
+	cra := &ctxReaderAt{ctx: ctx, ra: ra}
 	out := make(chan Result, 1)
 	go func() {
 		defer done()
@@ -104,7 +105,7 @@ func structured(ctx context.Context, r io.Reader, size int64, what string, read 
 				out <- none("the " + what + " could not be read (damaged or unusual)")
 			}
 		}()
-		out <- read(ctx, ra, size)
+		out <- read(ctx, cra, size)
 	}()
 	select {
 	case res := <-out:
@@ -112,6 +113,18 @@ func structured(ctx context.Context, r io.Reader, size int64, what string, read 
 	case <-ctx.Done():
 		return none("extraction took longer than " + Timeout.String())
 	}
+}
+
+type ctxReaderAt struct {
+	ctx context.Context
+	ra  io.ReaderAt
+}
+
+func (c *ctxReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.ra.ReadAt(p, off)
 }
 
 func typeName(typ string) string {

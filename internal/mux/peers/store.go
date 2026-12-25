@@ -224,6 +224,10 @@ func (m *Manager) AddManual(input string) string {
 	}
 	m.mu.Lock()
 	if !sliceHas(m.manual, origin) {
+		if len(m.manual) >= 32 {
+			m.mu.Unlock()
+			return ""
+		}
 		m.manual = append(m.manual, origin)
 		m.persistLocked()
 	}
@@ -263,6 +267,9 @@ func (m *Manager) SetHidden(id string, on bool) bool {
 	defer m.mu.Unlock()
 	if on {
 		if !sliceHas(m.hidden, id) {
+			if len(m.hidden) >= 32 {
+				return false
+			}
 			m.hidden = append(m.hidden, id)
 		}
 	} else {

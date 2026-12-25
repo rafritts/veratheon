@@ -15,6 +15,7 @@ import (
 
 const (
 	wsMaxPayload   = 4 * 1024 * 1024
+	wsMaxClients   = 64
 	wsPingInterval = 25 * time.Second
 	wsWriteTimeout = 10 * time.Second
 )
@@ -55,6 +56,14 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	sid := q.Get("s")
 	if !sessions.IDRe.MatchString(sid) {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
+		return
+	}
+
+	s.wsMu.Lock()
+	tooMany := len(s.wsClients) >= wsMaxClients
+	s.wsMu.Unlock()
+	if tooMany {
+		http.Error(w, "Too many open terminal connections", http.StatusTooManyRequests)
 		return
 	}
 

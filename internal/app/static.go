@@ -218,7 +218,7 @@ func (s *Server) serveOwnFont(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs == "cross-site" || sfs == "same-site" {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}

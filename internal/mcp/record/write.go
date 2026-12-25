@@ -273,6 +273,11 @@ func (s *session) execute(ctx context.Context, p plan, log *changeLog) (*executi
 			if ref := s.checkRenames(changed, i, n); ref != nil {
 				return nil, ref, nil
 			}
+			if ref, err := s.checkForeignKeys(ctx, conn, changed, i, n); err != nil {
+				return nil, nil, err
+			} else if ref != nil {
+				return nil, ref, nil
+			}
 			ex.shapes = append(ex.shapes, changed...)
 		case len(r.eff.Changes) > 0:
 			return nil, nil, obs.E(obs.Internal, "a statement not read as a change of shape changed shape", nil)
@@ -304,6 +309,40 @@ func (p plan) statements() func() (statement, bool, error) {
 }
 
 func mb(n int) string { return strconv.Itoa(n>>20) + " MB" }
+
+func isReservedTableName(name string) bool {
+	low := strings.ToLower(name)
+	return strings.HasPrefix(low, "v_") || strings.HasPrefix(low, "sqlite_") || strings.HasPrefix(low, "pragma_")
+}
+
+// checkForeignKeys rejects any foreign key on a created or altered table that
+// targets a reserved internal table (SQLite does not invoke SQLITE_READ on
+// REFERENCES targets).
+func (s *session) checkForeignKeys(ctx context.Context, conn *sql.Conn, changes []shapeChange, i, n int) (*answer.Refusal, error) {
+	for _, c := range changes {
+		table := c.table
+		if c.kind == "rename_table" {
+			table = c.renamedTo
+		}
+		if table == "" || c.kind == "drop_table" || c.kind == "create_view" || c.kind == "drop_view" || c.kind == "create_index" || c.kind == "drop_index" {
+			continue
+		}
+		fks, err := readForeignKeys(ctx, conn, table)
+		if err != nil {
+			return nil, err
+		}
+		for _, fk := range fks {
+			if isReservedTableName(fk.table) {
+				return &answer.Refusal{
+					Code: obs.SQLNotAllowed,
+					Why: which(i, n) + " declares a foreign key on " + table + " referencing " + fk.table +
+						", a reserved table (v_, sqlite_ and pragma_ are Veratheon's and SQLite's). " + nothingApplied(n),
+				}, nil
+			}
+		}
+	}
+	return nil, nil
+}
 
 // checkRenames applies to a rename what the authorizer cannot see: SQLite
 // reports only the table being renamed, not its new name. The new name

@@ -88,13 +88,20 @@ func New(cfg Config) *Server {
 // ServeHTTP authenticates the caller, attaches Caller to the context, and
 // delegates to the go-sdk Streamable HTTP handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.hostToken == "" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "MCP host token is not configured"})
+		return
+	}
 	c, err := ResolveCaller(r.Header, s.hostToken, s.app.Engine())
-	if err != nil && s.hostToken != "" {
+	if err != nil {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusUnauthorized)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
 	r = r.WithContext(context.WithValue(r.Context(), callerCtxKey{}, c))
 	s.httpHand.ServeHTTP(w, r)
 }
@@ -312,6 +319,9 @@ func (s *Server) addWorkspaceTool(ms *mcp.Server, v verb.Verb) {
 }
 
 func (s *Server) callWorkspaceVerb(ctx context.Context, c Caller, verbName, opName string, raw map[string]any) (string, error) {
+	if err := s.requireAgentControl(); err != nil {
+		return "", err
+	}
 	v, ok := s.wsVerbs[verbName]
 	if !ok {
 		return "", obs.E(obs.BadRequest, fmt.Sprintf("Unknown workspace verb %q.", verbName), nil)

@@ -21,7 +21,7 @@ const SKIP_PUBLIC = new Set(['index.html', 'sw.js', 'manifest.webmanifest']);
 function copyDir(src, dst, skipTop = new Set()) {
   fs.mkdirSync(dst, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (skipTop.has(entry.name)) continue;
+    if (entry.name.startsWith('.') || skipTop.has(entry.name)) continue;
     const from = path.join(src, entry.name);
     const to = path.join(dst, entry.name);
     if (entry.isDirectory()) {

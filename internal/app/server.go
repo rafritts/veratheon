@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,9 +99,12 @@ type Server struct {
 	pushedSeq map[string]int
 	pushMu    sync.Mutex
 
-	tsMu      sync.Mutex
-	tsIndex   map[string]tailnetNodeMeta
-	tsMachine map[string]any
+	tsMu         sync.Mutex
+	tsIndex      map[string]tailnetNodeMeta
+	tsMachine    map[string]any
+	tsKnown      bool
+	tsOwnerLogin string
+	tsOwnedIPs   map[string]bool
 
 	ownFontMu    sync.Mutex
 	ownFontsAt   time.Time
@@ -194,7 +198,7 @@ func New(cfg Config) (*Server, error) {
 		sizes:        sizes,
 		hub:          hub,
 		files:        files.New(home, tm),
-		images:       files.NewImages(""),
+		images:       files.NewImages(filepath.Join(cfg.ConfigDir, "images")),
 		push:         ps,
 		presence:     NewPresence(),
 		publicFS:     publicFS,

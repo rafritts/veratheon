@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -80,37 +81,66 @@ type feedbackDisk struct {
 	Reports []FeedbackReport `json:"reports"`
 }
 
+func sameOriginURL(a, b string) bool {
+	ua, err1 := url.Parse(a)
+	ub, err2 := url.Parse(b)
+	if err1 != nil || err2 != nil || ua.Host == "" || ub.Host == "" {
+		return false
+	}
+	return strings.EqualFold(ua.Scheme, ub.Scheme) && strings.EqualFold(ua.Host, ub.Host)
+}
+
 func (s *Server) feedbackEndpoint() (endpoint string, hostToken string, enabled bool) {
 	if s.feedbackURL == "off" {
 		return "", "", false
 	}
+	var cloudCfg app.CloudConfig
+	cloudOK := false
 	if cfg, ok := app.LoadCloudConfig(s.app.ConfigDir()); ok {
-		hostToken = cfg.Token
+		cloudCfg = cfg
+		cloudOK = true
 		if s.feedbackURL == "" {
-			return strings.TrimRight(cfg.URL, "/") + "/api/feedback", hostToken, true
+			return strings.TrimRight(cfg.URL, "/") + "/api/feedback", cfg.Token, true
 		}
 	}
 	if s.feedbackURL != "" {
-		return strings.TrimRight(s.feedbackURL, "/"), hostToken, true
+		ep := strings.TrimRight(s.feedbackURL, "/")
+		if cloudOK && sameOriginURL(ep, cloudCfg.URL) {
+			hostToken = cloudCfg.Token
+		}
+		return ep, hostToken, true
 	}
 	if envURL := strings.TrimSpace(os.Getenv("VERATHEON_FEEDBACK_URL")); envURL != "" {
 		if strings.EqualFold(envURL, "off") {
 			return "", "", false
 		}
-		return strings.TrimRight(envURL, "/"), hostToken, true
+		ep := strings.TrimRight(envURL, "/")
+		if cloudOK && sameOriginURL(ep, cloudCfg.URL) {
+			hostToken = cloudCfg.Token
+		}
+		return ep, hostToken, true
 	}
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("VERATHEON_CLOUD_URL")), "/")
 	if base == "" {
 		base = app.DefaultCloudURL
 	}
-	return base + "/api/feedback", hostToken, true
+	ep := base + "/api/feedback"
+	if cloudOK && sameOriginURL(ep, cloudCfg.URL) {
+		hostToken = cloudCfg.Token
+	}
+	return ep, hostToken, true
 }
 
 func (s *Server) feedbackHTTPClient(timeout time.Duration) *http.Client {
 	if s.feedbackClient != nil {
 		return s.feedbackClient
 	}
-	return &http.Client{Timeout: timeout}
+	return &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 func (s *Server) handleFeedback(ctx context.Context, c Caller, op string, args map[string]any) (string, bool, error) {
@@ -278,7 +308,7 @@ func (s *Server) mergedFeedback(ctx context.Context) []FeedbackReport {
 }
 
 func (s *Server) fetchRemoteFeedback(ctx context.Context) []FeedbackReport {
-	endpoint, _, enabled := s.feedbackEndpoint()
+	endpoint, hostToken, enabled := s.feedbackEndpoint()
 	if !enabled || endpoint == "" {
 		return nil
 	}
@@ -287,6 +317,9 @@ func (s *Server) fetchRemoteFeedback(ctx context.Context) []FeedbackReport {
 	req, err := http.NewRequestWithContext(rctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil
+	}
+	if hostToken != "" {
+		req.Header.Set("Authorization", "Bearer "+hostToken)
 	}
 	resp, err := s.feedbackHTTPClient(3 * time.Second).Do(req)
 	if err != nil {
@@ -408,18 +441,22 @@ func formatFeedbackList(reports []FeedbackReport, heading string) string {
 	var b strings.Builder
 	b.WriteString(heading)
 	for _, r := range reports {
-		kind := r.Kind
+		id, _ := agenthub.CleanText(r.ID, 64, false)
+		kind, _ := agenthub.CleanText(r.Kind, 24, false)
 		if kind == "" {
 			kind = "bug"
 		}
+		area, _ := agenthub.CleanText(r.Area, 24, false)
+		status, _ := agenthub.CleanText(r.Status, 24, false)
+		title, _ := agenthub.CleanText(r.Title, 160, false)
 		meta := kind
-		if r.Area != "" {
-			meta += "/" + r.Area
+		if area != "" {
+			meta += "/" + area
 		}
-		if r.Status != "" && r.Status != "open" {
-			meta += " · " + r.Status
+		if status != "" && status != "open" {
+			meta += " · " + status
 		}
-		b.WriteString(fmt.Sprintf("\n  - [%s] (%s · %s) %s", r.ID, meta, formatWhen(r.CreatedAt), r.Title))
+		b.WriteString(fmt.Sprintf("\n  - [%s] (%s · %s) %s", id, meta, formatWhen(r.CreatedAt), title))
 	}
 	return b.String()
 }

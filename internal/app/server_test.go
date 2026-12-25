@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -264,14 +265,105 @@ func TestCloudBrowserTokenAccess(t *testing.T) {
 		t.Fatalf("missing ACAO on cloud response")
 	}
 
-	// Valid query token works (for WebSocket and raw image endpoints).
+	// Query token is refused on REST endpoints (restricted to WebSocket upgrades).
 	qReq := httptest.NewRequest(http.MethodGet, "/api/build?token="+tok, nil)
 	qReq.Host = "127.0.0.1:8372"
 	qReq.Header.Set("Origin", "https://veratheon.com")
 	qReq.Header.Set("Sec-Fetch-Site", "cross-site")
 	qRec := httptest.NewRecorder()
 	s.ServeHTTP(qRec, qReq)
-	if qRec.Code != http.StatusOK {
-		t.Fatalf("valid query token GET /api/build status=%d", qRec.Code)
+	if qRec.Code != http.StatusForbidden {
+		t.Fatalf("query token on REST endpoint expected 403, got %d", qRec.Code)
+	}
+}
+
+func TestTailscaleCallerIdentityAndSameSiteGuards(t *testing.T) {
+	s := newTestServer(t)
+	s.observeTailscale(&peers.TailscaleStatusData{
+		BackendState: "Running",
+		Self: &peers.TailscaleNode{
+			ID:           "self-1",
+			HostName:     "macmini",
+			DNSName:      "macmini.tail123.ts.net.",
+			UserID:       42,
+			TailscaleIPs: []string{"100.64.0.1"},
+		},
+		User: map[string]peers.TailscaleUserProfile{
+			"42": {LoginName: "owner@example.com"},
+		},
+		Peer: map[string]peers.TailscaleNode{
+			"owned-phone": {
+				ID:           "peer-owned",
+				DNSName:      "iphone.tail123.ts.net.",
+				UserID:       42,
+				TailscaleIPs: []string{"100.64.0.2"},
+			},
+			"other-user": {
+				ID:           "peer-other",
+				DNSName:      "coworker.tail123.ts.net.",
+				UserID:       99,
+				TailscaleIPs: []string{"100.64.0.9"},
+			},
+			"tagged-ci": {
+				ID:           "peer-tagged",
+				DNSName:      "ci.tail123.ts.net.",
+				UserID:       42,
+				Tags:         []string{"tag:ci"},
+				TailscaleIPs: []string{"100.64.0.10"},
+			},
+		},
+	})
+
+	// Owned untagged device passes Tailscale identity verification.
+	okReq := httptest.NewRequest(http.MethodGet, "/api/build", nil)
+	okReq.Host = "127.0.0.1:8372"
+	okReq.Header.Set("X-Forwarded-For", "100.64.0.2")
+	okReq.Header.Set("Tailscale-User-Login", "owner@example.com")
+	okRec := httptest.NewRecorder()
+	s.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("owned tailscale caller expected 200, got %d body=%s", okRec.Code, okRec.Body.String())
+	}
+
+	// Another user on the same tailnet is refused.
+	otherReq := httptest.NewRequest(http.MethodGet, "/api/build", nil)
+	otherReq.Host = "127.0.0.1:8372"
+	otherReq.Header.Set("X-Forwarded-For", "100.64.0.9")
+	otherReq.Header.Set("Tailscale-User-Login", "coworker@example.com")
+	otherRec := httptest.NewRecorder()
+	s.ServeHTTP(otherRec, otherReq)
+	if otherRec.Code != http.StatusForbidden {
+		t.Fatalf("other tailscale user expected 403, got %d", otherRec.Code)
+	}
+
+	// Tagged node (missing login or tagged IP) is refused.
+	tagReq := httptest.NewRequest(http.MethodGet, "/api/build", nil)
+	tagReq.Host = "127.0.0.1:8372"
+	tagReq.Header.Set("X-Forwarded-For", "100.64.0.10")
+	tagRec := httptest.NewRecorder()
+	s.ServeHTTP(tagRec, tagReq)
+	if tagRec.Code != http.StatusForbidden {
+		t.Fatalf("tagged tailscale node expected 403, got %d", tagRec.Code)
+	}
+
+	// /mcp refuses Tailscale-proxied requests even from an owned device.
+	mcpProxied := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{}`))
+	mcpProxied.Host = "127.0.0.1:8372"
+	mcpProxied.Header.Set("X-Forwarded-For", "100.64.0.2")
+	mcpProxied.Header.Set("Tailscale-User-Login", "owner@example.com")
+	mcpRec := httptest.NewRecorder()
+	s.ServeHTTP(mcpRec, mcpProxied)
+	if mcpRec.Code != http.StatusForbidden {
+		t.Fatalf("proxied /mcp expected 403, got %d", mcpRec.Code)
+	}
+
+	// Sec-Fetch-Site: same-site without Origin is refused on /api/*.
+	sameSiteReq := httptest.NewRequest(http.MethodGet, "/api/build", nil)
+	sameSiteReq.Host = "127.0.0.1:8372"
+	sameSiteReq.Header.Set("Sec-Fetch-Site", "same-site")
+	sameSiteRec := httptest.NewRecorder()
+	s.ServeHTTP(sameSiteRec, sameSiteReq)
+	if sameSiteRec.Code != http.StatusForbidden {
+		t.Fatalf("same-site GET /api/build expected 403, got %d", sameSiteRec.Code)
 	}
 }

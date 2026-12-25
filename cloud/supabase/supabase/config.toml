@@ -16,9 +16,7 @@ enabled = true
 site_url = "https://veratheon.com"
 additional_redirect_urls = [
   "https://www.veratheon.com/**",
-  "https://veratheon.com/**",
-  "http://127.0.0.1:3000/**",
-  "http://localhost:3000/**"
+  "https://veratheon.com/**"
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
@@ -27,7 +25,7 @@ enable_signup = true
 [auth.email]
 enabled = true
 double_confirm_changes = true
-enable_confirmations = false
+enable_confirmations = true
 
 [auth.external.github]
 enabled = true

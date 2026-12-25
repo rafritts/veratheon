@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AuthForm } from '@/components/AuthForm';
+import { sanitizeNextPath } from '@/lib/validate';
 
 export default async function AuthPage({
   searchParams,
@@ -9,7 +10,7 @@ export default async function AuthPage({
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const { next, error } = await searchParams;
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+  const safeNext = sanitizeNextPath(next);
 
   const supabase = await createClient();
   const {

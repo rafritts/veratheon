@@ -15,6 +15,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, sid, op string)
 	writeJSON := func(v any) error {
 		b, _ := json.Marshal(v)
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(b)
 		return nil
@@ -129,16 +130,19 @@ func (s *Service) serveRawImage(w http.ResponseWriter, abs string) error {
 	if st.Size() > ImageCap {
 		return httpErr(http.StatusRequestEntityTooLarge, "Too large", nil)
 	}
-	buf, err := io.ReadAll(f)
+	buf, err := io.ReadAll(io.LimitReader(f, ImageCap+1))
 	if err != nil {
 		return fsErr(err, "file")
+	}
+	if int64(len(buf)) > ImageCap {
+		return httpErr(http.StatusRequestEntityTooLarge, "Too large", nil)
 	}
 	mime := imageMIME(buf)
 	if mime == "" {
 		return httpErr(http.StatusUnsupportedMediaType, "Not an image", nil)
 	}
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "private, max-age=60")
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Content-Disposition", "inline")
 	w.WriteHeader(http.StatusOK)

@@ -259,9 +259,17 @@ func (s *Service) Read(abs, known string) (map[string]any, error) {
 		base["kind"], base["version"], base["cap"] = "large", ver, TextCap
 		return base, nil
 	}
-	buf, err := io.ReadAll(f)
+	buf, err := io.ReadAll(io.LimitReader(f, TextCap+1))
 	if err != nil {
 		return nil, fsErr(err, "file")
+	}
+	if int64(len(buf)) > TextCap {
+		ver := statVersion(st)
+		if known != "" && known == ver {
+			return map[string]any{"unchanged": true, "version": ver}, nil
+		}
+		base["kind"], base["version"], base["cap"] = "large", ver, TextCap
+		return base, nil
 	}
 	ver := hashHex(buf)
 	if known != "" && known == ver {

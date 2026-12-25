@@ -34,6 +34,7 @@ type blobMeta struct {
 type signedToken struct {
 	key      string
 	put      bool
+	size     int64
 	typ      string
 	filename string
 	expires  time.Time
@@ -94,15 +95,31 @@ func (s *Store) token() string {
 	return hex.EncodeToString(b)
 }
 
+func (s *Store) pruneSignedLocked(now time.Time) {
+	for k, v := range s.signed {
+		if now.After(v.expires) {
+			delete(s.signed, k)
+		}
+	}
+}
+
 func (s *Store) SignPut(ctx context.Context, key string, size int64, typ string, ttl time.Duration) (blobs.Upload, error) {
 	if err := ctx.Err(); err != nil {
 		return blobs.Upload{}, obs.E(obs.StoreUnreachable, "fsblobs: context ended", err)
 	}
+	if _, err := s.pathFor(key); err != nil {
+		return blobs.Upload{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
+	s.pruneSignedLocked(now)
+	if s.maxSize > 0 && size > s.maxSize {
+		return blobs.Upload{}, obs.E(obs.TooLarge, "fsblobs: over size limit", nil)
+	}
 	t := s.token()
-	exp := s.now().Add(ttl)
-	s.signed[t] = signedToken{key: key, put: true, typ: typ, expires: exp}
+	exp := now.Add(ttl)
+	s.signed[t] = signedToken{key: key, put: true, size: size, typ: typ, expires: exp}
 	return blobs.Upload{
 		Method:  "PUT",
 		URL:     s.base + "/fsblobs/upload/" + t,
@@ -115,10 +132,15 @@ func (s *Store) SignGet(ctx context.Context, key string, ttl time.Duration, file
 	if err := ctx.Err(); err != nil {
 		return "", time.Time{}, obs.E(obs.StoreUnreachable, "fsblobs: context ended", err)
 	}
+	if _, err := s.pathFor(key); err != nil {
+		return "", time.Time{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
+	s.pruneSignedLocked(now)
 	t := s.token()
-	exp := s.now().Add(ttl)
+	exp := now.Add(ttl)
 	s.signed[t] = signedToken{key: key, filename: filename, expires: exp}
 	u := s.base + "/fsblobs/object/" + t
 	if filename != "" {
@@ -131,15 +153,15 @@ func (s *Store) Put(ctx context.Context, key string, r io.Reader, size int64, ty
 	if err := ctx.Err(); err != nil {
 		return obs.E(obs.StoreUnreachable, "fsblobs: context ended", err)
 	}
-	if s.maxSize > 0 && size > s.maxSize {
-		return obs.E(obs.TooLarge, "fsblobs: over size limit", nil)
-	}
 	p, err := s.pathFor(key)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.maxSize > 0 && size > s.maxSize {
+		return obs.E(obs.TooLarge, "fsblobs: over size limit", nil)
+	}
 	if _, err := os.Stat(p); err == nil {
 		_, _ = io.Copy(io.Discard, io.LimitReader(r, size))
 		return nil
@@ -303,7 +325,15 @@ func (s *Store) List(ctx context.Context, prefix string) ([]blobs.Object, error)
 	if err := ctx.Err(); err != nil {
 		return nil, obs.E(obs.StoreUnreachable, "fsblobs: context ended", err)
 	}
-	dir := filepath.Join(s.root, filepath.FromSlash(strings.TrimSuffix(prefix, "/")))
+	trimmed := strings.TrimSuffix(prefix, "/")
+	dir := s.root
+	if trimmed != "" {
+		p, err := s.pathFor(trimmed)
+		if err != nil {
+			return nil, err
+		}
+		dir = p
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -330,28 +360,44 @@ func (s *Store) List(ctx context.Context, prefix string) ([]blobs.Object, error)
 // Handler serves signed upload and download URLs created by SignPut/SignGet.
 func (s *Store) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Cache-Control", "no-store")
 		switch {
 		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/fsblobs/upload/"):
 			tok := strings.TrimPrefix(r.URL.Path, "/fsblobs/upload/")
 			s.mu.Lock()
-			st, ok := s.signed[tok]
 			now := s.now()
+			s.pruneSignedLocked(now)
+			st, ok := s.signed[tok]
+			maxSz := s.maxSize
+			if ok && st.put && !now.After(st.expires) {
+				delete(s.signed, tok)
+			}
 			s.mu.Unlock()
 			if !ok || !st.put || now.After(st.expires) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			body, err := io.ReadAll(r.Body)
-			if err != nil {
-				http.Error(w, "bad request", http.StatusBadRequest)
-				return
+			limit := maxSz
+			if st.size > 0 && (limit <= 0 || st.size < limit) {
+				limit = st.size
 			}
-			typ := r.Header.Get("Content-Type")
+			if limit <= 0 {
+				limit = 512 << 20
+			}
+			body := http.MaxBytesReader(w, r.Body, limit)
+			size := st.size
+			if size <= 0 {
+				size = limit
+			}
+			typ := st.typ
 			if typ == "" {
-				typ = st.typ
+				typ = "application/octet-stream"
 			}
-			if err := s.Put(r.Context(), st.key, strings.NewReader(string(body)), int64(len(body)), typ); err != nil {
-				if obs.CodeOf(err) == obs.TooLarge {
+			if err := s.Put(r.Context(), st.key, body, size, typ); err != nil {
+				var maxErr *http.MaxBytesError
+				if obs.CodeOf(err) == obs.TooLarge || errors.As(err, &maxErr) {
 					http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 					return
 				}
@@ -362,8 +408,9 @@ func (s *Store) Handler() http.Handler {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/fsblobs/object/"):
 			tok := strings.TrimPrefix(r.URL.Path, "/fsblobs/object/")
 			s.mu.Lock()
-			st, ok := s.signed[tok]
 			now := s.now()
+			s.pruneSignedLocked(now)
+			st, ok := s.signed[tok]
 			s.mu.Unlock()
 			if !ok || st.put || now.After(st.expires) {
 				http.Error(w, "not found", http.StatusNotFound)
@@ -376,9 +423,11 @@ func (s *Store) Handler() http.Handler {
 			}
 			defer func() { _ = rc.Close() }()
 			w.Header().Set("Content-Type", obj.Type)
-			if st.filename != "" {
-				w.Header().Set("Content-Disposition", storage.Disposition(st.filename))
+			name := st.filename
+			if name == "" {
+				name = "download"
 			}
+			w.Header().Set("Content-Disposition", storage.Disposition(name))
 			_, _ = io.Copy(w, rc)
 		default:
 			http.Error(w, "not found", http.StatusNotFound)

@@ -2,6 +2,7 @@ package attention
 
 import (
 	"bufio"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -50,7 +51,9 @@ func (t *Tracker) syncOnce() {
 	var toDrop []*tmux.ControlProcess
 	for id, s := range t.sessions {
 		if !want[id] {
-			toDrop = append(toDrop, s.proc)
+			if s.proc != nil {
+				toDrop = append(toDrop, s.proc)
+			}
 			delete(t.sessions, id)
 		}
 	}
@@ -81,22 +84,45 @@ func (t *Tracker) syncOnce() {
 }
 
 func (t *Tracker) watch(sid string) {
-	proc, err := t.tm.ControlClient([]string{"attach-session", "-f", "ignore-size", "-t", sid})
-	if err != nil {
-		return
-	}
-	sw := &sessWatch{sid: sid, proc: proc, panes: map[string]*paneActivity{}}
 	t.mu.Lock()
 	if t.stopped || t.sessions[sid] != nil {
 		t.mu.Unlock()
-		proc.Close()
 		return
 	}
+	sw := &sessWatch{sid: sid, panes: map[string]*paneActivity{}}
 	t.sessions[sid] = sw
 	t.mu.Unlock()
 
+	proc, err := t.tm.ControlClient([]string{"attach-session", "-f", "ignore-size", "-t", sid})
+	if err != nil {
+		t.mu.Lock()
+		if t.sessions[sid] == sw {
+			delete(t.sessions, sid)
+		}
+		t.mu.Unlock()
+		return
+	}
+	t.mu.Lock()
+	if t.stopped || t.sessions[sid] != sw {
+		if t.sessions[sid] == sw {
+			delete(t.sessions, sid)
+		}
+		t.mu.Unlock()
+		proc.Close()
+		_ = proc.Stdout.Close()
+		_ = proc.Stderr.Close()
+		go func() { _ = proc.Cmd.Wait() }()
+		return
+	}
+	sw.proc = proc
+	t.mu.Unlock()
+
+	go func() { _, _ = io.Copy(io.Discard, proc.Stderr) }()
+
 	go func() {
 		defer func() {
+			_ = proc.Stdout.Close()
+			_ = proc.Stderr.Close()
 			_ = proc.Cmd.Wait()
 			t.mu.Lock()
 			for _, p := range sw.panes {

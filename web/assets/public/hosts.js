@@ -67,7 +67,7 @@ export function afterPoll(prev, ok, now) {
 // the page does not poll it either). That the sender could not reach it is no reason not
 // to try: the page's own polls are the truth for this device (GAP-0009).
 function peerEntry(p, allowed) {
-  if (!p || typeof p.id !== 'string' || typeof p.origin !== 'string') return null;
+  if (!p || typeof p.id !== 'string' || typeof p.origin !== 'string' || !/^https?:\/\/[^\s/]+$/.test(p.origin)) return null;
   let status = null;
   if (p.interface !== INTERFACE_VERSION) status = 'update';
   else if (allowed && !allowed.has(p.origin)) status = 'reload';
@@ -194,13 +194,6 @@ export class Host {
     return this.origin + path;
   }
 
-  rawUrl(path, relay = this.relay) {
-    const base = this.url(path, relay);
-    const tok = this.authToken(relay);
-    if (!tok) return base;
-    return base + (base.includes('?') ? '&' : '?') + `token=${encodeURIComponent(tok)}`;
-  }
-
   wsUrl(path) {
     let full;
     if (this.origin && !this.relay) full = this.origin.replace(/^http/, 'ws') + path;
@@ -320,7 +313,9 @@ export function sessionRef(key) {
 // When it cannot be asked, a placeholder id keeps the page working on its own origin.
 export async function initHosts() {
   remoteOrigin = metaContent('veratheon-host-origin').replace(/\/+$/, '');
-  const remoteToken = metaContent('veratheon-host-token');
+  const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="veratheon-host-token"]') : null;
+  const remoteToken = (tokenMeta?.getAttribute('content') || '').trim();
+  tokenMeta?.remove();
   const fallbackId = metaContent('veratheon-host-id') || 'local';
   const fallbackName = metaContent('veratheon-host-name') || 'this host';
 

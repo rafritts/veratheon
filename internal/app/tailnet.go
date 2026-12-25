@@ -1,6 +1,9 @@
 package app
 
 import (
+	"net"
+	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/rafritts/veratheon/internal/mux/peers"
@@ -32,7 +35,11 @@ func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
 		"name":    selfName,
 	}
 	idx := map[string]tailnetNodeMeta{}
-	addNode := func(n *peers.TailscaleNode) {
+	ownedIPs := map[string]bool{}
+	ownerLogin := ""
+	known := false
+
+	addNode := func(n *peers.TailscaleNode, owned bool) {
 		if n == nil {
 			return
 		}
@@ -43,18 +50,39 @@ func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
 		}
 		meta := tailnetNodeMeta{Name: name, DNS: dns, OS: strings.TrimSpace(n.OS)}
 		for _, ip := range n.TailscaleIPs {
-			ip = strings.ToLower(strings.TrimSpace(ip))
+			ip = normaliseIP(ip)
 			if ip != "" {
 				idx[ip] = meta
+				if owned {
+					ownedIPs[ip] = true
+				}
 			}
 		}
 	}
-	addNode(st.Self)
-	for _, p := range st.Peer {
-		pc := p
-		addNode(&pc)
+	if st.Self != nil && st.Self.UserID != 0 && len(st.Self.Tags) == 0 {
+		known = true
+		if u, ok := st.User[strconv.FormatInt(st.Self.UserID, 10)]; ok {
+			ownerLogin = strings.ToLower(strings.TrimSpace(u.LoginName))
+		}
+		addNode(st.Self, true)
+		for _, p := range st.Peer {
+			pc := p
+			isOwned := pc.UserID == st.Self.UserID && len(pc.Tags) == 0 && pc.AltSharerUserID == 0 && !pc.ShareeNode
+			addNode(&pc, isOwned)
+		}
+	} else {
+		addNode(st.Self, false)
+		for _, p := range st.Peer {
+			pc := p
+			addNode(&pc, false)
+		}
 	}
 	s.tsIndex = idx
+	if known {
+		s.tsKnown = true
+		s.tsOwnerLogin = ownerLogin
+		s.tsOwnedIPs = ownedIPs
+	}
 }
 
 func (s *Server) tsSnapshot() (map[string]any, map[string]tailnetNodeMeta) {
@@ -72,4 +100,79 @@ func (s *Server) tsSnapshot() (map[string]any, map[string]tailnetNodeMeta) {
 		idx[k] = v
 	}
 	return mach, idx
+}
+
+func isLoopbackHost(hostHeader string) bool {
+	h := peers.HostOnly(hostHeader)
+	return h == "127.0.0.1" || h == "localhost" || h == "[::1]"
+}
+
+func normaliseIP(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if h, _, err := net.SplitHostPort(s); err == nil {
+		s = h
+	}
+	s = strings.Trim(s, "[]")
+	ip := net.ParseIP(s)
+	if ip == nil {
+		return ""
+	}
+	return strings.ToLower(ip.String())
+}
+
+func lastForwardedIP(xff string) string {
+	if xff == "" {
+		return ""
+	}
+	parts := strings.Split(xff, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		if ip := normaliseIP(parts[i]); ip != "" {
+			return ip
+		}
+	}
+	return ""
+}
+
+func (s *Server) isTailscaleOwner(login, clientIP string) (known bool, ok bool) {
+	s.tsMu.Lock()
+	defer s.tsMu.Unlock()
+	if !s.tsKnown {
+		return false, false
+	}
+	if login == "" || clientIP == "" {
+		return true, false
+	}
+	if s.tsOwnerLogin != "" && !strings.EqualFold(login, s.tsOwnerLogin) {
+		return true, false
+	}
+	return true, s.tsOwnedIPs[clientIP]
+}
+
+// checkTailscaleCaller verifies that requests arriving via Tailscale Serve (or any
+// non-loopback Host / forwarded header) belong to one of the owner's untagged tailnet
+// devices. Direct loopback requests without proxy headers are allowed locally.
+func (s *Server) checkTailscaleCaller(r *http.Request) (int, string) {
+	xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
+	tsLogin := strings.TrimSpace(r.Header.Get("Tailscale-User-Login"))
+	if xff == "" && tsLogin == "" && isLoopbackHost(r.Host) {
+		return 0, ""
+	}
+	clientIP := lastForwardedIP(xff)
+	known, ok := s.isTailscaleOwner(tsLogin, clientIP)
+	if ok {
+		return 0, ""
+	}
+	// Refresh once on miss in case Tailscale status has not settled or a new owned device joined.
+	s.peers.RefreshOnDemand()
+	known, ok = s.isTailscaleOwner(tsLogin, clientIP)
+	if ok {
+		return 0, ""
+	}
+	if !known {
+		return http.StatusServiceUnavailable, "This host cannot verify Tailscale identity yet; try again in a moment"
+	}
+	return http.StatusForbidden, "Forbidden Tailscale caller"
 }

@@ -198,7 +198,9 @@ func (t *Tracker) Stop() {
 	t.stopped = true
 	var procs []*tmux.ControlProcess
 	for _, s := range t.sessions {
-		procs = append(procs, s.proc)
+		if s.proc != nil {
+			procs = append(procs, s.proc)
+		}
 	}
 	t.sessions = map[string]*sessWatch{}
 	t.mu.Unlock()

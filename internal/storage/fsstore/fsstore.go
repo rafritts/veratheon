@@ -403,16 +403,26 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+func (s *Store) pruneSignedLocked(now time.Time) {
+	for k, v := range s.signed {
+		if now.After(v.expires) {
+			delete(s.signed, k)
+		}
+	}
+}
+
 func (s *Store) SignGet(ctx context.Context, key string, ttl time.Duration, filename string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", obs.E(obs.StoreUnreachable, "fsstore: context ended", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.now()
+	s.pruneSignedLocked(now)
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	tok := hex.EncodeToString(b)
-	s.signed[tok] = signedGet{key: key, filename: filename, expires: s.now().Add(ttl)}
+	s.signed[tok] = signedGet{key: key, filename: filename, expires: now.Add(ttl)}
 	u := s.base + "/fsstore/" + tok
 	if filename != "" {
 		u += "?filename=" + url.QueryEscape(filename)
@@ -420,23 +430,42 @@ func (s *Store) SignGet(ctx context.Context, key string, ttl time.Duration, file
 	return u, nil
 }
 
+type trackWriter struct {
+	w     io.Writer
+	wrote bool
+}
+
+func (t *trackWriter) Write(p []byte) (int, error) {
+	if len(p) > 0 {
+		t.wrote = true
+	}
+	return t.w.Write(p)
+}
+
 // Handler serves URLs created by SignGet.
 func (s *Store) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Cache-Control", "no-store")
 		tok := strings.TrimPrefix(r.URL.Path, "/fsstore/")
 		s.mu.Lock()
-		sg, ok := s.signed[tok]
 		now := s.now()
+		s.pruneSignedLocked(now)
+		sg, ok := s.signed[tok]
 		s.mu.Unlock()
 		if !ok || now.After(sg.expires) {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		if sg.filename != "" {
-			w.Header().Set("Content-Disposition", storage.Disposition(sg.filename))
+		name := sg.filename
+		if name == "" {
+			name = "download"
 		}
+		w.Header().Set("Content-Disposition", storage.Disposition(name))
 		w.Header().Set("Content-Type", "application/octet-stream")
-		if _, _, err := s.Get(r.Context(), sg.key, "", w); err != nil {
+		tw := &trackWriter{w: w}
+		if _, _, err := s.Get(r.Context(), sg.key, "", tw); err != nil && !tw.wrote {
 			http.Error(w, "not found", http.StatusNotFound)
 		}
 	})

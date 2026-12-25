@@ -34,7 +34,7 @@ func (w *pullWriter) open() error {
 	if w.f != nil {
 		return nil
 	}
-	if err := os.MkdirAll(w.dir, 0o755); err != nil {
+	if err := os.MkdirAll(w.dir, 0o700); err != nil {
 		return obs.E(obs.Internal, "create workspace cache directory", err)
 	}
 	f, err := os.CreateTemp(w.dir, pullPrefix+"*")

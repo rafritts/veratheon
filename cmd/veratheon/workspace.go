@@ -129,9 +129,9 @@ func cmdWSAttach(args []string) error {
 	if !ok {
 		return fmt.Errorf("no workspace %q (run: veratheon workspace list)", pos[0])
 	}
-	fmt.Printf("export VERATHEON_WORKSPACE=%s\n", meta.Slug)
+	fmt.Printf("export VERATHEON_WORKSPACE='%s'\n", strings.ReplaceAll(meta.Slug, "'", `'\''`))
 	if os.Getenv("TMUX") != "" {
-		fmt.Fprintf(os.Stderr, "# Or apply to your current tmux session:\n#   tmux set-environment VERATHEON_WORKSPACE %s\n", meta.Slug)
+		fmt.Fprintf(os.Stderr, "# Or apply to your current tmux session:\n#   tmux set-environment VERATHEON_WORKSPACE '%s'\n", strings.ReplaceAll(meta.Slug, "'", `'\''`))
 	}
 	return nil
 }

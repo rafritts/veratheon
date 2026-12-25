@@ -31,7 +31,8 @@ echo "Installed $INSTALLED to $PREFIX"
 case "$(uname -s)" in
   Darwin)
     PLIST="$HOME/Library/LaunchAgents/com.veratheon.server.plist"
-    mkdir -p "$(dirname "$PLIST")" "$HOME/.veratheon"
+    mkdir -p "$(dirname "$PLIST")"
+    install -d -m 700 "$HOME/.veratheon"
     cat >"$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -65,7 +66,7 @@ Description=Veratheon terminal multiplexer and local workspace server
 After=network-online.target
 
 [Service]
-ExecStart=$PREFIX/veratheon serve
+ExecStart="$PREFIX/veratheon" serve
 Restart=on-failure
 RestartSec=2
 

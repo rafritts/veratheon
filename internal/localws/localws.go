@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 	"github.com/rafritts/veratheon/internal/blobs/fsblobs"
 	"github.com/rafritts/veratheon/internal/checkout"
 	"github.com/rafritts/veratheon/internal/host"
+	"github.com/rafritts/veratheon/internal/limits"
 	"github.com/rafritts/veratheon/internal/mcp/answer"
 	"github.com/rafritts/veratheon/internal/obs"
 	"github.com/rafritts/veratheon/internal/sqlite"
@@ -86,6 +88,7 @@ func Open(root string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	bl.SetMaxSize(limits.ExportBytes)
 	secret, err := loadOrCreateSecret(filepath.Join(abs, "workspace.key"))
 	if err != nil {
 		return nil, err
@@ -136,12 +139,14 @@ func (e *Engine) SetBase(base string) {
 	e.Blobs.SetBase(base)
 }
 
+var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
 // Init creates a brand-new local workspace with slug and name and seeds its
 // SQLite file immediately so it exists on disk.
 func (e *Engine) Init(ctx context.Context, slug, name string) (Meta, error) {
 	slug = strings.ToLower(strings.TrimSpace(slug))
-	if slug == "" || strings.ContainsAny(slug, "/\\ ..") {
-		return Meta{}, obs.E(obs.BadRequest, "workspace slug must be a simple name", nil)
+	if !slugRe.MatchString(slug) {
+		return Meta{}, obs.E(obs.BadRequest, "workspace slug must use lowercase letters, digits, - or _ (1-64 chars)", nil)
 	}
 	if strings.TrimSpace(name) == "" {
 		name = slug
@@ -184,6 +189,9 @@ func (e *Engine) Init(ctx context.Context, slug, name string) (Meta, error) {
 	reg, err = e.readRegistryLocked()
 	if err != nil {
 		return Meta{}, err
+	}
+	if _, exists := reg.Workspaces[slug]; exists {
+		return Meta{}, obs.E(obs.Conflict, "workspace already exists: "+slug, nil)
 	}
 	reg.Workspaces[slug] = meta
 	if err := e.writeRegistryLocked(reg); err != nil {
@@ -239,7 +247,7 @@ func (e *Engine) Export(ctx context.Context, slugOrID, dstPath string) error {
 	if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
 		return err
 	}
-	f, err := os.Create(dstPath)
+	f, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -285,23 +293,69 @@ func (e *Engine) writeRegistryLocked(reg registry) error {
 		_ = os.Remove(name)
 		return err
 	}
-	_ = tmp.Sync()
-	_ = tmp.Close()
-	return os.Rename(name, e.regPath())
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, e.regPath()); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
 }
 
 func loadOrCreateSecret(path string) ([]byte, error) {
-	if b, err := os.ReadFile(path); err == nil {
-		raw, err := hex.DecodeString(strings.TrimSpace(string(b)))
-		if err == nil && len(raw) >= 32 {
+	b, err := os.ReadFile(path)
+	if err == nil {
+		raw, derr := hex.DecodeString(strings.TrimSpace(string(b)))
+		if derr == nil && len(raw) >= 32 {
 			return raw, nil
 		}
+		return nil, obs.E(obs.Internal, "localws: corrupt workspace.key", derr)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, obs.E(obs.StoreUnreachable, "localws: read workspace.key", err)
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(path, []byte(hex.EncodeToString(raw)+"\n"), 0o600); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".wskey-*")
+	if err != nil {
+		return nil, err
+	}
+	tmpName := tmp.Name()
+	if _, err := io.WriteString(tmp, hex.EncodeToString(raw)+"\n"); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return nil, err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return nil, err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return nil, err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return nil, err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		_ = os.Remove(tmpName)
 		return nil, err
 	}
 	return raw, nil

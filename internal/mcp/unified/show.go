@@ -277,6 +277,10 @@ func (s *Server) handleShowRef(ctx context.Context, c Caller, args map[string]an
 	if err != nil {
 		return "", false, err
 	}
+	previewTxt = trunc(previewTxt, 4000)
+	if cleaned, ok := agenthub.CleanText(previewTxt, 4000, true); ok && cleaned != "" {
+		previewTxt = cleaned
+	}
 	if v == nil {
 		return "", false, obs.E(obs.Conflict, fmt.Sprintf("Resolved %s, but no device has this session open.\n\n%s", ref, previewTxt), nil)
 	}

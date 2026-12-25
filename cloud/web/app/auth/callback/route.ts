@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requestOrigin } from '@/lib/origin';
+import { sanitizeNextPath } from '@/lib/validate';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const code = searchParams.get('code');
   const next = searchParams.get('next');
   const oauthErr = searchParams.get('error_description') || searchParams.get('error');
-  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app';
+  const safeNext = sanitizeNextPath(next);
   const baseOrigin = requestOrigin(request);
 
   if (oauthErr) {

@@ -87,7 +87,14 @@ func docxText(ctx context.Context, ra io.ReaderAt, size int64) Result {
 			}
 		case xml.CharData:
 			if inText {
-				para.Write(t)
+				rem := MaxText - c.b.Len() - para.Len() + 1
+				if rem > 0 {
+					if len(t) > rem {
+						para.Write(t[:rem])
+					} else {
+						para.Write(t)
+					}
+				}
 			}
 		}
 	}

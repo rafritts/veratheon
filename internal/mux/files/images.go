@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"syscall"
 	"time"
 )
 
@@ -66,10 +67,15 @@ func (im *Images) ensureDir() (string, error) {
 		return "", err
 	}
 	st, err := os.Lstat(im.dir)
-	if err != nil || !st.IsDir() {
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 		return "", httpErr(http.StatusInternalServerError, "The image directory is not safe to use", nil)
 	}
-	_ = os.Chmod(im.dir, 0o700)
+	if raw, ok := st.Sys().(*syscall.Stat_t); ok && int(raw.Uid) != os.Getuid() {
+		return "", httpErr(http.StatusInternalServerError, "The image directory is not owned by this user", nil)
+	}
+	if err := os.Chmod(im.dir, 0o700); err != nil {
+		return "", httpErr(http.StatusInternalServerError, "Could not secure the image directory", nil)
+	}
 	return filepath.EvalSymlinks(im.dir)
 }
 
@@ -149,6 +155,7 @@ func (im *Images) Handle(w http.ResponseWriter, r *http.Request) error {
 
 	b, _ := json.Marshal(map[string]any{"path": dst, "type": mime, "size": len(buf)})
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusCreated)
 	_, _ = w.Write(b)
 	return nil

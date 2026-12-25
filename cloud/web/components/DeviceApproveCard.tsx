@@ -1,14 +1,43 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, Terminal } from 'lucide-react';
+
+type DevicePreview = {
+  host_id: string;
+  host_name: string;
+  os: string;
+  relinking: boolean;
+  existing_name: string;
+};
 
 export function DeviceApproveCard({ initialCode, email }: { initialCode: string; email: string }) {
   const [code, setCode] = useState(initialCode.toUpperCase());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [approvedHost, setApprovedHost] = useState<string | null>(null);
+  const [preview, setPreview] = useState<DevicePreview | null>(null);
+
+  useEffect(() => {
+    const trimmed = code.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(trimmed)) {
+      setPreview(null);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/device/approve?code=${encodeURIComponent(trimmed)}`)
+      .then(async (r) => (r.ok ? ((await r.json()) as DevicePreview) : null))
+      .then((data) => {
+        if (!cancelled) setPreview(data);
+      })
+      .catch(() => {
+        if (!cancelled) setPreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [code]);
 
   async function onApprove(e: React.FormEvent) {
     e.preventDefault();
@@ -73,6 +102,26 @@ export function DeviceApproveCard({ initialCode, email }: { initialCode: string;
             className="mt-1.5 w-full rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-center font-mono text-lg tracking-widest text-[var(--text-strong)] outline-none focus:border-[var(--accent)]"
           />
         </label>
+
+        {preview && (
+          <div className="rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--dim)]">
+            <div className="flex items-center justify-between gap-2">
+              <span>Machine</span>
+              <span className="font-mono text-[var(--text-strong)]">{preview.host_name}</span>
+            </div>
+            {preview.os && (
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span>Platform</span>
+                <span className="font-mono text-[var(--text)]">{preview.os}</span>
+              </div>
+            )}
+            {preview.relinking && (
+              <p className="mt-1.5 text-[11px] text-[var(--warn)]">
+                Re-linking existing host {preview.existing_name || preview.host_name}. Only approve if you ran <code className="font-mono">veratheon login</code> on this machine.
+              </p>
+            )}
+          </div>
+        )}
 
         {error && (
           <p className="rounded-md border border-[var(--bad)]/40 bg-[var(--bad)]/10 px-3 py-2 text-xs text-[var(--bad)]">

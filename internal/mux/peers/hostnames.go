@@ -155,6 +155,12 @@ func (h *HostNames) Check(header string) string {
 	if !strings.HasSuffix(host, ".ts.net") {
 		return "refused"
 	}
+	h.mu.Lock()
+	freshlyLearned := !h.learnedAt.IsZero() && time.Since(h.learnedAt) < h.timings.Gap
+	h.mu.Unlock()
+	if freshlyLearned {
+		return "refused"
+	}
 	deadline := time.Now().Add(h.timings.Wait)
 	h.mu.Lock()
 	seq := h.askSeq

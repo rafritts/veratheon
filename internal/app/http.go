@@ -56,6 +56,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, msg)
 		return
 	}
+	if status, msg := s.checkTailscaleCaller(r); status != 0 {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		setSecHeaders(w.Header(), nil)
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, msg)
+		return
+	}
 
 	// Peer relay (both HTTP and WebSocket upgrades).
 	if peers.IsPeerRequest(r.URL.Path) {
@@ -63,8 +71,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Unified Streamable HTTP MCP endpoint.
+	// Unified Streamable HTTP MCP endpoint (direct loopback only).
 	if r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+		setSecHeaders(w.Header(), nil)
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Tailscale-User-Login") != "" || !isLoopbackHost(r.Host) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "MCP is available on local loopback only"})
+			return
+		}
+		if r.Header.Get("Origin") != "" && !originMatches(r) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin MCP request refused"})
+			return
+		}
+		if sfs := r.Header.Get("Sec-Fetch-Site"); sfs == "cross-site" || sfs == "same-site" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-site MCP request refused"})
+			return
+		}
 		s.mu.Lock()
 		h := s.mcpHandler
 		s.mu.Unlock()
@@ -78,6 +100,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Local Veratheon workspace storage/blobs signed endpoints.
 	if s.engine != nil && (strings.HasPrefix(r.URL.Path, "/fsstore/") || strings.HasPrefix(r.URL.Path, "/fsblobs/")) {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Cache-Control", "no-store")
+		setSecHeaders(w.Header(), nil)
 		s.engine.Handler().ServeHTTP(w, r)
 		return
 	}
@@ -129,8 +154,18 @@ func originMatches(r *http.Request) bool {
 	if origin == "" || host == "" || origin == "null" {
 		return false
 	}
+	if peers.CanonicalOrigin(origin) == "" {
+		return false
+	}
 	u, err := url.Parse(origin)
 	if err != nil {
+		return false
+	}
+	wantHTTPS := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") || !isLoopbackHost(host)
+	if wantHTTPS && u.Scheme != "https" {
+		return false
+	}
+	if !wantHTTPS && u.Scheme != "http" {
 		return false
 	}
 	return strings.EqualFold(u.Host, host)
@@ -148,21 +183,24 @@ func (s *Server) originAccess(r *http.Request) string {
 	if o == "" {
 		return "foreign"
 	}
-	if s.peers.IsTrusted(o) {
-		return "peer"
-	}
-	s.peers.RefreshOnDemand()
-	if s.peers.IsTrusted(o) {
-		return "peer"
-	}
 	if s.isCloudOrigin(r) && s.hasCloudBrowserToken(r) {
 		return "cloud"
+	}
+	if s.peers.IsTrusted(o) {
+		return "peer"
+	}
+	if u, err := url.Parse(o); err == nil && strings.HasSuffix(strings.ToLower(u.Hostname()), ".ts.net") {
+		s.peers.RefreshOnDemand()
+		if s.peers.IsTrusted(o) {
+			return "peer"
+		}
 	}
 	return "foreign"
 }
 
 func crossSite(r *http.Request, access string) bool {
-	return r.Header.Get("Sec-Fetch-Site") == "cross-site" && access != "peer" && access != "cloud"
+	sfs := r.Header.Get("Sec-Fetch-Site")
+	return (sfs == "cross-site" || sfs == "same-site") && access != "peer" && access != "cloud"
 }
 
 func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
@@ -212,7 +250,7 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 	case "device-settings":
 		s.handleDeviceSettings(w, r)
 	case "host", "peers":
-		s.handleHostOrPeers(w, r, parts)
+		s.handleHostOrPeers(w, r, parts, access)
 	case "push":
 		s.handlePush(w, r, parts, access)
 	case "sessions":
@@ -240,7 +278,7 @@ func (s *Server) handleDeviceSettings(w http.ResponseWriter, r *http.Request) {
 		Settings map[string]hostcfg.SettingValue `json:"settings"`
 	}
 	if err := readJSONBody(r, 64*1024, &body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeBodyErr(w, err, "")
 		return
 	}
 	if machine == "" {
@@ -265,6 +303,18 @@ func readJSONBody(r *http.Request, capBytes int64, dst any) error {
 		return obs.E(obs.BadRequest, "Invalid JSON", err)
 	}
 	return nil
+}
+
+func writeBodyErr(w http.ResponseWriter, err error, fallbackMsg string) {
+	if obs.CodeOf(err) == obs.TooLarge {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "Body too large"})
+		return
+	}
+	msg := err.Error()
+	if fallbackMsg != "" {
+		msg = fallbackMsg
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 }
 
 func writeSessionErr(w http.ResponseWriter, err error) {

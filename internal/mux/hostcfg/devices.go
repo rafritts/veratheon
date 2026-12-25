@@ -148,8 +148,8 @@ func (d *DeviceSettings) Put(machine string, incoming map[string]SettingValue) m
 		for k, v := range d.machines {
 			snap.Machines[k] = v
 		}
-		d.mu.Unlock()
 		_ = WriteJSON(d.dir, deviceFile, snap)
+		d.mu.Unlock()
 		return merged
 	}
 	d.mu.Unlock()

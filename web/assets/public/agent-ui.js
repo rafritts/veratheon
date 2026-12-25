@@ -15,6 +15,7 @@ import { show, hide, shown } from './motion.js';
 import { crossfade } from './flip.js';
 import { haptic } from './press.js';
 import { icon } from './icon.js';
+import { classifyLink, displayAddress } from './links.js';
 
 const NOTE_MS = 4500;      // how long an attribution stays
 const MESSAGE_MS = 7000;   // a message (notify op=toast) is there to be read
@@ -118,10 +119,12 @@ export function linkCard({ url, copy, label }, who) {
   const c = card(id, who, url ? 'offers a link' : 'offers text to copy');
   if (label) c.append(el('div', 'agent-card-label', label));
   if (url) {
-    c.append(el('div', 'agent-card-url', url));
+    const target = classifyLink(url);
+    if (!target || target.kind !== 'web') return;
+    c.append(el('div', 'agent-card-url', displayAddress(target.url)));
     c.append(actions(
       btn('Dismiss', '', () => dropCard(c)),
-      btn('Open', 'primary', () => { window.open(url, '_blank', 'noopener,noreferrer'); dropCard(c); }),
+      btn('Open', 'primary', () => { window.open(target.url, '_blank', 'noopener,noreferrer'); dropCard(c); }),
     ));
   } else {
     c.append(el('pre', 'agent-card-copy', copy));

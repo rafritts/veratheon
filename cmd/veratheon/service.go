@@ -304,7 +304,7 @@ func cmdLogs(args []string) error {
 	if *follow {
 		tArgs = append(tArgs, "-f")
 	}
-	tArgs = append(tArgs, lf)
+	tArgs = append(tArgs, "--", lf)
 	cmd := exec.Command("tail", tArgs...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
