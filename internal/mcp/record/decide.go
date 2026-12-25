@@ -17,9 +17,8 @@ import (
 // rows of a table of over 100 rows is risky.
 const riskyFloor = 100
 
-// risks lists why the call is risky, in a bot's words; none means it is
-// not. The rule is Proposed in VERATHEON_APP.md ("Risky changes"): an
-// UPDATE or DELETE with no WHERE that changes any row, a change to more
+// risks lists why the call is risky, in plain words; none means it is
+// not: an UPDATE or DELETE with no WHERE that changes any row, a change to more
 // than half the rows of a table of over 100 rows, or a drop of a table or
 // a column.
 func risks(p plan, ex *execution, tables []tableChanges) ([]string, error) {

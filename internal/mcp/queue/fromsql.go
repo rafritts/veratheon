@@ -14,8 +14,7 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// fromSQLArg turns rows into items in one call: a sweeper built items=
-// by hand from a query's result.
+// fromSQLArg turns query rows into queue items in a single call.
 var fromSQLArg = verb.Arg{Name: "from_sql", Type: verb.String, Summary: "Instead of items=: one SELECT, up to 100 rows, an item per row. Column id is the key (table/id from one table, with #table/id in the payload), title the title, the rest the payload as JSON. An id already added adds nothing."}
 
 // fromSQL runs the select of queue op=add from_sql= and makes an item of

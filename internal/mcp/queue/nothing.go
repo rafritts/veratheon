@@ -76,10 +76,9 @@ func (s *session) allForNow(ctx context.Context, c store.QueueCounts) (answer.An
 }
 
 // elsewhere is what of the queue is in other states than ready, as an
-// empty take says it: items others hold, later ones, the stuck pile.
-// Who holds the taken items and the wait= that reaches the soonest lapse
-// are said, the wait only when waitHint: a vetter had no way to wait for a
-// teammate's lease to lapse.
+// empty take says it: items held, delayed items, and the stuck pile.
+// Who holds taken items and the wait= that reaches the soonest lapse
+// are included when waitHint is set so a caller can wait for a lease to lapse.
 func (s *session) elsewhere(ctx context.Context, c store.QueueCounts, waitHint bool) (string, error) {
 	now := s.tx.Now
 	var parts []string

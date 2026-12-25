@@ -72,9 +72,7 @@ func TestRowsLeftOutAreNamedInTheFirstLine(t *testing.T) {
 	has(t, a, "only "+shown+" rows fit in one answer")
 }
 
-// The profile is over the rows the query selects, where and all, and says
-// so: the sweeper read a whole-table count of empty phones as being about
-// its filtered rows.
+// The profile covers the rows the query selects (including WHERE filters) and says so.
 func TestTheProfileIsOfTheQuerysRows(t *testing.T) {
 	e := newEnv(t)
 	metro(t, e, 300)

@@ -1,6 +1,5 @@
-// Package record is the record verb: a bot works with tables in SQL,
-// safely. See VERATHEON_APP.md section 6 ("Running a bot's SQL") and, in
-// section 5, "Concurrent writers", "Risky changes" and "History of data".
+// Package record is the record verb: safe SQLite SQL queries and writes
+// with concurrency checks, risk guards, and row/schema undo history.
 //
 // SQL is an argument, not an interface. Every statement is checked by the
 // authorizer (internal/sqlguard) while SQLite prepares it; it runs under a

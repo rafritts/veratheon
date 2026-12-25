@@ -11,7 +11,7 @@ import (
 	"github.com/rafritts/veratheon/internal/obs"
 )
 
-// The example in VERATHEON_APP.md, "The status block", character for character.
+// Golden example of the rendered status block format.
 const docExample = `── veratheon ───────────────────────────────────
   did:        note edit  finance/reports/q3-summary  (version 7)
   where:      area finance-reports · custodian finance-bot

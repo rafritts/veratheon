@@ -130,15 +130,14 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return 0
 }
 
-// files is the inputs to read: the explicit ones, or the app's and the web
-// app's log files relative to the repo root.
+// files is the inputs to read: the explicit ones, or the app's log file
+// relative to the repo root.
 func (o *Options) files() []string {
 	if len(o.Files) > 0 {
 		return o.Files
 	}
 	return []string{
 		filepath.Join(o.Root, "var", "log", "app.jsonl"),
-		filepath.Join(o.Root, "..", "veratheon-web", "var", "log", "web.jsonl"),
 	}
 }
 

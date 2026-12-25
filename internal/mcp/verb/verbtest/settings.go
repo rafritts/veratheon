@@ -9,10 +9,8 @@ import (
 	"github.com/rafritts/veratheon/internal/store"
 )
 
-// Settings stands in for Supabase's workspace settings functions
-// (veratheon-supabase, migration 20261126000024), keeping just enough
-// state to answer as they do. Calls counts the calls that change
-// something, so a test can see a dry run made none.
+// Settings is an in-memory workspace settings stub for tests. Calls counts
+// the calls that change something, so a test can see a dry run made none.
 type Settings struct {
 	mu       sync.Mutex
 	Now      func() time.Time

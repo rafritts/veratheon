@@ -9,8 +9,7 @@ import (
 )
 
 // LogKept is how long v_log keeps each call in detail. Older rows are
-// folded into v_log_daily and removed (VERATHEON_APP.md, "What watch
-// shows").
+// folded into v_log_daily and removed.
 const LogKept = 90 * 24 * time.Hour
 
 // MetaLogFolded is the v_meta key holding the UTC day the log was last
@@ -34,8 +33,7 @@ const foldSelect = `SELECT substr(at, 1, 10), coalesce(principal_id, ''),
 	FROM v_log WHERE at < ? GROUP BY 1, 2`
 
 // HistoryKept is how long row history, the statement text of changes,
-// exports and spent confirmation codes are kept (VERATHEON_APP.md "History
-// of data": 90 days). Changes of shape are kept for good: a dropped table
+// exports and spent confirmation codes are kept (90 days). Changes of shape are kept for good: a dropped table
 // is found through them.
 const HistoryKept = 90 * 24 * time.Hour
 

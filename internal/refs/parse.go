@@ -1,7 +1,6 @@
 // Package refs finds and resolves the references a note can carry: @ for a
-// bot or a group, # for data (a note or a doc, a range of its lines, a
-// version of it, a change between two versions, a table, a row). See ARCHITECTURE.md "References" and VERATHEON_APP.md
-// "References in notes".
+// party (@tyrant, @human), # for data (a note or a doc, a range of its lines, a
+// version of it, a change between two versions, a table, a row).
 //
 // Parsing knows only the syntax. Whether #finance/q3 is a note or a row of
 // a table named finance is decided by Resolve, from what exists.

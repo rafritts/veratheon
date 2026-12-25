@@ -12,11 +12,10 @@ import (
 	"github.com/rafritts/veratheon/internal/workspace"
 )
 
-// Before a failing bot is offered issue op=open, the fail looks for an
+// Before a failing caller is offered issue op=open, the fail looks for an
 // open issue that already concerns the item: one opened from it, one its
 // reason names, one that references the item or a row its payload
-// references, or one whose text names its key. Otherwise two vetters
-// were offered issue op=open for leads whose issues were already open.
+// references, or one whose text names its key, avoiding duplicate issues.
 
 var issueRef = regexp.MustCompile(`#issues/(\d+)`)
 

@@ -7,7 +7,7 @@ import (
 	"github.com/rafritts/veratheon/internal/limits"
 )
 
-// Limits is the limits page: every limit a bot can meet, rendered from
+// Limits is the limits page: every limit an agent can meet, rendered from
 // internal/limits so it cannot drift from the constants the code enforces.
 func Limits() string {
 	var b strings.Builder
@@ -45,19 +45,12 @@ func Limits() string {
 	return strings.TrimSpace(b.String())
 }
 
-// QueueThroughputNote is the guidance on queue throughput, from
-// test/faults/queuemeasure_test.go (one bot taking and finishing five at a
-// time) and the write times measured against Tigris in ARCHITECTURE.md.
-const QueueThroughputNote = "Every take, finish, add and fail is one write, and every write stores the whole workspace file, so what a workspace carries " +
-	"depends on its size, not on how many bots work. Measured with one bot taking five and finishing five per pair of calls: " +
-	"about 125 items a second on a 1 MB file and about 3 a second on a 250 MB file against local storage; against hosted storage a write " +
-	"takes about 0.2 seconds at 1 MB and 4 seconds at 250 MB. Plan for about 2,000 items an hour through a workspace of 250 MB, and " +
-	"15,000 to 45,000 an hour under 10 MB, taking and finishing five at a time. One item per call carries a fifth of that. " +
-	"More bots do not add throughput: their writes wait in line, and a take that waits too long is refused workspace_busy, to be sent again."
-
-// PlanCapsNote is what the page and GET /v1/limits say of the plan's caps.
-const PlanCapsNote = "Set by the workspace's plan, and not stated here. A workspace with no plan is held to the service's caps for one: the Starter plan's, on the hosted service. " +
-	"The human sees the plan's caps and the use of each on the website's usage page."
+// QueueThroughputNote is the guidance on queue throughput for local SQLite
+// workspace storage (taking and finishing items in small batches per call).
+const QueueThroughputNote = "Every take, finish, add and fail is one write, and every write stores the whole workspace file, so throughput " +
+	"depends on workspace size. Measured taking five and finishing five per pair of calls against local storage: " +
+	"about 125 items a second on a 1 MB file and about 3 a second on a 250 MB file. " +
+	"Batch several items per take and finish call rather than one at a time, and keep large finished datasets archived or pruned."
 
 // Value is a limit's value as the page states it: "512 KB (524288
 // bytes)", "2,000", "5 seconds".

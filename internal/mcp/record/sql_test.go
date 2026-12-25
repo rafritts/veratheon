@@ -192,11 +192,9 @@ func nocut(t *testing.T, a interface{ Render() string }) {
 	}
 }
 
-// A vetter read a 40-row table whose notes column held the
-// decisive fact at the end of each value ("Asked not to be contacted by
-// sales"). A named column is never left out, text is whole while the
-// answer fits, and past the budget the longest values are cut evenly,
-// each cut row named with the call that reads it whole.
+// A named column is never left out, text stays whole while the answer fits,
+// and past the budget the longest values are cut evenly, each cut row named
+// with the call that reads it whole.
 func TestLongTextIsWholeWhileTheAnswerFits(t *testing.T) {
 	e := newEnv(t)
 	want(t, e.sql(e.tyrant, `CREATE TABLE fin_biz (id INTEGER PRIMARY KEY, name TEXT, district TEXT, phone TEXT, email TEXT, website TEXT, owner TEXT, notes TEXT)`, "request_id", "c"), obs.OK)

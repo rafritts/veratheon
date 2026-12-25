@@ -1,6 +1,5 @@
 // Package rules is the Rule: what must be true of what is stored in a
-// folder, a table or an area (ARCHITECTURE.md "The three words" and
-// section 3, VERATHEON_APP.md "Rules and declarations").
+// folder, a table or an area.
 //
 // A Rule is one of a small, closed set of kinds, each checked by plain
 // deterministic code over what is about to be stored: no code from a bot,

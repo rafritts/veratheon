@@ -2,7 +2,7 @@
 // human add items to, take items from under a lease, finish, fail, and pass
 // on to the next queue in the same call. Every item keeps its whole journey.
 // Nobody is woken: the agent learns there is work from its briefing and
-// queue op=list. See VERATHEON_APP.md section 5, "Queues".
+// queue op=list.
 //
 // Every write uploads the whole workspace file, so a take that finds
 // nothing, an add whose keys are all there, a repeated finish and a take

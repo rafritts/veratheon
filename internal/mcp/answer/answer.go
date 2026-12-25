@@ -11,9 +11,6 @@
 //     sent as they are on next:, and shapes holding a … to replace on
 //     fill in:;
 //   - the same answer is always the same text.
-//
-// See VERATHEON_APP.md section 5: "Every answer offers the next moves", "The
-// status block" and "Spending no tokens".
 package answer
 
 import (

@@ -94,7 +94,7 @@ func (l *Lock) Take(ctx context.Context, workspaceID, holder string, d time.Dura
 	return got == holder, err
 }
 
-// Claim behaves as claim_lock in veratheon-supabase.
+// Claim acquires or queues for the workspace lock for holder until now+d.
 func (l *Lock) Claim(ctx context.Context, workspaceID, holder string, d time.Duration, want bool) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -1,5 +1,4 @@
 // Package host keeps this machine's disposable copies of workspace files.
-// See VERATHEON_APP.md section 7, "Local layout", and section 8.
 //
 // On disk: <Dir>/<workspace id>/workspace.sqlite and, beside it, etag.
 // workspace.sqlite is only ever a file the store accepted at the etag

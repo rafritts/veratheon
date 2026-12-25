@@ -1,6 +1,6 @@
 // Package lineage stores and reads what an item was made from: other
-// items, pointers to things that live elsewhere, or a line of plain text
-// (ARCHITECTURE.md section 3, "Lineage"). It is best-effort: a source that
+// items, pointers to things that live elsewhere, or a line of plain text.
+// It is best-effort: a source that
 // names nothing is kept as text and said so, never refused.
 //
 // Both the source verb and note op=write sources=[…] declare through

@@ -121,9 +121,8 @@ func TestHolder(t *testing.T) {
 	}
 }
 
-// The reservation mirrors claim_lock in veratheon-supabase
-// (supabase/tests/lock_claim.test.sql): a waiter that wants the lock is
-// next, the holder is told, and the lock names whom it is kept for.
+// Reservation semantics: a waiter that wants the lock is next, the holder
+// is told, and the lock names whom it is kept for.
 func TestClaimReserves(t *testing.T) {
 	ctx := context.Background()
 	c := NewClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))

@@ -249,8 +249,7 @@ func (s *session) itemBlock(ctx context.Context, it store.QueueItem, parentMax i
 	if it.Title != "" {
 		fmt.Fprintf(&b, "  title: %s\n", it.Title)
 	}
-	// Said before the work, not only by a fail afterwards: two vetters
-	// spent an issue op=list to learn the fault was already reported.
+	// Surface already-open issues upfront on take, not only on fail afterwards.
 	known, err := reported(ctx, tx, it)
 	if err != nil {
 		return "", false, err

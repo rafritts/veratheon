@@ -1,6 +1,5 @@
 // Package note is the note verb: Markdown working material, every version
-// kept. See VERATHEON_APP.md section 5, "Editing a note", "Knowing whether
-// something changed", "Concurrent writers" and "History of data".
+// kept.
 //
 // Every change answers with the status block; every read with where it is,
 // who changed it recently and the calls that make sense next. Nothing long

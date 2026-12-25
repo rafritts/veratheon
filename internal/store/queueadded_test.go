@@ -13,7 +13,7 @@ func TestAddedQueueCountsAndSentBackItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
-	for _, q := range []string{"vetting", "outreach", "writing"} {
+	for _, q := range []string{"review", "outreach", "writing"} {
 		if err := InsertQueue(ctx, conn, Queue{Name: q, LeaseMinutes: 30, Attempts: 2, CreatedBy: "p_keeper", CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
@@ -35,22 +35,22 @@ func TestAddedQueueCountsAndSentBackItems(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	v1, v2 := add("vetting", "p_sales", 0), add("vetting", "p_sales", 0)
-	add("vetting", "p_sales", 0)
+	v1, v2 := add("review", "p_sales", 0), add("review", "p_sales", 0)
+	add("review", "p_sales", 0)
 	set(v1, "done", time.Time{})
 	set(v2, "taken", now.Add(-time.Minute)) // lapsed: waiting again
-	o1 := add("outreach", "p_vetter", v1)
-	o2 := add("outreach", "p_vetter", v1)
+	o1 := add("outreach", "p_tyrant", v1)
+	o2 := add("outreach", "p_tyrant", v1)
 	set(o1, "done", time.Time{})
 	set(o2, "done", time.Time{})
-	add("vetting", "p_writer", o1) // o1 sent back to vetting
+	add("review", "p_writer", o1)  // o1 sent back to review
 	add("writing", "p_writer", o2) // o2 passed on, not back
 
 	got, err := AddedQueueCounts(ctx, conn, now, "p_sales")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := got["vetting"]; len(got) != 1 || c.Done != 1 || c.Waiting != 2 || c.Taken != 0 {
+	if c := got["review"]; len(got) != 1 || c.Done != 1 || c.Waiting != 2 || c.Taken != 0 {
 		t.Errorf("p_sales added: %+v", got)
 	}
 	back, err := SentBackItems(ctx, conn, []int64{v1, o1, o2})

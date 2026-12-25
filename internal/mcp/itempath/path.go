@@ -99,8 +99,8 @@ func BadChars(p string) bool { return strings.IndexFunc(p, badRune) >= 0 }
 // Mend is a path's refused value slugged, for the refusal's fix: lower
 // cased, spaces to -, other characters a path may not hold dropped, runs
 // of - made one ("general/Outreach: Kestrel" → general/outreach-kestrel).
-// A closer refused for the colon in "Outreach: Kestrel Couriers" was shown
-// path=general/plan, unrelated to what it sent (trial 19).
+// Returning a mended path close to the caller's input avoids generic
+// placeholder examples in refusal hints.
 func Mend(v any) (string, bool) {
 	s, ok := v.(string)
 	if !ok {

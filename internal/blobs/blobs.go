@@ -1,6 +1,5 @@
 // Package blobs declares what the service needs from blob storage: the
-// bytes of docs, which live outside the workspace file (ARCHITECTURE.md
-// section 3, VERATHEON_SUPABASE.md section 6). Like internal/storage it is
+// bytes of docs, which live outside the workspace file. Like internal/storage it is
 // shared by several consumers (the doc verb, the orphan sweep, the human
 // API's blob listing), so the interface lives here with its adapters:
 //

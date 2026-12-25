@@ -12,8 +12,7 @@ import (
 // line. Stale is read from structure, never guessed from prose: an
 // archived area; a folder named as an archive (archive/, old material's
 // usual home); a note a reference marks replaced ("replaced by #x" in it,
-// or "replaces #it" in another note: VERATHEON_APP.md,
-// "References in notes"); a drafts folder, which ranks a little lower and
+// or "replaces #it" in another note); a drafts folder, which ranks a little lower and
 // is not stale.
 
 // Stale factors: what a stale hit's rank is multiplied by.

@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// The pattern ops.events holds statement_shape to (veratheon-supabase,
-// ops_schema migration).
+// Pattern enforced on redacted statement_shape values in operational events.
 var opsShape = regexp.MustCompile(`^([A-Z_]+|[tcv][0-9]+|\$?[0-9]+|[][ ,.;()*=<>!?+/|:%~^&@#{}-]|…)*$`)
 
 func TestStatementShapeForEvents(t *testing.T) {

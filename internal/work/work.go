@@ -2,7 +2,7 @@
 // item stands at a moment, what a lapse, a failure or a finish leaves it as,
 // and who may still finish it. Leases lapse lazily: nothing sweeps, a read
 // computes the state with Effective, and the next write on the queue
-// records it. See VERATHEON_APP.md section 5, "Queues".
+// records it.
 package work
 
 import "time"

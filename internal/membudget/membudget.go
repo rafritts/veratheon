@@ -1,7 +1,6 @@
-// Package membudget admits work against the memory of the machine it runs
-// on (VERATHEON_APP.md section 6, "The machine's memory"). The service runs
-// on 512 MB machines, and everything it admits at one moment must fit with
-// room to spare, by construction rather than by hoping the garbage
+// Package membudget admits work against the memory budget of the process,
+// ensuring concurrent workspace operations stay bounded by construction
+// rather than by hoping the garbage
 // collector keeps up:
 //
 //   - SQLite's memory is a fixed arena (sqlite.HeapBytes), which it can

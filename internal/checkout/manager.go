@@ -5,7 +5,7 @@
 // that copy on the condition that the stored file has not changed, and only
 // then answer. If the upload is refused, another machine got there first:
 // the working copy is thrown away and the same writes are applied again on
-// top of the newer file. See VERATHEON_APP.md section 7.
+// top of the newer file.
 //
 // Two invariants, which every change to this package must keep:
 //

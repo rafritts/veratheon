@@ -15,8 +15,7 @@ import (
 )
 
 // A queue's description says what done means; a cut that ends mid-word
-// changes what it says: "done means … with a ver" left the vetters
-// guessing. So it is shown whole where it is acted on, and cut
+// changes what it says. So it is shown whole where it is acted on, and cut
 // only at a sentence end, with the call that shows it whole.
 
 // takeDescBytes is how much of a description a take shows: every
@@ -104,9 +103,8 @@ func shortDescription(name, desc string, n int) string {
 
 // plateDescription is shortDescription for the plate, where a taker
 // decides what to do before any take: a cut keeps the references the cut
-// part held ("(also #sales/vetting-checklist)"), up to four: the checklist
-// a vetter had to follow was once named past the cut,
-// and two vetters each spent a find on it. References written as a number
+// part held ("(also #sales/checklist)"), up to four, so checklists named
+// past the cut stay visible without an extra find call. References written as a number
 // in a table ("#14 in leads") are left out: they are not known to name
 // anything until resolved.
 func plateDescription(name, desc string, n int) string {
@@ -134,7 +132,7 @@ func plateDescription(name, desc string, n int) string {
 }
 
 // lastAdded is when an empty queue last had work and how much it ever
-// had: "last added 11:06 UTC by @sweeper, 13 in all". Without it, a bot
+// had: "last added 11:06 UTC by @tyrant, 13 in all". Without it, an agent
 // finding a queue empty could not tell a drained queue from one
 // nobody had fed.
 func lastAdded(ctx context.Context, tx *workspace.Tx, people *roster.People, name string) (string, error) {

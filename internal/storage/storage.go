@@ -1,9 +1,9 @@
 // Package storage declares what the service needs from an object store and
 // from the lock, and nothing else. Adapters live in sub-packages:
 //
-//	storage/s3store    Tigris and any S3-compatible store
+//	storage/fsstore    local filesystem workspace store under ~/.veratheon/
 //	storage/memstore   in-memory, with fault injection, for tests
-//	storage/supalock   the lock in Supabase
+//	storage/fslock     local filesystem lock under ~/.veratheon/
 //	storage/memlock    in-memory lock for tests
 //
 // The whole safety argument of Veratheon rests on one method here: Put with
@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// Keys in the bucket. See VERATHEON_APP.md section 7, "Layout in Tigris".
+// Object keys for a workspace's live SQLite file and history copies.
 func CurrentKey(workspaceID string) string { return "workspaces/" + workspaceID + "/current.sqlite" }
 
 // HistoryKind is one of the retained-copy prefixes.
@@ -117,8 +117,7 @@ type ObjectStore interface {
 
 // Lock is the lock between machines: one holder per workspace, with a hold
 // that lapses on its own. The holder is the one machine that writes the
-// workspace; a machine that is refused learns who holds it and hands the
-// call there (VERATHEON_APP.md section 7, "The lock"). It is not what keeps
+// workspace; a caller that is refused learns who holds it. It is not what keeps
 // data safe, so every failure to reach it is reported as
 // obs.LockUnreachable and the caller carries on without it.
 type Lock interface {

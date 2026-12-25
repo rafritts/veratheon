@@ -5,19 +5,18 @@ import (
 	"testing"
 )
 
-// The plate cut a queue's "done means" before the
-// checklist a taker had to follow, and two vetters each spent a find on
-// it. A cut keeps the references the cut part held.
+// A plate cut preserves references that appeared past the truncation point
+// so callers do not need an extra find call to locate referenced checklists.
 func TestAPlateDescriptionKeepsTheReferencesItCuts(t *testing.T) {
-	long := "One item per lead to vet: a business from sales_metro_businesses that @sweeper thinks could use Halyard. " +
-		"Added only by @sweeper, keyed by business id, with the id and why it looks like a lead in the payload. " +
-		"Vet against #sales/vetting-checklist and report data problems to @ops, as #library/data-problems-go-to-ops says. Row #14 in sales_metro_businesses is an example."
-	got := plateDescription("vetting", long, plateDoneMeans)
-	want := " (also #sales/vetting-checklist, @ops, #library/data-problems-go-to-ops) (whole: queue op=read queue=vetting)"
+	long := "One item per lead to review: a business from sales_metro_businesses that @tyrant flagged as a candidate. " +
+		"Added only by @tyrant, keyed by business id, with the id and why it looks like a lead in the payload. " +
+		"Check against #sales/review-checklist and report data problems to @human, as #library/data-problems says. Row #14 in sales_metro_businesses is an example."
+	got := plateDescription("review", long, plateDoneMeans)
+	want := " (also #sales/review-checklist, @human, #library/data-problems) (whole: queue op=read queue=review)"
 	if !strings.HasSuffix(got, want) {
 		t.Errorf("got %q\nwant it to end %q", got, want)
 	}
-	if strings.Count(got, "@sweeper") != 1 {
+	if strings.Count(got, "@tyrant") != 1 {
 		t.Errorf("a reference already shown is named again: %q", got)
 	}
 
@@ -36,12 +35,12 @@ func TestAPlateDescriptionKeepsTheReferencesItCuts(t *testing.T) {
 // hanging before the kept references. A sentence end inside brackets is
 // not a place to cut.
 func TestADescriptionIsNotCutInsideBrackets(t *testing.T) {
-	desc := "One item per lead from sales_metro_businesses, added by @sweeper with key=biz-<id>, title '<business name> (#<id> in sales_metro_businesses)' and payload holding the id (look the row up; it may change). Only @vetters take. Vet against #sales/vetting-checklist: write each of the three answers."
-	got := plateDescription("vetting", desc, plateDoneMeans)
+	desc := "One item per lead from sales_metro_businesses, added by @tyrant with key=biz-<id>, title '<business name> (#<id> in sales_metro_businesses)' and payload holding the id (look the row up; it may change). Check against #sales/review-checklist: write each of the three answers."
+	got := plateDescription("review", desc, plateDoneMeans)
 	if strings.Contains(got, "row up; (") || strings.Contains(got, "row up;  (") {
 		t.Errorf("cut inside brackets: %q", got)
 	}
-	if !strings.Contains(got, "#sales/vetting-checklist") {
+	if !strings.Contains(got, "#sales/review-checklist") {
 		t.Errorf("the cut part's reference is lost: %q", got)
 	}
 	t.Log(got)

@@ -154,8 +154,7 @@ const (
 // Universal are the arguments every op of every verb accepts. A door reads
 // them itself and does not pass them to Build. They are in every tool's
 // schema, because clients need that, by name and type; the server
-// instructions explain them once. See
-// ARCHITECTURE.md section 5.
+// instructions explain them once.
 var Universal = []Arg{
 	{Name: "request_id", Type: String, Summary: "Retry key."},
 	{Name: "dry_run", Type: Boolean, Summary: "Preview only."},

@@ -1,7 +1,5 @@
-// Package ruleop is library op=rule: the librarian adds, lists and removes
-// Rules (VERATHEON_APP.md "Rules and declarations"). It is one op with an
-// action argument, because the design lists one library op for Rules; the
-// library verb includes Op in its list of ops.
+// Package ruleop is library op=rule: adds, lists and removes workspace Rules.
+// It is one op with an action argument; the library verb includes Op in its list of ops.
 //
 // Adding a Rule never rewrites or refuses what is already stored: it
 // reports which existing notes would break it, so the librarian knows what

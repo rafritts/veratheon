@@ -15,8 +15,7 @@ import (
 )
 
 // library op=recover brings a table, or one row, back as it was at a time
-// without restoring the whole workspace (VERATHEON_APP.md "History of
-// data"). A table that exists is rebuilt from row history, into a new
+// without restoring the whole workspace. A table that exists is rebuilt from row history, into a new
 // table beside it or, confirmed, in place; a row is put back from row
 // history; a dropped table comes back from the marked copy kept just
 // before the drop, which is fetched from the store into a scratch file

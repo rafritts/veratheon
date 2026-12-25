@@ -14,8 +14,7 @@ import (
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// Run-time limits for a connection running a bot's SQL (VERATHEON_APP.md
-// section 6, "The limits").
+// Run-time limits for a connection running workspace SQL.
 const (
 	// MaxStatementBytes is the longest statement text a bot may send.
 	MaxStatementBytes = limits.StatementBytes
@@ -175,9 +174,7 @@ func (b busySaid) Say() string {
 		" SQL calls, the most it runs at once. Nothing was done; send the same call again in a few seconds."
 }
 
-// The limits on one statement of a bot's, set by LimitStatement around
-// each one. Each is chosen, not left to chance; VERATHEON_APP.md section 6,
-// "The limits", says why for each.
+// Per-statement SQLite limits set by LimitStatement around each caller query.
 var statementLimits = []struct{ id, val int }{
 	// The longest string or blob a statement may build or read, and the
 	// longest row it may store. SQLite's default is 1 GB.

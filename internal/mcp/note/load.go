@@ -21,8 +21,7 @@ import (
 // nothing, shaped like record op=load: a first call with size= returns an
 // upload address, the second loads the file. Every note goes through what
 // note op=write mode=create does, by the same code (fields.go, session,
-// propose, check, keep); see VERATHEON_APP.md section 5, "Loading many
-// notes".
+// propose, check, keep).
 
 // loadLimit is the time one load may run. A variable only so tests can
 // shorten it.

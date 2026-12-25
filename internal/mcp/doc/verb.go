@@ -1,7 +1,5 @@
 // Package doc is the doc verb: formal products (a PDF, a docx, a report)
-// whose bytes are a blob and whose text is extracted on filing. See
-// VERATHEON_APP.md section 5, "Spending no tokens", "Docs and blob bytes",
-// "Concurrent writers" and "History of data".
+// whose bytes are a blob and whose text is extracted on filing.
 //
 // A small doc is filed in one call with its bytes inline. A large one is
 // uploaded straight to blob storage between begin and commit, so its bytes

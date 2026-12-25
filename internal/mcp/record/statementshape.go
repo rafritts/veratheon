@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// StatementShape is the shape of SQL as an operational event may carry it
-// (VERATHEON_APP.md section 11): keywords in capitals, every identifier
+// StatementShape is the redacted shape of SQL as an operational event may carry it:
+// keywords in capitals, every identifier
 // replaced by t1, t2 (tables) or c1, c2 (anything else), every literal by ?,
 // and punctuation kept. No name and no value a bot wrote survives, so it can
 // leave the workspace. It reuses the tokenizer that splits statements, and

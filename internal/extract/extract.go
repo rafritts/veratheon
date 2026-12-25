@@ -1,6 +1,5 @@
-// Package extract reads the text out of a doc's bytes, so a bot can read
-// and search a doc without downloading and parsing it (ARCHITECTURE.md
-// section 5, "Docs are readable as text").
+// Package extract reads the text out of a doc's bytes, so an agent can read
+// and search a doc without downloading and parsing it.
 //
 // Plain text, Markdown, CSV and JSON are taken as they are. PDF is read
 // with github.com/ledongthuc/pdf (BSD-3-Clause, pure Go); docx is a zip of
