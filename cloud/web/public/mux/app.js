@@ -27,7 +27,7 @@ import { applyStop, duration } from './motion.js';
 import { initPress, haptic, hapticsSupported } from './press.js';
 import { renderStatus } from './status.js';
 import { initTheme, onTheme, terminalTheme, terminalVars, token, bindToggle } from './theme.js';
-import { planLineEdit, editorUnits, editorKey, editorKnown, TtyWatch } from './inline.js';
+import { planLineEdit, editorUnits, editorKey, editorKnown, normalizeTerminalPunctuation, TtyWatch } from './inline.js';
 import { typingMode, pastesInline, isAuto, agentInCharge, AgentFollower } from './typing.js';
 import { SessionChoices } from './session-choice.js';
 import { History } from './history.js';
@@ -543,7 +543,7 @@ function connect() {
     // Text typed into the inline field while there was no connection is kept and sent once
     // the session's screen comes (the session is listening by then); otherwise tracking
     // starts on a fresh line.
-    flushOnSeed = inlineInput.value.replace(/\n/g, '') !== inlineShadow;
+    flushOnSeed = normalizeTerminalPunctuation(inlineInput.value.replace(/\n/g, '')) !== inlineShadow;
     if (!flushOnSeed) inlineReset();
     // Stay in 'connecting' until the seed arrives so the bar never shows green while the
     // previous session's pixels are still on screen.
@@ -1237,6 +1237,9 @@ function setCtrl(on) {
 
 term.onData((data) => {
   lastRawKeyAt = performance.now();
+  if (data.length <= 4 && !data.startsWith('\x1b') && /[\u2018-\u201F]/.test(data)) {
+    data = normalizeTerminalPunctuation(data);
+  }
   if (ctrlArmed) {
     const c = ctrlify(data);
     setCtrl(false);
@@ -1409,7 +1412,7 @@ inlineInput.addEventListener('input', () => {
 // Send what the field holds beyond what was already sent. False if there was nothing to send
 // or it could not be sent.
 function inlineFlush() {
-  const next = inlineInput.value.replace(/\n/g, '');
+  const next = normalizeTerminalPunctuation(inlineInput.value.replace(/\n/g, ''));
   if (next === inlineShadow) return false;
   // Cursor moves count what the program's line editor counts (inline.js).
   const units = editorUnits(findSession(currentKey));

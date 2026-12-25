@@ -21,6 +21,16 @@
 
 export const UNITS = ['grapheme', 'readline', 'codepoint'];
 
+// Mobile/tablet keyboards (especially iOS/iPadOS Smart Punctuation) turn straight quotes into
+// curly quotes (" -> “ ”, ' -> ‘ ’) inside native textareas. In a terminal, curly quotes break
+// shell/code quoting, and on macOS hosts running Antigravity CLI, U+201C (“) and U+2018 (‘)
+// collide with Option+[ / Option+] and accidentally open or switch Agent View.
+export function normalizeTerminalPunctuation(str) {
+  return String(str || '')
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'");
+}
+
 let segmenter = null;
 function graphemes(str) {
   if (typeof Intl === 'undefined' || !Intl.Segmenter) return Array.from(str);
