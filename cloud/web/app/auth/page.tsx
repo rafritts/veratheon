@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { getMfaStatus } from '@/lib/mfa';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AuthForm } from '@/components/AuthForm';
 import { sanitizeNextPath } from '@/lib/validate';
@@ -17,6 +18,10 @@ export default async function AuthPage({
     data: { user },
   } = await supabase.auth.getUser();
   if (user) {
+    const mfa = await getMfaStatus(supabase, user);
+    if (mfa.requiresChallenge) {
+      redirect(`/auth/mfa?next=${encodeURIComponent(safeNext)}`);
+    }
     redirect(safeNext);
   }
 

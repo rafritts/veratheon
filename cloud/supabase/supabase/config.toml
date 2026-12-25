@@ -31,3 +31,7 @@ enable_confirmations = true
 enabled = true
 client_id = "env(GITHUB_VERATHEON_OAUTH_CLIENT_ID)"
 secret = "env(GITHUB_VERATHEON_OAUTH_CLIENT_SECRET)"
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true

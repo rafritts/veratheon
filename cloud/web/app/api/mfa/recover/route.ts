@@ -1,0 +1,95 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  countUnusedRecoveryCodes,
+  getMfaStatus,
+  hashRecoveryCode,
+  normalizeRecoveryCode,
+  setMfaPromptDismissed,
+} from '@/lib/mfa';
+import { checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+/**
+ * Consumes a single-use recovery code for an aal1 user locked out of their
+ * authenticator app, removing their enrolled TOTP factors so they can re-enroll.
+ */
+export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return NextResponse.json({ error: 'Cross-origin request refused' }, { status: 403, headers: NO_STORE });
+  }
+  const ct = req.headers.get('content-type') || '';
+  if (!ct.toLowerCase().includes('application/json')) {
+    return NextResponse.json({ error: 'Expected application/json' }, { status: 415, headers: NO_STORE });
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Sign in first' }, { status: 401, headers: NO_STORE });
+  }
+
+  const ip = clientIPKey(req);
+  if (
+    !checkRateLimit(`mfa-recover-user:${user.id}`, 5, 15 * 60_000) ||
+    !checkRateLimit(`mfa-recover-ip:${ip}`, 15, 15 * 60_000)
+  ) {
+    return NextResponse.json(
+      { error: 'Too many recovery attempts. Wait a few minutes and try again.' },
+      { status: 429, headers: NO_STORE },
+    );
+  }
+
+  const mfa = await getMfaStatus(supabase, user);
+  if (!mfa.hasMfa) {
+    return NextResponse.json({ error: 'Two-factor authentication is not enabled on this account' }, { status: 400, headers: NO_STORE });
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400, headers: NO_STORE });
+  }
+
+  const rawCode = typeof body.code === 'string' ? body.code : '';
+  const normalized = normalizeRecoveryCode(rawCode);
+  if (normalized.length < 8 || normalized.length > 24) {
+    return NextResponse.json({ error: 'Invalid or already-used recovery code' }, { status: 401, headers: NO_STORE });
+  }
+
+  const admin = createAdminClient();
+  const codeHash = hashRecoveryCode(user.id, normalized);
+  const { data: consumed, error: rpcErr } = await admin.rpc('consume_mfa_recovery_code', {
+    p_user_id: user.id,
+    p_code_hash: codeHash,
+  });
+
+  if (rpcErr) {
+    return NextResponse.json({ error: 'Could not verify recovery code' }, { status: 500, headers: NO_STORE });
+  }
+  if (!consumed) {
+    return NextResponse.json({ error: 'Invalid or already-used recovery code' }, { status: 401, headers: NO_STORE });
+  }
+
+  const { data: listed, error: listErr } = await admin.auth.admin.mfa.listFactors({ userId: user.id });
+  if (listErr) {
+    return NextResponse.json({ error: 'Recovery succeeded, but could not reset authenticator factor' }, { status: 500, headers: NO_STORE });
+  }
+
+  for (const factor of listed?.factors ?? []) {
+    if (factor.factor_type === 'totp') {
+      await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: user.id });
+    }
+  }
+
+  // Prompt them to pair their new authenticator right away.
+  await setMfaPromptDismissed(user, false);
+  const remaining = await countUnusedRecoveryCodes(user.id);
+
+  return NextResponse.json({ ok: true, remaining }, { headers: NO_STORE });
+}

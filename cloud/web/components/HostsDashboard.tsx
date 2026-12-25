@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, RefreshCw, Server, Terminal, Trash2 } from 'lucide-react';
+import { ExternalLink, RefreshCw, Server, ShieldAlert, ShieldCheck, Terminal, Trash2 } from 'lucide-react';
 import { CopyButton } from './CopyButton';
 
 export interface HostRow {
@@ -42,7 +43,15 @@ function seenAgo(iso: string): { label: string; online: boolean } {
   return { label: `${Math.floor(diffSec / 86400)}d ago`, online };
 }
 
-export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[]; email: string }) {
+export function HostsDashboard({
+  initialHosts,
+  email,
+  hasMfa = false,
+}: {
+  initialHosts: HostRow[];
+  email: string;
+  hasMfa?: boolean;
+}) {
   const router = useRouter();
   const [hosts, setHosts] = useState<HostRow[]>(initialHosts);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -73,14 +82,27 @@ export function HostsDashboard({ initialHosts, email }: { initialHosts: HostRow[
             Signed in as <span className="font-mono text-[var(--text)]">{email}</span> · Terminals connect directly to your own hosts.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
-        >
-          <RefreshCw className="h-3.5 w-3.5 text-[var(--dim)]" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/app/security"
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+              hasMfa
+                ? 'border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)]'
+                : 'border-[var(--warn)]/40 bg-[var(--warn)]/10 text-[var(--warn)] hover:border-[var(--warn)]'
+            }`}
+          >
+            {hasMfa ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+            {hasMfa ? '2FA on' : '2FA off · Set up'}
+          </Link>
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[var(--dim)]" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {hosts.length === 0 ? (

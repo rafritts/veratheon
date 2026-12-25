@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getMfaStatus, isMfaPromptDismissed } from '@/lib/mfa';
 import { MUX_SHELL_HTML } from '@/lib/mux-template';
 import { requestOrigin } from '@/lib/origin';
 import { validateBrowserToken, validateTailscaleOrigin } from '@/lib/validate';
@@ -118,6 +119,14 @@ export async function GET(
 
   if (!user) {
     return NextResponse.redirect(`${requestOrigin(req)}/auth?next=${encodeURIComponent(`/app/${slug}`)}`);
+  }
+
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa?next=${encodeURIComponent(`/app/${slug}`)}`);
+  }
+  if (!mfa.hasMfa && !(await isMfaPromptDismissed(user.id))) {
+    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa/setup?next=${encodeURIComponent(`/app/${slug}`)}`);
   }
 
   const admin = createAdminClient();

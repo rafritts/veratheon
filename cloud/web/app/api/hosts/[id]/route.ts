@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getMfaStatus } from '@/lib/mfa';
 import { isSameOriginRequest } from '@/lib/validate';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,6 +20,10 @@ export async function DELETE(
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: 'Sign in first' }, { status: 401 });
+  }
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    return NextResponse.json({ error: 'Two-factor authentication required', mfa_required: true }, { status: 403 });
   }
 
   const { id } = await context.params;

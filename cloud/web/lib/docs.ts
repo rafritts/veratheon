@@ -367,8 +367,8 @@ If you never run \`veratheon login\` (and never invoke the \`feedback\` MCP verb
 
 Opening \`https://veratheon.com/app/<slug>\` is protected by three independent layers:
 
-1. **Account Auth & Per-User Slug Scope:** Unauthenticated requests immediately redirect to \`/auth\`. Signed-in requests query \`WHERE user_id = auth.uid() AND slug = <slug>\`. Another user cannot guess or enumerate your slugs, and responses send \`Cache-Control: no-store, private\`.
-2. **Postgres Row Level Security (RLS):** Every table in Supabase enforces \`auth.uid() = user_id\` at the database engine level.
+1. **Account Auth, Optional Authenticator 2FA & Per-User Slug Scope:** Unauthenticated requests immediately redirect to \`/auth\`. When you enable TOTP two-factor authentication (Google Authenticator, 1Password, Apple Passwords, or Authy) under **Security** (\`/app/security\`), new browser sessions must complete an \`aal2\` 6-digit check before opening machines, approving \`veratheon login\` codes, or deleting hosts. Eight hashed one-time backup recovery codes are generated at enrollment so a lost phone never permanently locks you out. Signed-in requests query \`WHERE user_id = auth.uid() AND slug = <slug>\` and send \`Cache-Control: no-store, private\`.
+2. **Postgres Row Level Security (RLS):** Every table in Supabase enforces \`auth.uid() = user_id\` at the database engine level, and restrictive \`aal2\` policies refuse access to \`hosts\` and \`user_preferences\` when an enrolled MFA factor has not been verified in the current session.
 3. **Tailscale WireGuard + Constant-Time Capability Token:** Your host only listens on \`127.0.0.1:8372\` and your private Tailscale interface. Requests arriving with \`Origin: https://veratheon.com\` are rejected with \`403 Forbidden\` unless they present the 256-bit random \`vth_brw_...\` token stored in \`~/.veratheon/cloud.json\`, verified with constant-time comparison. Unlinked hosts reject all cross-origin cloud requests unconditionally.
 
 Running \`veratheon logout\` immediately revokes the cloud token and removes \`~/.veratheon/cloud.json\`; within 2 seconds the host stops trusting \`https://veratheon.com\`.

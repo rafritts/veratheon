@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { getMfaStatus } from '@/lib/mfa';
 import { BrandHeader } from '@/components/BrandHeader';
 import { DeviceApproveCard } from '@/components/DeviceApproveCard';
 
@@ -16,9 +17,14 @@ export default async function DeviceLoginPage({
     data: { user },
   } = await supabase.auth.getUser();
 
+  const next = code ? `/login/device?code=${encodeURIComponent(code)}` : '/login/device';
   if (!user) {
-    const next = code ? `/login/device?code=${encodeURIComponent(code)}` : '/login/device';
     redirect(`/auth?next=${encodeURIComponent(next)}`);
+  }
+
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    redirect(`/auth/mfa?next=${encodeURIComponent(next)}`);
   }
 
   return (

@@ -9,7 +9,7 @@ export function BrandHeader({
   active,
 }: {
   email?: string | null;
-  active?: 'home' | 'app' | 'auth' | 'docs';
+  active?: 'home' | 'app' | 'auth' | 'docs' | 'security';
 }) {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
@@ -68,6 +68,16 @@ export function BrandHeader({
                 }`}
               >
                 Machines
+              </Link>
+              <Link
+                href="/app/security"
+                className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                  active === 'security'
+                    ? 'bg-[var(--panel-2)] text-[var(--text-strong)] border border-[var(--line)]'
+                    : 'text-[var(--dim)] hover:text-[var(--text)]'
+                }`}
+              >
+                Security
               </Link>
               <form action="/auth/signout" method="post">
                 <button

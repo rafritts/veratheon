@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { getMfaStatus, isMfaPromptDismissed } from '@/lib/mfa';
 import { BrandHeader } from '@/components/BrandHeader';
 import { HostsDashboard, type HostRow } from '@/components/HostsDashboard';
 
@@ -15,6 +16,14 @@ export default async function AppDashboardPage() {
     redirect('/auth?next=/app');
   }
 
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    redirect('/auth/mfa?next=/app');
+  }
+  if (!mfa.hasMfa && !(await isMfaPromptDismissed(user.id))) {
+    redirect('/auth/mfa/setup?next=/app');
+  }
+
   const { data: hosts } = await supabase
     .from('hosts')
     .select(
@@ -25,7 +34,7 @@ export default async function AppDashboardPage() {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <BrandHeader email={user.email} active="app" />
-      <HostsDashboard initialHosts={(hosts as HostRow[]) || []} email={user.email || ''} />
+      <HostsDashboard initialHosts={(hosts as HostRow[]) || []} email={user.email || ''} hasMfa={mfa.hasMfa} />
     </div>
   );
 }

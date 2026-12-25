@@ -1,0 +1,229 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { KeyRound, RefreshCw, ShieldAlert, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { MfaEnrollFlow, RecoveryCodesBox } from './MfaEnrollFlow';
+
+interface FactorSummary {
+  id: string;
+  friendlyName: string;
+  createdAt: string;
+}
+
+export function MfaSecurityPanel({
+  email,
+  initialFactors,
+  initialRemainingCodes,
+}: {
+  email: string;
+  initialFactors: FactorSummary[];
+  initialRemainingCodes: number;
+}) {
+  const router = useRouter();
+  const [factors, setFactors] = useState<FactorSummary[]>(initialFactors);
+  const [remainingCodes, setRemainingCodes] = useState(initialRemainingCodes);
+  const [enrolling, setEnrolling] = useState(false);
+  const [freshCodes, setFreshCodes] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState<'regen' | 'remove' | null>(null);
+  const [error, setError] = useState('');
+
+  const enabled = factors.length > 0;
+
+  async function regenerateCodes() {
+    if (
+      remainingCodes > 0 &&
+      !confirm('Generate 8 new recovery codes? Any unused codes from before will immediately stop working.')
+    ) {
+      return;
+    }
+    setBusy('regen');
+    setError('');
+    try {
+      const res = await fetch('/api/mfa/recovery-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = (await res.json().catch(() => ({}))) as { codes?: string[]; remaining?: number; error?: string };
+      if (!res.ok || !Array.isArray(data.codes)) {
+        setError(data.error || 'Could not regenerate recovery codes.');
+        return;
+      }
+      setFreshCodes(data.codes);
+      setRemainingCodes(data.remaining ?? data.codes.length);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not regenerate recovery codes.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeFactor(factor: FactorSummary) {
+    if (
+      !confirm(
+        `Remove "${factor.friendlyName}" and turn off two-factor authentication? Your backup recovery codes will also be invalidated.`,
+      )
+    ) {
+      return;
+    }
+    setBusy('remove');
+    setError('');
+    try {
+      const supabase = createClient();
+      const { error: unenrollErr } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
+      if (unenrollErr) {
+        setError(unenrollErr.message || 'Could not remove authenticator.');
+        return;
+      }
+      await supabase.auth.refreshSession();
+      await fetch('/api/mfa/recovery-codes', { method: 'DELETE' });
+      setFactors((prev) => prev.filter((f) => f.id !== factor.id));
+      setRemainingCodes(0);
+      setFreshCodes(null);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove authenticator.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold text-[var(--text-strong)]">Security</h1>
+        <p className="mt-1 text-xs text-[var(--dim)]">
+          Two-factor authentication for <span className="font-mono text-[var(--text)]">{email}</span>
+        </p>
+      </div>
+
+      {error && (
+        <p className="mb-5 rounded-md border border-[var(--bad)]/40 bg-[var(--bad)]/10 px-3.5 py-2.5 text-xs text-[var(--bad)]">
+          {error}
+        </p>
+      )}
+
+      {freshCodes ? (
+        <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6">
+          <RecoveryCodesBox
+            codes={freshCodes}
+            email={email}
+            onContinue={() => setFreshCodes(null)}
+            continueLabel="Done"
+          />
+        </section>
+      ) : enrolling ? (
+        <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6">
+          <h2 className="mb-4 text-base font-semibold text-[var(--text-strong)]">Set up Authenticator</h2>
+          <MfaEnrollFlow
+            email={email}
+            onComplete={() => {
+              setEnrolling(false);
+              router.refresh();
+              window.location.reload();
+            }}
+            onCancel={() => setEnrolling(false)}
+            cancelLabel="Cancel"
+            continueLabel="I've saved these — finish"
+          />
+        </section>
+      ) : enabled ? (
+        <div className="space-y-4">
+          <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[var(--ok)]" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-semibold text-[var(--text-strong)]">Authenticator app</h2>
+                    <span className="rounded-full border border-[var(--ok)]/40 bg-[var(--ok)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--ok)]">
+                      Enabled
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--dim)]">
+                    Required on every new browser before opening machines, approving CLI logins, or changing settings.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2 border-t border-[var(--line)] pt-4">
+              {factors.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Smartphone className="h-4 w-4 text-[var(--dim)]" />
+                    <div>
+                      <p className="text-xs font-medium text-[var(--text-strong)]">{f.friendlyName}</p>
+                      <p className="text-[11px] text-[var(--faint)]">
+                        Added {new Date(f.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => removeFactor(f)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] px-2.5 py-1.5 text-xs font-medium text-[var(--dim)] hover:border-[var(--bad)] hover:text-[var(--bad)] disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {busy === 'remove' ? 'Removing…' : 'Remove'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[var(--dim)]" />
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--text-strong)]">Backup recovery codes</h2>
+                  <p className="mt-1 text-xs text-[var(--dim)]">
+                    <span className="font-mono text-[var(--text)]">{remainingCodes}</span> unused{' '}
+                    {remainingCodes === 1 ? 'code' : 'codes'} left. Use one if you lose your authenticator app.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={regenerateCodes}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--panel-2)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-40"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-[var(--dim)]" />
+                {busy === 'regen' ? 'Generating…' : remainingCodes > 0 ? 'Regenerate codes' : 'Generate codes'}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : (
+        <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[var(--warn)]" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-[var(--text-strong)]">Two-factor authentication is off</h2>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">
+                Add Google Authenticator, 1Password, Apple Passwords, or Authy so signing into Veratheon on a new browser takes a 6-digit code in addition to GitHub or email.
+              </p>
+              <button
+                type="button"
+                onClick={() => setEnrolling(true)}
+                className="mt-4 inline-flex items-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                Enable Authenticator 2FA
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

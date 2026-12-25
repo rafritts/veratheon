@@ -69,7 +69,12 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
       }
       const target =
         nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.includes('\\') ? nextPath : '/app';
-      router.push(target);
+      const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+        router.push(`/auth/mfa?next=${encodeURIComponent(target)}`);
+      } else {
+        router.push(target);
+      }
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getMfaStatus } from '@/lib/mfa';
 import { cleanText, randomToken, sha256Hex, slugifyHostName } from '@/lib/crypto';
 import { checkRateLimit, isSameOriginRequest } from '@/lib/validate';
 
@@ -15,6 +16,10 @@ export async function GET(req: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: 'Sign in first' }, { status: 401, headers: NO_STORE });
+  }
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    return NextResponse.json({ error: 'Two-factor authentication required', mfa_required: true }, { status: 403, headers: NO_STORE });
   }
   if (!checkRateLimit(`dev-preview:${user.id}`, 30, 60_000)) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
@@ -70,6 +75,10 @@ export async function POST(req: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: 'Sign in first' }, { status: 401, headers: NO_STORE });
+  }
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    return NextResponse.json({ error: 'Two-factor authentication required', mfa_required: true }, { status: 403, headers: NO_STORE });
   }
   if (!checkRateLimit(`dev-approve:${user.id}`, 15, 60_000)) {
     return NextResponse.json({ error: 'Too many approval attempts' }, { status: 429, headers: NO_STORE });
