@@ -4,7 +4,7 @@
 
 import { $, el, setText } from './ui.js';
 import { icon } from './icon.js';
-import { ask } from './ask.js';
+import { ask, closeAsk } from './ask.js';
 import { show, hide } from './motion.js';
 import { KeyedList, crossfade, enter, leave } from './flip.js';
 import { same } from './keyed.js';
@@ -74,16 +74,24 @@ const ACTIONS = {
   link: async (id) => {
     const h = hostList().find((x) => x.id === id);
     if (!h) return;
-    const tab = window.open('', '_blank');
-    try {
-      const res = await startHostLink(h);
-      if (res.alreadyLinked) { try { tab?.close(); } catch {} return; }
-      if (tab && !tab.closed) tab.location.href = res.verification_uri_complete;
-      else location.href = res.verification_uri_complete;
-    } catch (err) {
-      try { tab?.close(); } catch {}
-      throw err;
-    }
+    const res = await startHostLink(h);
+    if (res.alreadyLinked) return;
+    const unwatch = onHostsChange(() => {
+      if (hostList().find((x) => x.id === id)?.cloudLinked === true) {
+        unwatch();
+        closeAsk();
+      }
+    });
+    await ask({
+      title: `Link ${h.name}`,
+      text: 'Confirm this code matches on veratheon.com before approving:',
+      code: res.user_code,
+      cancel: 'Close',
+      ok: 'Open approval page',
+      stay: true,
+      run: () => { window.open(res.verification_uri_complete, '_blank', 'noopener'); },
+      after: () => unwatch(),
+    });
   },
   remove: (origin) => peerAction('remove', { origin }),
   hide: (id) => peerAction('hide', { id }),

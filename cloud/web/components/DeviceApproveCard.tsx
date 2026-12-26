@@ -87,7 +87,7 @@ export function DeviceApproveCard({ initialCode, email }: { initialCode: string;
         <h1 className="text-base font-semibold text-[var(--text-strong)]">Authorize a Veratheon host</h1>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-[var(--dim)]">
-        Confirm the code shown by <code className="rounded bg-[var(--panel-2)] px-1 py-0.5 text-[var(--text)]">veratheon link</code> to save this machine to <span className="font-mono text-[var(--text)]">{email}</span>. Only host metadata (name, status, Tailscale URL) syncs here — never terminal output or files.
+        Confirm the code shown on your machine (or by <code className="rounded bg-[var(--panel-2)] px-1 py-0.5 text-[var(--text)]">veratheon link</code>) matches below to save it to <span className="font-mono text-[var(--text)]">{email}</span>. Only host metadata (name, status, Tailscale URL) syncs here — never terminal output or files.
       </p>
 
       <form onSubmit={onApprove} className="mt-5 space-y-4">

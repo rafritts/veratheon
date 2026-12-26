@@ -51,7 +51,7 @@ import { createPlaces, isStrip, panelSide, filesSide, placeNow } from './places.
 import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, createSurfaceView } from './edges.js';
 import { crossfade } from './flip.js';
 import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from './settings-sheet.js';
-import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, peerAction, startHostLink, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
+import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, peerAction, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
 import { createAgentChannel } from './agent.js';
 import { initHostsSheet } from './hosts-sheet.js';
 import { initAgentsSheet } from './agents-sheet.js';
@@ -61,7 +61,7 @@ import { initNotify, closeSeen, requestedSession, note as notifyNote, unavailabl
 import {
   initSessions, getSessions, findSession, refreshSessions, schedulePoll, renderSessions, sessionToResume,
   closeDrawer, openDrawer, relayoutList, openDrawerOrFocusList, closeMenu, menuOpen, hotkeySession, quickNew, openNewSheet, newSheetOpen, closeNewSheet,
-  syncDrawer,
+  syncDrawer, promptLinkHost,
 } from './sessions.js';
 import { matchHotkey } from './session-hotkeys.js';
 import { freshReload, settle as settleReload } from './reload.js';
@@ -2326,25 +2326,7 @@ document.addEventListener('visibilitychange', () => {
       target = getHost(linkTargetId);
     }
     if (target) {
-      showNotice(`Starting link for ${target.name}…`);
-      try {
-        const res = await startHostLink(target);
-        if (res.alreadyLinked) {
-          toast(`${target.name} is already linked.`);
-          if (cloudBackUrl()) { location.href = cloudBackUrl(); return; }
-          hideNotice();
-        } else {
-          location.href = res.verification_uri_complete;
-          return;
-        }
-      } catch (err) {
-        const back = cloudBackUrl();
-        showNotice(
-          err?.message || `Could not start link on ${target.name}. Run "veratheon link" on that machine.`,
-          ['Copy "veratheon link"', () => { copyText('veratheon link'); toast('Copied veratheon link'); }],
-          back ? ['Back to Machines', () => { location.href = back; }] : null,
-        );
-      }
+      promptLinkHost(target.id);
     } else {
       const back = cloudBackUrl();
       showNotice(

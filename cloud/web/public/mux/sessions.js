@@ -27,7 +27,7 @@ import { createTabs } from './tabs.js';
 import * as settings from './settings.js';
 import { refreshSettings } from './settings-sheet.js';
 import { listDraw, listKeys, rovingStop } from './rows.js';
-import { ask } from './ask.js';
+import { ask, closeAsk } from './ask.js';
 import { freshReload } from './reload.js';
 import { hotkeyNumber, hotkeyTarget, watchHotkeyHints } from './session-hotkeys.js';
 import { sidebarOnScreen, showSidebar } from './sidebar.js';
@@ -292,41 +292,46 @@ const draw = listDraw({
   reload: () => freshReload(),
 });
 
-export async function promptLinkHost(hostId, btn = null, { sameTab = false } = {}) {
+export async function promptLinkHost(hostId, btn = null) {
   const h = getHost(hostId);
   if (!h) return;
-  // Open the approval tab synchronously on the user's click so popup blockers allow it.
-  const tab = sameTab ? null : window.open('', '_blank');
   const prevLabel = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Linking…'; }
+  let res;
   try {
-    const res = await startHostLink(h);
-    if (res.alreadyLinked) {
-      try { tab?.close(); } catch {}
-      toast(`${h.name} is already linked.`);
-      return;
-    }
-    if (sameTab) {
-      location.href = res.verification_uri_complete;
-      return;
-    }
-    if (tab && !tab.closed) {
-      tab.location.href = res.verification_uri_complete;
-      toast(`Approve ${res.user_code} in the opened tab to link ${h.name}.`);
-    } else {
-      await ask({
-        title: `Link ${h.name}`,
-        body: `Open the approval page and confirm code ${res.user_code} to save ${h.name} to your Veratheon account.`,
-        ok: 'Open approval page',
-        run: () => { window.open(res.verification_uri_complete, '_blank', 'noopener'); },
-      });
-    }
+    res = await startHostLink(h);
   } catch (err) {
-    try { tab?.close(); } catch {}
     toast(err?.message || `Could not link ${h.name}`, true);
+    return;
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = prevLabel || 'Link'; }
   }
+  if (res.alreadyLinked) {
+    toast(`${h.name} is already linked.`);
+    return;
+  }
+  // Keep the host's code visible so the owner can verify it matches on veratheon.com/link;
+  // close automatically once the peer reports cloudLinked=true.
+  const unwatch = onHostsChange(() => {
+    if (getHost(hostId)?.cloudLinked === true) {
+      unwatch();
+      closeAsk();
+      toast(`${h.name} linked to Veratheon.`);
+    }
+  });
+  await ask({
+    title: `Link ${h.name}`,
+    text: 'Confirm this code matches on veratheon.com before approving:',
+    code: res.user_code,
+    cancel: 'Close',
+    ok: 'Open approval page',
+    stay: true,
+    from: btn,
+    run: () => {
+      window.open(res.verification_uri_complete, '_blank', 'noopener');
+    },
+    after: () => unwatch(),
+  });
 }
 // Motion only where it can be seen: not in a background tab, not in a closed drawer (a drawer
 // still closing is seen: picking a row slides the highlight to it as the drawer goes), not in

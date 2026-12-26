@@ -41,6 +41,8 @@ function build() {
   const title = el('h2');
   title.id = 'ask-title';
   const text = el('p', 'ask-text');
+  const code = el('div', 'ask-code');
+  code.hidden = true;
   const label = el('label', 'ask-field');
   const labelText = el('span');
   const input = el('input');
@@ -56,7 +58,7 @@ function build() {
   ok.type = 'submit';
   const actions = el('div', 'sheet-actions');
   actions.append(cancel, ok);
-  body.append(title, text, label, hint, error, actions);
+  body.append(title, text, code, label, hint, error, actions);
   form.append(grab, body);
   wrap.append(scrim, form);
   document.body.append(wrap);
@@ -93,9 +95,10 @@ function build() {
     }
     if (c !== current) return;
     if (err) { showError(err); if (c.field) input.focus(); return; }
+    if (c.stay) return;
     answer(value);
   });
-  return { wrap, sheet, title, text, label, labelText, input, hint, error, ok, cancel, pendingAfter: null };
+  return { wrap, sheet, title, text, code, label, labelText, input, hint, error, ok, cancel, pendingAfter: null };
 }
 
 function showError(msg) {
@@ -117,15 +120,21 @@ function answer(value) {
   if (!parts.sheet.open && parts.wrap.hidden && parts.pendingAfter) { const a = parts.pendingAfter; parts.pendingAfter = null; a(); }
 }
 
-export function ask({ title, text = '', field = null, ok = 'OK', danger = false, from = null, run = null, after = null } = {}) {
+export function closeAsk() {
+  if (current) answer(null);
+}
+
+export function ask({ title, text = '', code = '', field = null, ok = 'OK', cancel = 'Cancel', danger = false, stay = false, from = null, run = null, after = null } = {}) {
   parts ||= build();
   if (current) answer(null);
   return new Promise((resolve) => {
-    current = { resolve, run, after, field };
+    current = { resolve, run, after, field, stay };
     const p = parts;
     p.title.textContent = title;
     p.text.textContent = text;
     p.text.hidden = !text;
+    p.code.textContent = code;
+    p.code.hidden = !code;
     p.label.hidden = !field;
     p.hint.hidden = !field?.hint;
     p.hint.textContent = field?.hint || '';
@@ -135,6 +144,7 @@ export function ask({ title, text = '', field = null, ok = 'OK', danger = false,
       p.input.placeholder = field.placeholder || '';
       if (field.maxLength) p.input.maxLength = field.maxLength; else p.input.removeAttribute('maxlength');
     }
+    p.cancel.textContent = cancel;
     p.ok.textContent = ok;
     p.ok.classList.toggle('danger', !!danger);
     p.ok.disabled = false;
@@ -143,6 +153,7 @@ export function ask({ title, text = '', field = null, ok = 'OK', danger = false,
     // The field to type in; with none, the safe answer (Cancel) has the focus, so Enter or
     // Space by habit does not discard or update anything.
     if (field) { p.input.focus({ preventScroll: true }); p.input.select(); }
+    else if (code && !danger) p.ok.focus({ preventScroll: true });
     else p.cancel.focus({ preventScroll: true });
   });
 }
