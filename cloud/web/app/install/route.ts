@@ -88,7 +88,7 @@ echo "Verified SHA-256 (\$(printf '%.12s' "\$ACTUAL")...)."
 
 if [ "\${VERATHEON_VERIFY_ATTESTATION:-0}" = "1" ]; then
   need gh "gh CLI is required when VERATHEON_VERIFY_ATTESTATION=1."
-  gh attestation verify "\$WORK/\$ASSET" --owner rafritts
+  gh attestation verify "\$WORK/\$ASSET" --repo "\$REPO"
 fi
 
 tar -xzf "\$WORK/\$ASSET" -C "\$WORK" veratheon veratheon-tray

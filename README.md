@@ -26,7 +26,7 @@ veratheon tray on    # optional: macOS menu bar / Linux tray icon
 Verify SLSA build provenance on any installed release binary:
 
 ```bash
-gh attestation verify ~/.local/bin/veratheon --owner rafritts
+gh attestation verify ~/.local/bin/veratheon --repo rafritts/veratheon
 ```
 
 Or build from source (Go 1.27+):

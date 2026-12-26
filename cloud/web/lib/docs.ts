@@ -44,7 +44,7 @@ The installer downloads the matching macOS/Linux tarball from [GitHub Releases](
 - **Pin a specific version:** \`VERATHEON_VERSION=v0.1.0 curl -fsSL https://veratheon.com/install | sh\`
 - **Verify SLSA build provenance** (if you have GitHub CLI):
   \`\`\`sh
-  gh attestation verify ~/.local/bin/veratheon --owner rafritts
+  gh attestation verify ~/.local/bin/veratheon --repo rafritts/veratheon
   \`\`\`
 - **Or build from source** (requires Go 1.27+):
   \`\`\`sh
