@@ -748,6 +748,7 @@ function selectSession(key, { explicit = true, inPlace = false } = {}) {
   line = null; // unknown on the new session until something is sent there
   setAgentKeys([]); // the new session's own come from its host
   renderSessions(true);
+  renderBuildBadges();
   applyStatusVisibility(); // before connecting, so the first size asked for leaves its room
   connect();
   followAgent();
@@ -2314,6 +2315,30 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () =
 
 // A different build on the server means a deploy happened since this page loaded.
 let serverBuild = '';
+let loadedBuildInfo = null;
+const pageBuildMeta = () => (document.querySelector('meta[name="veratheon-build"]')?.getAttribute('content') || '').trim();
+
+function renderBuildBadges() {
+  const uiBuild = pageBuildMeta() || loadedBuildInfo?.id || localHost()?.build || '';
+  const activeHost = sessionRef(currentKey)?.host || localHost();
+  const hostBuild = activeHost?.build || '';
+  const same = !uiBuild || !hostBuild || uiBuild === hostBuild;
+  const text = same
+    ? (uiBuild || hostBuild || 'unknown')
+    : `ui ${uiBuild} · ${activeHost.name} ${hostBuild}`;
+  const tip = same
+    ? (loadedBuildInfo?.builtAt ? `${text} · built ${loadedBuildInfo.builtAt}` : text)
+    : `UI build: ${uiBuild} · ${activeHost.name} build: ${hostBuild}`;
+  for (const id of ['#side-build', '#top-build', '#text-bar-build', '#build-id']) {
+    const node = $(id);
+    if (!node) continue;
+    if (node.textContent !== text) node.textContent = text;
+    if (node.title !== tip) node.title = tip;
+  }
+}
+renderBuildBadges();
+onHostsChange(renderBuildBadges);
+
 async function checkBuild(serverId) {
   if (remoteHostMode()) return;
   const mine = await loadedBuild;
@@ -2323,11 +2348,11 @@ async function checkBuild(serverId) {
   reveal($('#update-chip'), serverId !== mine.id, UPDATE_CHIP_POSE);
 }
 loadedBuild.then((b) => {
-  $('#build-id').textContent = b ? b.id : 'unknown';
-  if (b?.builtAt) $('#build-id').title = `built ${b.builtAt}`;
+  loadedBuildInfo = b;
+  renderBuildBadges();
   // The build that served this page itself (server injects it into the page), against the one
   // the server runs: they differ only if a cache held on to an old page (reload.js).
-  settleReload(document.querySelector('meta[name="veratheon-build"]')?.getAttribute('content') || '', b?.id || '');
+  settleReload(pageBuildMeta(), remoteHostMode() ? '' : (b?.id || ''));
 });
 // Says so at once: a reload that takes a moment does not read as nothing.
 $('#update-reload').addEventListener('click', (e) => {

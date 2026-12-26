@@ -55,11 +55,7 @@ func main() {
 	case "tray":
 		err = cmdTray(args)
 	case "version", "-v", "--version":
-		fmt.Printf("veratheon %s", buildVersion)
-		if buildGit != "" && buildGit != buildVersion {
-			fmt.Printf(" (%s)", buildGit)
-		}
-		fmt.Println()
+		fmt.Printf("veratheon %s\n", fullBuildID())
 	case "help", "-h", "--help":
 		printUsage()
 	default:
@@ -134,7 +130,8 @@ func cmdServe(args []string) error {
 		PushAllowHTTP: os.Getenv("VERATHEON_PUSH_ALLOW_HTTP") != "",
 		PushContact:   os.Getenv("VERATHEON_PUSH_CONTACT"),
 		Build: app.BuildInfo{
-			ID:          buildVersion,
+			ID:          fullBuildID(),
+			Version:     buildVersion,
 			Git:         buildGit,
 			BuiltAt:     buildDate,
 			CommittedAt: parseUnixMS(buildCommittedAt),
@@ -178,6 +175,21 @@ func cmdMCP(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return unified.RunStdio(ctx, unified.StdioOptions{ConfigDir: *configDir})
+}
+
+func fullBuildID() string {
+	v := strings.TrimSpace(buildVersion)
+	g := strings.TrimSpace(buildGit)
+	if v == "" {
+		if g != "" {
+			return g
+		}
+		return "dev"
+	}
+	if g != "" && g != v && !strings.Contains(v, "+"+g) {
+		return v + "+" + g
+	}
+	return v
 }
 
 func envInt(key string, def int) int {

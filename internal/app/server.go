@@ -32,6 +32,7 @@ import (
 // BuildInfo describes the running binary build.
 type BuildInfo struct {
 	ID          string `json:"id"`
+	Version     string `json:"version,omitempty"`
 	Git         string `json:"git"`
 	BuiltAt     string `json:"builtAt"`
 	CommittedAt int64  `json:"committedAt"`

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Moon, Sun } from 'lucide-react';
+import { APP_BUILD } from '@/lib/build';
 
 export function BrandHeader({
   email,
@@ -25,12 +26,20 @@ export function BrandHeader({
 
   return (
     <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5 text-sm font-semibold tracking-wide text-[var(--text-strong)]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mark.svg" alt="" width={24} height={16} className="brand-mark" />
-          <span>Veratheon</span>
-        </Link>
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 text-sm font-semibold tracking-wide text-[var(--text-strong)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/mark.svg" alt="" width={24} height={16} className="brand-mark" />
+            <span>Veratheon</span>
+          </Link>
+          <span
+            className="truncate rounded border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 font-mono text-[10px] leading-tight text-[var(--dim)] select-all"
+            title={`Veratheon build ${APP_BUILD}`}
+          >
+            {APP_BUILD}
+          </span>
+        </div>
 
         <nav className="flex items-center gap-2 sm:gap-3">
           <Link

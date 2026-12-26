@@ -31,6 +31,23 @@ import (
 	"fyne.io/systray"
 )
 
+var (
+	buildVersion = "dev"
+	buildGit     = ""
+)
+
+func trayBuildID() string {
+	v := strings.TrimSpace(buildVersion)
+	g := strings.TrimSpace(buildGit)
+	if v == "" {
+		return g
+	}
+	if g != "" && g != v && !strings.Contains(v, "+"+g) {
+		return v + "+" + g
+	}
+	return v
+}
+
 func main() {
 	os.Exit(run(os.Args[1:]))
 }
@@ -158,6 +175,7 @@ func (a *App) inputs() Inputs {
 		NotifyOn:        a.notifyOn,
 		NotifySupported: notifySupported,
 		Mac:             runtime.GOOS == "darwin",
+		Build:           trayBuildID(),
 	}
 }
 

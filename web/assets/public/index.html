@@ -51,6 +51,9 @@
     </div>
     <ul id="session-list"></ul>
     <div id="list-empty" class="list-empty" hidden>No sessions yet.</div>
+    <footer id="side-foot" class="side-foot">
+      <span id="side-build" class="build-badge" title="Veratheon build"></span>
+    </footer>
   </aside>
   <div id="scrim" hidden></div>
 
@@ -85,6 +88,7 @@
       <span id="conn-label" class="conn-label" hidden></span>
       <div id="tabs-actions" class="tabs-actions"></div>
       <div class="top-actions">
+        <span id="top-build" class="top-build build-badge" title="Veratheon build"></span>
         <button id="draft-btn" class="icon-btn" title="Draft a message" aria-label="Draft a message" hidden>
           <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-draft"/></svg>
         </button>
@@ -276,7 +280,7 @@
 <div id="textview" class="overlay" hidden>
   <div id="textview-content" class="overlay-content">
   <div class="overlay-bar">
-    <span>Select text</span>
+    <span class="overlay-bar-head"><span>Select text</span><span id="text-bar-build" class="overlay-build build-badge"></span></span>
     <div>
       <button id="text-copy" class="btn"><span id="text-copy-label" class="btn-label">Copy all</span></button>
       <button id="text-close" class="btn primary">Done</button>
@@ -290,7 +294,7 @@
 <div id="server-view" class="overlay server-view" hidden>
   <div id="server-content" class="overlay-content">
   <div class="overlay-bar">
-    <span class="srv-bar-title">Server</span>
+    <span class="overlay-bar-head"><span class="srv-bar-title">Server</span><span id="srv-bar-build" class="overlay-build build-badge"></span></span>
     <div><button id="server-done" class="btn primary">Done</button></div>
   </div>
   <div id="server-body" class="srv-body"></div>

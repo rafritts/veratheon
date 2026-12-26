@@ -48,6 +48,7 @@ type Inputs struct {
 	NotifyOn        bool
 	NotifySupported bool
 	Mac             bool
+	Build           string
 }
 
 func sessionLabel(s Session, home string) string {
@@ -192,7 +193,12 @@ func BuildModel(in Inputs) Model {
 	default:
 		state = "Veratheon is running · " + plural(len(snap.Sessions), "session", "sessions")
 	}
-	m.Tooltip = "Veratheon: " + state
+	ver := firstOf(snap.Build, in.Build)
+	if ver != "" {
+		m.Tooltip = "Veratheon (" + ver + "): " + state
+	} else {
+		m.Tooltip = "Veratheon: " + state
+	}
 
 	g1 := []Item{{Key: "state", Label: state}}
 	shown := 0
@@ -282,6 +288,9 @@ func BuildModel(in Inputs) Model {
 	}
 	if in.LoginSupported {
 		g4 = append(g4, Item{Key: "login", Label: "Open at login", Enabled: true, Check: true, Checked: in.LoginOn, Action: ActLogin})
+	}
+	if ver != "" {
+		g4 = append(g4, Item{Key: "version", Label: "Version " + ver})
 	}
 	quit := "Quit tray icon"
 	if in.Mac {

@@ -1,10 +1,14 @@
 SHELL := /bin/bash
 export PATH := $(HOME)/.local/go/bin:$(HOME)/go/bin:$(PATH)
 
+APP_VERSION := $(shell tr -d '[:space:]' < VERSION 2>/dev/null || echo 0.1.0)
+VERSION ?= $(APP_VERSION)
+VER_CLEAN := v$(VERSION:v%=%)
 GIT_REV := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 GIT_COMMIT_AT := $(shell git show -s --format=%ct HEAD 2>/dev/null || echo 0)
 BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-LDFLAGS := -s -w -X main.buildVersion=$(GIT_REV) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT) -X main.buildCommittedAt=$(GIT_COMMIT_AT)
+LDFLAGS := -s -w -X main.buildVersion=$(VER_CLEAN) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT) -X main.buildCommittedAt=$(GIT_COMMIT_AT)
+TRAY_LDFLAGS := -s -w -X main.buildVersion=$(VER_CLEAN) -X main.buildGit=$(GIT_REV)
 
 .PHONY: check fmt vet size unit build build-server build-tray sync-cloud install
 
@@ -32,7 +36,7 @@ build-server:
 
 build-tray:
 	mkdir -p bin
-	cd cmd/veratheon-tray && go build -ldflags "-s -w" -o ../../bin/veratheon-tray .
+	cd cmd/veratheon-tray && go build -ldflags "$(TRAY_LDFLAGS)" -o ../../bin/veratheon-tray .
 
 sync-cloud:
 	node scripts/sync-cloud-mux.mjs

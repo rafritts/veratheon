@@ -158,8 +158,8 @@ function hostRows(hosts, reply, stateWordsOf = stateWords) {
     else if (!h.local && !h.cloudManaged) actions.push(['Hide', 'hide', h.id, 'Stop showing this host here']);
     const tag = h.local && !h.cloudManaged ? 'this host' : (unlinked || h.state === 'unlinked') ? 'not linked' : '';
     const state = h.local && !h.cloudManaged
-      ? (h.state === 'connected' ? 'serving this page' : stateWordsOf(h))
-      : `${stateWordsOf(h)} · ${h.origin}`;
+      ? [h.state === 'connected' ? 'serving this page' : stateWordsOf(h), h.build].filter(Boolean).join(' · ')
+      : [stateWordsOf(h), h.build, h.origin].filter(Boolean).join(' · ');
     rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag, state, actions } });
   }
   if (!cloud) {

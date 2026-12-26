@@ -186,7 +186,7 @@ func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host, port int, fall
 	payload := map[string]any{
 		"name":          h.Name(),
 		"color":         h.Color(),
-		"build":         buildVersion,
+		"build":         fullBuildID(),
 		"os":            fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
 		"port":          port,
 		"origin":        fallbackOrigin,

@@ -340,6 +340,14 @@ function drawHero(animate) {
   const tag = $('#srv-tag');
   setText(tag, host.local && !remoteHostMode() ? 'this host' : host.via ? `via ${host.via}` : '');
   tag.hidden = !tag.textContent;
+  const barBuild = $('#srv-bar-build');
+  if (barBuild) {
+    const hb = data?.server?.build || host.build || '';
+    const ub = (document.querySelector('meta[name="veratheon-build"]')?.getAttribute('content') || '').trim();
+    const label = hb && ub && hb !== ub ? `${host.name} ${hb} · ui ${ub}` : (hb || ub);
+    setText(barBuild, label);
+    barBuild.title = hb && ub && hb !== ub ? `${host.name}: ${hb} · UI: ${ub}` : label;
+  }
   const gone = fails >= FAILS_GONE || otherVersion;
   $('#srv-dot').dataset.state = !data && !gone ? 'connecting' : gone ? 'closed' : 'open';
   for (const s of stats(data)) {
@@ -655,7 +663,7 @@ function drawHosts() {
         id: h.id, name: h.name, color: h.color || '',
         dot: { connected: 'open', connecting: 'connecting', unlinked: 'warn', unreachable: 'closed' }[h.state] || 'idle',
         state: h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE[h.state] || 'unreachable',
-        build: h.build ? `build ${h.build}` : '',
+        build: h.build || '',
         count: h.state === 'connected' || h.sessions.length ? `${h.sessions.length} session${h.sessions.length === 1 ? '' : 's'}` : '',
         canOpen: h.usable,
       },
@@ -663,7 +671,7 @@ function drawHosts() {
   }
   for (const p of data.peers || []) {
     if (items.some((i) => i.key === p.id) || p.id === localHost()?.id || p.id === host.id) continue;
-    items.push({ key: p.id, model: { id: p.id, name: p.name, color: p.color || '', dot: p.reachable ? 'open' : 'closed', state: p.reachable ? `reached by ${host.name}` : `unreachable from ${host.name}`, build: p.build ? `build ${p.build}` : '', count: '', canOpen: false } });
+    items.push({ key: p.id, model: { id: p.id, name: p.name, color: p.color || '', dot: p.reachable ? 'open' : 'closed', state: p.reachable ? `reached by ${host.name}` : `unreachable from ${host.name}`, build: p.build || '', count: '', canOpen: false } });
   }
   lists.hosts.update(items, DRAW.host);
   $('#srv-hosts').hidden = !items.length;

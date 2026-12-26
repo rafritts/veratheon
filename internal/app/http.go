@@ -230,6 +230,7 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 			_, cloudLinked := s.currentCloudConfig()
 			writeJSON(w, http.StatusOK, map[string]any{
 				"id":          s.cfg.Build.ID,
+				"version":     s.cfg.Build.Version,
 				"git":         s.cfg.Build.Git,
 				"builtAt":     s.cfg.Build.BuiltAt,
 				"committedAt": s.cfg.Build.CommittedAt,

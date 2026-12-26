@@ -99,6 +99,7 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 		"host": s.hostInfo(),
 		"server": map[string]any{
 			"build":       s.cfg.Build.ID,
+			"version":     s.cfg.Build.Version,
 			"git":         s.cfg.Build.Git,
 			"builtAt":     s.cfg.Build.BuiltAt,
 			"committedAt": s.cfg.Build.CommittedAt,

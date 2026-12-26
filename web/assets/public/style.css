@@ -632,6 +632,53 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   isolation: isolate;
 }
 .list-empty { padding: 20px 16px; color: var(--dim); }
+.side-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px calc(6px + var(--sab));
+  border-top: 1px solid var(--line);
+  min-height: 28px;
+}
+.build-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.top-build {
+  flex: 0 1 auto;
+  max-width: 240px;
+  margin-right: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--dim);
+  font-size: 10.5px;
+}
+@media (min-width: 900px) {
+  .top-build { display: none; }
+  :root[data-side="collapsed"] .top-build,
+  :root:is([data-sessions="top"], [data-sessions="bottom"]) .top-build { display: inline-block; }
+}
+@media (max-width: 899px) {
+  .top-build { max-width: 118px; font-size: 10px; padding: 1px 5px; }
+}
+.overlay-bar-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.overlay-build {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--dim);
+  font-size: 11px;
+}
 
 /* A keyed list's items grow and shrink from their top edge; items on their way out are
    drawn under the ones moving into their room. Text changing in place leaves a copy of how

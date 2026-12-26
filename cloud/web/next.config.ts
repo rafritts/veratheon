@@ -1,6 +1,47 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
 import type { NextConfig } from 'next';
 
+function resolveAppVersion(): string {
+  for (const candidate of [
+    path.resolve(process.cwd(), '../../VERSION'),
+    path.resolve(process.cwd(), 'VERSION'),
+  ]) {
+    try {
+      const v = fs.readFileSync(candidate, 'utf8').trim();
+      if (v) return v.startsWith('v') ? v : `v${v}`;
+    } catch {}
+  }
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8')) as {
+      version?: string;
+    };
+    if (pkg.version) return pkg.version.startsWith('v') ? pkg.version : `v${pkg.version}`;
+  } catch {}
+  return 'v0.1.0';
+}
+
+function resolveAppCommit(): string {
+  const vercelSha = (process.env.VERCEL_GIT_COMMIT_SHA || '').trim();
+  if (vercelSha) return vercelSha.slice(0, 7);
+  try {
+    const rev = execSync('git rev-parse --short HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (rev) return rev;
+  } catch {}
+  return 'dev';
+}
+
+const APP_VERSION = resolveAppVersion();
+const APP_COMMIT = resolveAppCommit();
+const APP_BUILD = APP_COMMIT && APP_COMMIT !== APP_VERSION ? `${APP_VERSION}+${APP_COMMIT}` : APP_VERSION;
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: APP_VERSION,
+    NEXT_PUBLIC_APP_COMMIT: APP_COMMIT,
+    NEXT_PUBLIC_APP_BUILD: APP_BUILD,
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   turbopack: {

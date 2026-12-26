@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getMfaStatus, isMfaPromptDismissed } from '@/lib/mfa';
 import { MUX_SHELL_HTML } from '@/lib/mux-template';
+import { APP_BUILD } from '@/lib/build';
 import { requestOrigin } from '@/lib/origin';
 import { validateBrowserToken, validateTailscaleOrigin } from '@/lib/validate';
 
@@ -54,8 +55,10 @@ function statusPage({
     width: 100%; max-width: 520px; border-radius: 12px;
     border: 1px solid #2b2b2b; background: #171717; padding: 28px;
   }
+  .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: #f5f2ec; font-weight: 600; font-size: 14px; }
   .brand img { border-radius: 3px; border: 1px solid #2b2b2b; }
+  .build { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #8c8880; padding: 2px 6px; border: 1px solid #2b2b2b; border-radius: 4px; background: #121212; }
   h1 { margin: 18px 0 8px; font-size: 19px; font-weight: 600; color: #f5f2ec; }
   p { margin: 0; font-size: 13.5px; line-height: 1.55; color: #a7a39b; }
   pre {
@@ -74,7 +77,10 @@ function statusPage({
 </head>
 <body>
   <main class="card">
-    <a class="brand" href="/app"><img src="/mark.svg" alt="" width="24" height="16">Veratheon</a>
+    <div class="brand-row">
+      <a class="brand" href="/app"><img src="/mark.svg" alt="" width="24" height="16">Veratheon</a>
+      <span class="build">${escHtml(APP_BUILD)}</span>
+    </div>
     <h1>${escHtml(heading)}</h1>
     <p>${escHtml(body)}</p>
     ${command ? `<pre><code>${escHtml(command)}</code></pre>` : ''}
@@ -245,6 +251,7 @@ export async function GET(
     .filter(Boolean);
 
   const metaTags = [
+    `<meta name="veratheon-build" content="${escHtml(APP_BUILD)}">`,
     `<meta name="veratheon-host-origin" content="${escHtml(origin)}">`,
     `<meta name="veratheon-host-id" content="${escHtml(host.host_id)}">`,
     `<meta name="veratheon-host-name" content="${escHtml(host.name)}">`,
