@@ -1781,13 +1781,27 @@ function flingApp(e, dr) {
   momentum = requestAnimationFrame(step);
 }
 
+// Forward desktop mouse-wheel / trackpad events verbatim to xterm while #live-text stays on
+// top for free text selection, preserving xterm's native scroll sensitivity and trackpad damping.
 function onAppWheel(e) {
   if (!appTouchOn || !e.target.closest?.('#live-text')) return;
+  const target = term.element;
+  if (!target) return;
   e.preventDefault();
-  const ch = scrollback.ch || 16;
-  const lines = e.deltaMode === 1 ? -e.deltaY : e.deltaMode === 2 ? -e.deltaY * (term.rows || 24) : -e.deltaY / ch;
-  lastTouchPoint = [e.clientX, e.clientY];
-  wheelLines(lines);
+  target.dispatchEvent(new WheelEvent('wheel', {
+    deltaX: e.deltaX,
+    deltaY: e.deltaY,
+    deltaZ: e.deltaZ,
+    deltaMode: e.deltaMode,
+    clientX: e.clientX,
+    clientY: e.clientY,
+    ctrlKey: e.ctrlKey,
+    shiftKey: e.shiftKey,
+    altKey: e.altKey,
+    metaKey: e.metaKey,
+    bubbles: true,
+    cancelable: true,
+  }));
 }
 
 function updateTouchMode() {
