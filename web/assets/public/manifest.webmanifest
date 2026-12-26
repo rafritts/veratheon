@@ -1,7 +1,7 @@
 {
   "name": "Veratheon",
   "short_name": "Veratheon",
-  "description": "Terminal multiplexer & local workspace engine",
+  "description": "Self-hosted terminal multiplexer",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

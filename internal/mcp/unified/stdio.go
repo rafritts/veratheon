@@ -64,7 +64,7 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 		if !isBatch {
 			_ = json.Unmarshal([]byte(line), &env)
 			if env.Method == "initialize" && env.Params.ClientInfo.Name != "" {
-				clientName = env.Params.ClientInfo.Name
+				clientName = sanitizeHeaderValue(env.Params.ClientInfo.Name)
 			}
 		}
 		isNotification := !isBatch && (len(env.ID) == 0 || string(env.ID) == "null")
@@ -107,8 +107,14 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 			}
 			continue
 		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024+1))
 		_ = resp.Body.Close()
+		if rerr != nil || len(body) > 8*1024*1024 {
+			if !isNotification {
+				writeRPCError(out, env.ID, -32000, "Could not read response from Veratheon.")
+			}
+			continue
+		}
 
 		if isNotification || resp.StatusCode == http.StatusAccepted || len(bytes.TrimSpace(body)) == 0 {
 			continue
@@ -130,10 +136,24 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 		if json.Compact(&compacted, bytes.TrimSpace(body)) == nil {
 			_, _ = out.Write(append(compacted.Bytes(), '\n'))
 		} else {
-			_, _ = out.Write(append(bytes.TrimSpace(body), '\n'))
+			writeRPCError(out, env.ID, -32000, "Veratheon returned an invalid JSON-RPC payload.")
 		}
 	}
 	return sc.Err()
+}
+
+func sanitizeHeaderValue(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if r >= 0x20 && r != 0x7f {
+			b.WriteRune(r)
+		}
+	}
+	s := b.String()
+	if len(s) > 128 {
+		s = s[:128]
+	}
+	return s
 }
 
 func resolveBridgeTarget(opts StdioOptions) (string, string, error) {

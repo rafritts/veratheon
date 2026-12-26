@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
@@ -91,12 +90,9 @@ func ParseBuildReply(data []byte) (BuildReply, error) {
 	if raw.Host.Interface < 1 {
 		return BuildReply{}, obs.E(obs.BadRequest, "bad interface", nil)
 	}
-	name := strings.TrimSpace(raw.Host.Name)
+	name, _ := hostcfg.CleanName(raw.Host.Name)
 	if name == "" {
 		name = raw.Host.ID
-	}
-	if len(name) > 64 {
-		name = name[:64]
 	}
 	build := raw.ID
 	if len(build) > 64 {

@@ -64,20 +64,25 @@ export function isSameOriginRequest(req: NextRequest): boolean {
   const origin = req.headers.get('origin');
   if (origin) {
     const expected = requestOrigin(req);
-    if (origin !== expected && origin !== req.nextUrl.origin) {
-      return false;
-    }
+    return origin === expected || origin === req.nextUrl.origin;
   }
-  return true;
+  return sfs === 'same-origin';
 }
 
 export function clientIPKey(req: NextRequest): string {
-  const fwd = req.headers.get('x-forwarded-for');
-  if (fwd) {
-    const first = fwd.split(',')[0]?.trim();
+  const vercelFwd = req.headers.get('x-vercel-forwarded-for');
+  if (vercelFwd) {
+    const first = vercelFwd.split(',')[0]?.trim();
     if (first) return first;
   }
-  return req.headers.get('x-real-ip')?.trim() || 'unknown';
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  const fwd = req.headers.get('x-forwarded-for');
+  if (fwd) {
+    const parts = fwd.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
+  }
+  return 'unknown';
 }
 
 type WindowBucket = { count: number; resetAt: number };
@@ -88,9 +93,13 @@ const buckets = new Map<string, WindowBucket>();
  */
 export function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
   const now = Date.now();
-  if (buckets.size > 4096) {
+  if (buckets.size >= 4096) {
     for (const [k, b] of buckets) {
       if (now >= b.resetAt) buckets.delete(k);
+    }
+    if (buckets.size >= 4096) {
+      const oldest = buckets.keys().next().value;
+      if (oldest !== undefined) buckets.delete(oldest);
     }
   }
   const cur = buckets.get(key);

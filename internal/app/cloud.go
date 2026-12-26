@@ -65,11 +65,12 @@ func EnsureCloudBrowserToken(configDir string, cfg CloudConfig) CloudConfig {
 	if cfg.BrowserToken != "" {
 		return cfg
 	}
-	cfg.BrowserToken = GenerateBrowserToken()
-	if err := hostcfg.WriteJSON(configDir, "cloud.json", cfg); err == nil {
-		_ = os.Chmod(filepath.Join(configDir, "cloud.json"), 0o600)
+	candidate := cfg
+	candidate.BrowserToken = GenerateBrowserToken()
+	if err := hostcfg.WriteJSON(configDir, "cloud.json", candidate); err != nil {
+		return cfg
 	}
-	return cfg
+	return candidate
 }
 
 func (s *Server) currentCloudConfig() (CloudConfig, bool) {
@@ -101,7 +102,7 @@ func (s *Server) isCloudOrigin(r *http.Request) bool {
 	if !ok || cfg.BrowserToken == "" {
 		return false
 	}
-	want := peers.CanonicalOrigin(cfg.URL)
+	want := peers.NormaliseOrigin(cfg.URL, 0)
 	got := peers.CanonicalOrigin(r.Header.Get("Origin"))
 	return want != "" && got != "" && got == want
 }
@@ -186,6 +187,7 @@ func cloudBaseURL() string {
 
 func (s *Server) cancelCloudLink() {
 	s.cloudLinkMu.Lock()
+	s.cloudLinkClosed = true
 	cancel := s.cloudLinkCancel
 	s.cloudLinkCancel = nil
 	s.cloudLinkMu.Unlock()
@@ -259,11 +261,19 @@ func (s *Server) startCloudLink(reqCtx context.Context, relink bool) (CloudLinkS
 		ttl = 10 * time.Minute
 	}
 
-	s.cancelCloudLink()
 	pollCtx, cancel := context.WithTimeout(context.Background(), ttl)
 	s.cloudLinkMu.Lock()
+	if s.cloudLinkClosed {
+		s.cloudLinkMu.Unlock()
+		cancel()
+		return CloudLinkStart{}, fmt.Errorf("server is shutting down")
+	}
+	prev := s.cloudLinkCancel
 	s.cloudLinkCancel = cancel
 	s.cloudLinkMu.Unlock()
+	if prev != nil {
+		prev()
+	}
 
 	go s.pollCloudLink(pollCtx, cancel, base, start.DeviceCode, interval)
 

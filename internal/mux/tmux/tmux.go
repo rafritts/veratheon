@@ -237,7 +237,6 @@ type ControlProcess struct {
 	Cmd    *exec.Cmd
 	Stdin  io.WriteCloser
 	Stdout io.ReadCloser
-	Stderr io.ReadCloser
 	mu     sync.Mutex
 	closed bool
 }
@@ -248,6 +247,7 @@ func (c *Client) ControlClient(args []string) (*ControlProcess, error) {
 	argv = append(argv, args...)
 	cmd := exec.Command(c.Bin, argv...)
 	cmd.Env = c.env
+	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -257,19 +257,12 @@ func (c *Client) ControlClient(args []string) (*ControlProcess, error) {
 		_ = stdin.Close()
 		return nil, err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		_ = stdin.Close()
-		_ = stdout.Close()
-		return nil, err
-	}
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
-		_ = stderr.Close()
 		return nil, err
 	}
-	return &ControlProcess{Cmd: cmd, Stdin: stdin, Stdout: stdout, Stderr: stderr}, nil
+	return &ControlProcess{Cmd: cmd, Stdin: stdin, Stdout: stdout}, nil
 }
 
 // PID returns the child process ID, or 0 if not started.

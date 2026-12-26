@@ -5,6 +5,11 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { AuthForm } from '@/components/AuthForm';
 import { sanitizeNextPath } from '@/lib/validate';
 
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  oauth: 'Sign-in was cancelled or refused by the identity provider. Please try again.',
+  exchange: 'Could not complete sign-in. Your sign-in link may have expired — please try again.',
+};
+
 export default async function AuthPage({
   searchParams,
 }: {
@@ -12,6 +17,7 @@ export default async function AuthPage({
 }) {
   const { next, error } = await searchParams;
   const safeNext = sanitizeNextPath(next);
+  const safeError = error ? (AUTH_ERROR_MESSAGES[error] ?? 'Sign-in failed. Please try again.') : '';
 
   const supabase = await createClient();
   const {
@@ -29,7 +35,7 @@ export default async function AuthPage({
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <BrandHeader active="auth" />
       <main className="px-4">
-        <AuthForm nextPath={safeNext} initialError={error || ''} />
+        <AuthForm nextPath={safeNext} initialError={safeError} />
       </main>
     </div>
   );

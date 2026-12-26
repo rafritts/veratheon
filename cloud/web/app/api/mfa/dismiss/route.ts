@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { setMfaPromptDismissed } from '@/lib/mfa';
+import { getMfaStatus, setMfaPromptDismissed } from '@/lib/mfa';
 import { checkRateLimit, isSameOriginRequest } from '@/lib/validate';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -22,6 +22,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
-  await setMfaPromptDismissed(user, true);
-  return NextResponse.json({ ok: true }, { headers: NO_STORE });
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    return NextResponse.json({ error: 'Two-factor authentication required' }, { status: 403, headers: NO_STORE });
+  }
+
+  try {
+    await setMfaPromptDismissed(user, true);
+    return NextResponse.json({ ok: true }, { headers: NO_STORE });
+  } catch {
+    return NextResponse.json({ error: 'Could not save preference' }, { status: 500, headers: NO_STORE });
+  }
 }

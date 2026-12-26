@@ -222,7 +222,11 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	switch parts[1] {
 	case "build":
-		if len(parts) == 2 && r.Method == http.MethodGet {
+		if len(parts) != 2 {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+			return
+		}
+		if r.Method == http.MethodGet {
 			_, cloudLinked := s.currentCloudConfig()
 			writeJSON(w, http.StatusOK, map[string]any{
 				"id":          s.cfg.Build.ID,
@@ -241,6 +245,10 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	case "device-settings":
+		if len(parts) != 2 {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+			return
+		}
 		s.handleDeviceSettings(w, r)
 	case "host", "peers":
 		s.handleHostOrPeers(w, r, parts, access)
@@ -303,7 +311,7 @@ func writeBodyErr(w http.ResponseWriter, err error, fallbackMsg string) {
 		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "Body too large"})
 		return
 	}
-	msg := err.Error()
+	msg := "Invalid JSON"
 	if fallbackMsg != "" {
 		msg = fallbackMsg
 	}
@@ -316,7 +324,7 @@ func writeSessionErr(w http.ResponseWriter, err error) {
 		writeJSON(w, se.Status, map[string]string{"error": se.Message})
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
 }
 
 func writeFilesErr(w http.ResponseWriter, err error) {
@@ -329,7 +337,7 @@ func writeFilesErr(w http.ResponseWriter, err error) {
 		writeJSON(w, fe.Status, body)
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
 }
 
 func splitPath(p string) []string {

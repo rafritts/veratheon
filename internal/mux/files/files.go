@@ -235,7 +235,7 @@ func (s *Service) Read(abs, known string) (map[string]any, error) {
 		"mode":    uint32(st.Mode().Perm()),
 		"mtime":   st.ModTime().UnixMilli(),
 	}
-	head := make([]byte, min(int(st.Size()), 16))
+	head := make([]byte, int(min(st.Size(), 16)))
 	if len(head) > 0 {
 		_, _ = f.ReadAt(head, 0)
 	}

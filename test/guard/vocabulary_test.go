@@ -21,9 +21,9 @@ var forbidden = regexp.MustCompile(`(?i)\b(permissions?|polic(?:y|ies)|privilege
 // instead says which word to use for each forbidden one.
 var instead = map[string]string{
 	"permission":     "Grant (terminal write switch) or Rule",
-	"policy":         "Rule (what must be true of stored data) or Convention (how the workspace is run)",
+	"policy":         "Rule or Convention",
 	"privilege":      "Rule or terminal write switch",
-	"role":           "tyrant or human (Veratheon is a single-agent workspace)",
+	"role":           "agent or owner (Veratheon has no role system)",
 	"acl":            "Rule",
 	"access control": "Rule or terminal write switch",
 	"guideline":      "Convention",

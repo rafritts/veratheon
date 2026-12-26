@@ -72,6 +72,7 @@ async function enable() {
 }
 
 async function disable() {
+  asked.clear();
   const reg = await navigator.serviceWorker?.getRegistration('/').catch(() => null);
   const sub = await reg?.pushManager?.getSubscription().catch(() => null);
   if (!sub) return;
@@ -87,7 +88,9 @@ function forwardAll() {
   for (const h of hosts.list()) {
     if (h.local || asked.has(h.id) || h.state !== 'connected' || !h.usable) continue;
     asked.add(h.id);
-    h.api('/api/push/forward', { json: {} }).catch(() => asked.delete(h.id));
+    h.api('/api/push/forward', { json: {} })
+      .then((r) => { if (!r.ok) asked.delete(h.id); })
+      .catch(() => asked.delete(h.id));
   }
 }
 

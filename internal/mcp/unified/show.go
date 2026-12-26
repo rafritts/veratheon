@@ -148,10 +148,14 @@ func (s *Server) handleShow(ctx context.Context, c Caller, op string, args map[s
 			if repo == "" {
 				return "", false, obs.E(obs.NotFound, fmt.Sprintf("%s is not in a git repository, so it has no diff.", tildePath(abs, home)), nil)
 			}
+			canonAbs := abs
+			if resolvedDir, rerr := filepath.EvalSymlinks(filepath.Dir(abs)); rerr == nil {
+				canonAbs = filepath.Join(resolvedDir, filepath.Base(abs))
+			}
 			found := false
 			if rawFiles, ok := ch["files"].([]map[string]any); ok {
 				for _, f := range rawFiles {
-					if fp, _ := f["path"].(string); fp == abs {
+					if fp, _ := f["path"].(string); fp == abs || fp == canonAbs {
 						found = true
 						break
 					}

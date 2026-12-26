@@ -280,6 +280,7 @@ let allowedOrigins = null; // origins the page's CSP lets it reach (see allowedF
 let peerReply = null;      // the last GET /api/peers reply, for the settings sheet
 const listeners = new Set();
 let peerTimer = 0;
+let peerGen = 0;
 let loopbackPage = false;  // see isLoopbackPage
 let remoteOrigin = '';     // non-empty when served from veratheon.com/app/<slug>
 let linkedHostIds = null;  // Set of host_ids linked on veratheon.com (when served from /app/<slug>)
@@ -326,22 +327,35 @@ function safeVerifyUrl(raw) {
 }
 
 function watchHostLinked(hostId) {
-  if (linkWatchers.has(hostId)) clearInterval(linkWatchers.get(hostId));
+  linkWatchers.get(hostId)?.();
+  let stopped = false;
+  let timer = 0;
   let ticks = 0;
-  const id = setInterval(async () => {
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    if (linkWatchers.get(hostId) === stop) linkWatchers.delete(hostId);
+  };
+  const step = async () => {
+    if (stopped) return;
     ticks++;
-    if (ticks > 45) { clearInterval(id); linkWatchers.delete(hostId); return; }
-    if (document.visibilityState !== 'visible') return;
-    await peerAction('refresh').catch(() => {});
-    const h = byId.get(hostId);
-    if (h?.cloudLinked === true) {
-      if (linkedHostIds) linkedHostIds.add(hostId);
-      clearInterval(id);
-      linkWatchers.delete(hostId);
-      hostsChanged();
+    if (ticks > 45) { stop(); return; }
+    if (document.visibilityState === 'visible') {
+      await peerAction('refresh').catch(() => {});
+      if (stopped) return;
+      const h = byId.get(hostId);
+      if (h?.cloudLinked === true) {
+        if (linkedHostIds) linkedHostIds.add(hostId);
+        stop();
+        hostsChanged();
+        return;
+      }
     }
-  }, 2500);
-  linkWatchers.set(hostId, id);
+    if (!stopped) timer = setTimeout(step, 2500);
+  };
+  timer = setTimeout(step, 2500);
+  linkWatchers.set(hostId, stop);
+  return stop;
 }
 
 // Start a Veratheon Cloud device-code link flow directly on `host` (works over Tailscale relay too).
@@ -362,8 +376,8 @@ export async function startHostLink(host) {
   }
   const verifyUrl = safeVerifyUrl(data.verification_uri_complete);
   if (!verifyUrl) throw new Error('Host returned an unexpected verification address');
-  watchHostLinked(host.id);
-  return { ...data, verification_uri_complete: verifyUrl };
+  const stopWatch = watchHostLinked(host.id);
+  return { ...data, verification_uri_complete: verifyUrl, stopWatch };
 }
 export const getHost = (id) => byId.get(id) || null;
 export const hostList = () => orderHosts([...byId.values()]);
@@ -491,8 +505,10 @@ export function applyOtherPeers(reply, via) {
 // Re-read the peer list now and then, and whenever the tab comes back.
 export function startPeerRefresh() {
   const tick = async () => {
+    const g = ++peerGen;
     clearTimeout(peerTimer);
     if (document.visibilityState === 'visible') await refreshPeers();
+    if (g !== peerGen) return;
     peerTimer = setTimeout(tick, PEERS_EVERY_MS);
   };
   peerTimer = setTimeout(tick, PEERS_EVERY_MS);

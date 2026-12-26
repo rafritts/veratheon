@@ -30,6 +30,11 @@ func cmdLink(args []string) error {
 	}
 
 	port := envInt("VERATHEON_PORT", 8372)
+	if os.Getenv("VERATHEON_PORT") == "" {
+		if ap := readAgentPort(*configDir); ap > 0 {
+			port = ap
+		}
+	}
 	tsOrigin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), port, 15*time.Second)
 	if err != nil {
 		return err
@@ -37,7 +42,12 @@ func cmdLink(args []string) error {
 
 	base := strings.TrimRight(strings.TrimSpace(*cloudURL), "/")
 	h := hostcfg.LoadHost(*configDir)
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := &http.Client{
+		Timeout: 15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 
 	startPayload, _ := json.Marshal(map[string]any{
 		"host_id":   h.ID(),
@@ -66,8 +76,8 @@ func cmdLink(args []string) error {
 	}
 
 	openTarget := start.VerificationURIComplete
-	if openTarget == "" {
-		openTarget = start.VerificationURI
+	if !sameOriginURL(openTarget, base) {
+		openTarget = base + "/link?code=" + url.QueryEscape(start.UserCode)
 	}
 	fmt.Printf("Linking host %q (%s) to %s\n\n", h.Name(), h.ID(), base)
 	fmt.Printf("  Code: %s\n", start.UserCode)
@@ -165,7 +175,9 @@ func cmdUnlink(args []string) error {
 			_ = resp.Body.Close()
 		}
 	}
-	_ = os.Remove(filepath.Join(*configDir, "cloud.json"))
+	if err := os.Remove(filepath.Join(*configDir, "cloud.json")); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove cloud.json: %w", err)
+	}
 	fmt.Printf("Unlinked this host from %s.\n", cfg.URL)
 	return nil
 }
@@ -226,30 +238,38 @@ func pushImmediateHeartbeat(cfg app.CloudConfig, h *hostcfg.Host, port int, fall
 	return out.Host.Slug
 }
 
-func openBrowserURL(raw, expectedBase string) {
+func sameOriginURL(raw, expectedBase string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" || u.User != nil {
-		return
+		return false
 	}
 	scheme := strings.ToLower(u.Scheme)
 	host := strings.ToLower(u.Hostname())
 	isLocal := host == "127.0.0.1" || host == "localhost" || host == "::1"
 	if scheme != "https" && !(scheme == "http" && isLocal) {
+		return false
+	}
+	baseU, err := url.Parse(strings.TrimSpace(expectedBase))
+	if err != nil || baseU.Host == "" {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, baseU.Scheme) && strings.EqualFold(u.Host, baseU.Host)
+}
+
+func openBrowserURL(raw, expectedBase string) {
+	if !sameOriginURL(raw, expectedBase) {
 		return
 	}
-	if baseU, err := url.Parse(expectedBase); err == nil && baseU.Host != "" {
-		if !strings.EqualFold(u.Scheme, baseU.Scheme) || !strings.EqualFold(u.Host, baseU.Host) {
-			return
-		}
-	}
-	clean := u.String()
+	clean := strings.TrimSpace(raw)
 	var cmd *exec.Cmd
 	if runtime.GOOS == "darwin" {
 		cmd = exec.Command("open", "--", clean)
 	} else {
 		cmd = exec.Command("xdg-open", clean)
 	}
-	_ = cmd.Start()
+	if cmd.Start() == nil && cmd.Process != nil {
+		_ = cmd.Process.Release()
+	}
 }
 
 func envOr(key, def string) string {

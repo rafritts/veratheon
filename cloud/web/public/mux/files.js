@@ -633,7 +633,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     const gen = st.gen;
     try {
       const d = await getJSON(api('changes'));
-      if (gen !== st.gen || st.view !== 'changes') { st.changes = d; return; }
+      if (gen !== st.gen || st.view !== 'changes') return;
       const key = JSON.stringify(d);
       if (quiet && key === st.changesKey) return;
       st.changesKey = key;
@@ -781,7 +781,9 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     setBar({ back: true, title: n2, sub: d2, subTitle: data.display, dir: 1 });
     if (!st.file.mode) st.file.mode = data.kind === 'text' && MARKDOWN.has(extOf(data.name)) && !line ? 'doc' : 'code';
     // Whether git has it as changed decides if a Diff view is offered.
+    const sid = st.sid;
     getJSON(api('changes')).then((c) => {
+      if (gen !== st.gen || st.sid !== sid) return;
       const had = !!inChanges(data.path);
       st.changes = c;
       if (st.file?.data === data && st.file.mode !== 'edit' && !st.file.conflict && had !== !!inChanges(data.path)) drawTools();
@@ -865,7 +867,10 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
             img.src = imgBlobUrl;
             imageIn(img);
           })
-          .catch(() => {});
+          .catch(() => {
+            if (gen !== st.gen || !img.isConnected) return;
+            img.closest('.fimage')?.replaceWith(h('p', { class: 'fnote' }, 'Could not load image.'));
+          });
       };
     } else if (d.kind === 'large') nodes.push(h('p', { class: 'fnote' }, `This file is ${fmtSize(d.size)}, over the ${fmtSize(d.cap)} that can be shown here.`));
     else if (d.kind === 'binary') nodes.push(h('p', { class: 'fnote' }, `This looks like a binary file (or text that is not UTF-8), ${fmtSize(d.size)}. It isn't shown here.`));
@@ -959,7 +964,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       if (e.status === 404 && !f.goneShown) { f.goneShown = true; f.mode === 'edit' ? showEditBanner('This file has been deleted or moved on disk.') : toast('The file was deleted or moved.'); }
       return;
     }
-    if (gen !== st.gen || st.file !== f || d.unchanged) return;
+    if (gen !== st.gen || st.file !== f || d.unchanged || d.version === f.data.version) return;
     f.goneShown = false;
     if (f.mode === 'edit') {
       f.diskVersion = d.version;
@@ -1144,7 +1149,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     const acts = h('div', { class: 'fconflict-actions' },
       btn('Keep mine', async () => { f.mode = 'edit'; startEdit(mine, { how: 'uncover' }); await saveEdit({ over: theirs.version }); }, 'fbtn primary'),
       btn('Take theirs', () => { f.data = theirs; f.mode = 'edit'; endEdit(theirs, { how: 'uncover' }); toast('Your changes were discarded.', 2500); }, 'fbtn'),
-      btn('Keep editing', () => { f.data = theirs; startEdit(mine, { how: 'uncover' }); f.baseVersion = theirs.version; showEditBanner('Saving now will replace what is on disk with your version.'); }, 'fbtn'));
+      theirs.kind === 'text' ? btn('Keep editing', () => { f.data = theirs; startEdit(mine, { how: 'uncover' }); f.baseVersion = theirs.version; showEditBanner('Saving now will replace what is on disk with your version.'); }, 'fbtn') : null);
     wrap.append(acts);
     if (theirs.kind !== 'text') {
       wrap.append(h('p', { class: 'fnote' }, 'The file on disk is no longer text that can be shown here.'));

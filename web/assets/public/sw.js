@@ -28,8 +28,11 @@ self.addEventListener('notificationclick', (e) => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const win = wins.find((c) => c.focused) || wins.find((c) => c.visibilityState === 'visible') || wins[0];
     if (win) {
-      if (key) win.postMessage({ t: 'veratheon-open', key });
-      try { await win.focus(); return; } catch {}
+      try {
+        await win.focus();
+        if (key) win.postMessage({ t: 'veratheon-open', key });
+        return;
+      } catch {}
     }
     await self.clients.openWindow(url);
   })());

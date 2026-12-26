@@ -13,12 +13,12 @@ export async function POST(req: NextRequest) {
   try {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400, headers: NO_STORE });
   }
 
   const deviceCode = cleanText(body.device_code, 128);
   if (!deviceCode) {
-    return NextResponse.json({ error: 'device_code is required' }, { status: 400 });
+    return NextResponse.json({ error: 'device_code is required' }, { status: 400, headers: NO_STORE });
   }
 
   const hash = sha256Hex(deviceCode);
@@ -30,14 +30,14 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (error || !row) {
-    return NextResponse.json({ status: 'expired' }, { status: 404 });
+    return NextResponse.json({ status: 'expired' }, { status: 404, headers: NO_STORE });
   }
   if (new Date(row.expires_at).getTime() < Date.now()) {
     await admin.from('device_auth_codes').delete().eq('device_code_hash', hash);
-    return NextResponse.json({ status: 'expired' }, { status: 410 });
+    return NextResponse.json({ status: 'expired' }, { status: 410, headers: NO_STORE });
   }
   if (row.status === 'pending') {
-    return NextResponse.json({ status: 'pending' });
+    return NextResponse.json({ status: 'pending' }, { headers: NO_STORE });
   }
   if (row.status === 'approved' && row.issued_token_once && row.user_id) {
     // Atomically mark consumed and erase the one-time plaintext token.
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     if (!updated) {
-      return NextResponse.json({ status: 'consumed' }, { status: 410 });
+      return NextResponse.json({ status: 'consumed' }, { status: 410, headers: NO_STORE });
     }
 
     const { data: profile } = await admin
@@ -69,5 +69,5 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return NextResponse.json({ status: row.status }, { status: 410 });
+  return NextResponse.json({ status: row.status }, { status: 410, headers: NO_STORE });
 }

@@ -218,8 +218,8 @@ export function HostsDashboard({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: online ? accentColor : 'var(--faint)' }}
-                        title={online ? 'Online' : 'Offline'}
+                        style={{ backgroundColor: nowMs === null ? 'var(--faint)' : online ? accentColor : 'var(--faint)' }}
+                        title={nowMs === null ? '' : online ? 'Online' : 'Offline'}
                       />
                       <h2 className="truncate text-base font-semibold text-[var(--text-strong)]">{h.name}</h2>
                     </div>
@@ -353,7 +353,7 @@ export function HostsDashboard({
                         <span>Seen via</span>
                         <span className="truncate font-mono text-[var(--text)]">
                           {gateway.name}
-                          {!gatewayOnline && ' (offline)'}
+                          {nowMs !== null && !gatewayOnline && ' (offline)'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
@@ -407,7 +407,7 @@ export function HostsDashboard({
         </div>
 
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Unified MCP server</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Multiplexer MCP server</h3>
           <p className="mt-1.5 text-xs text-[var(--dim)]">
             Give Claude Code, Codex, or Antigravity direct access to your sessions, files, and device notifications:
           </p>

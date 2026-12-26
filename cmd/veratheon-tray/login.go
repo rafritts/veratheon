@@ -72,7 +72,7 @@ func desktopQuote(s string) string {
 func (l LoginItem) Desktop() string {
 	cmd := desktopQuote(l.Bin)
 	if l.customConfig() {
-		cmd = "env VERATHEON_HOME=" + desktopQuote(l.ConfigDir) + " " + cmd
+		cmd = "env " + desktopQuote("VERATHEON_HOME="+l.ConfigDir) + " " + cmd
 	}
 	return `[Desktop Entry]
 Type=Application

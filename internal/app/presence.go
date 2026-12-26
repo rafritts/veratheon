@@ -87,12 +87,8 @@ func RequestMetaFrom(r *http.Request) RequestMeta {
 	isLoop := ip != nil && ip.IsLoopback()
 	addr := ""
 	if isLoop {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			last := strings.ToLower(strings.TrimSpace(parts[len(parts)-1]))
-			if net.ParseIP(last) != nil {
-				addr = last
-			}
+		if xff := strings.Join(r.Header.Values("X-Forwarded-For"), ","); xff != "" {
+			addr = lastForwardedIP(xff)
 		}
 	} else if ip != nil {
 		addr = strings.ToLower(ip.String())

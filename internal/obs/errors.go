@@ -11,8 +11,8 @@ import (
 // with an operator-facing message and the cause it wraps.
 //
 // Msg is for maintainers reading logs. It must be content-free: say what
-// failed ("pull current.sqlite"), never what the data was. Text meant for a
-// bot is written where the answer is rendered, from the Code.
+// failed, never what the user's terminal or file content was. Text meant for a
+// caller is written where the answer is rendered, from the Code.
 type Error struct {
 	Code  Code
 	Msg   string

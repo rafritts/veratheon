@@ -52,8 +52,12 @@ export function MfaVerifyCard({
         return;
       }
 
-      router.push(nextPath);
-      router.refresh();
+      if (nextPath.startsWith('/app/') && !/^\/app\/security(?:[/?#]|$)/.test(nextPath)) {
+        window.location.assign(nextPath);
+      } else {
+        router.push(nextPath);
+        router.refresh();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
@@ -82,7 +86,11 @@ export function MfaVerifyCard({
       }
 
       const supabase = createClient();
-      await supabase.auth.refreshSession();
+      const { error: refreshErr } = await supabase.auth.refreshSession();
+      if (refreshErr) {
+        setError('Authenticator was cleared, but your session could not refresh. Sign in again to continue.');
+        return;
+      }
       router.push(`/auth/mfa/setup?recovered=1&next=${encodeURIComponent(nextPath)}`);
       router.refresh();
     } catch (err) {

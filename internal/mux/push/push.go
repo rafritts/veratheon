@@ -3,15 +3,18 @@ package push
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -100,6 +103,9 @@ func CleanSubscription(in Subscription, allowHTTP bool) (Subscription, bool) {
 	p256, err1 := unb64u(in.Keys.P256DH)
 	auth, err2 := unb64u(in.Keys.Auth)
 	if err1 != nil || err2 != nil || len(p256) != 65 || p256[0] != 4 || len(auth) != 16 {
+		return Subscription{}, false
+	}
+	if _, err := ecdh.P256().NewPublicKey(p256); err != nil {
 		return Subscription{}, false
 	}
 	return Subscription{
@@ -406,7 +412,13 @@ func (s *Sender) Send(ctx context.Context, msg Message, topic, urgency, onlyEndp
 			if err != nil {
 				return
 			}
-			auth, err := s.authHeader(u.Scheme + "://" + u.Host)
+			audHost := strings.ToLower(u.Host)
+			if u.Scheme == "https" {
+				audHost = strings.TrimSuffix(audHost, ":443")
+			} else if u.Scheme == "http" {
+				audHost = strings.TrimSuffix(audHost, ":80")
+			}
+			auth, err := s.authHeader(strings.ToLower(u.Scheme) + "://" + audHost)
 			if err != nil {
 				return
 			}
@@ -430,6 +442,7 @@ func (s *Sender) Send(ctx context.Context, msg Message, topic, urgency, onlyEndp
 				s.LogOnce(u.Host+" 0", fmt.Sprintf("veratheon: a notification to %s failed (network error); further failures of this kind are not logged", u.Host))
 				return
 			}
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 			_ = resp.Body.Close()
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 				mu.Lock()

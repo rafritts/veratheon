@@ -134,7 +134,7 @@ func plural(n int, one, many string) string {
 var busyWords = map[string]string{"restart": "Restarting…", "start": "Starting…"}
 
 var digitsRE = regexp.MustCompile(`^\d+$`)
-var runRE = regexp.MustCompile(`^(?:Run|Check): (.+?)(?:\s{2,}\(.*\))?$`)
+var runRE = regexp.MustCompile(`^(?:Run|Check|Start Tailscale or run): (.+?)(?:\s{2,}\(.*\))?$`)
 var urlRE = regexp.MustCompile(`https://[^\s)]+[^\s).,;]`)
 
 func IconFor(snap Snapshot) string {

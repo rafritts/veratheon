@@ -2,7 +2,6 @@ package attention
 
 import (
 	"bufio"
-	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -110,19 +109,14 @@ func (t *Tracker) watch(sid string) {
 		t.mu.Unlock()
 		proc.Close()
 		_ = proc.Stdout.Close()
-		_ = proc.Stderr.Close()
 		go func() { _ = proc.Cmd.Wait() }()
 		return
 	}
 	sw.proc = proc
 	t.mu.Unlock()
 
-	go func() { _, _ = io.Copy(io.Discard, proc.Stderr) }()
-
 	go func() {
 		defer func() {
-			_ = proc.Stdout.Close()
-			_ = proc.Stderr.Close()
 			_ = proc.Cmd.Wait()
 			t.mu.Lock()
 			for _, p := range sw.panes {

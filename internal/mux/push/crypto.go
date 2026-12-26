@@ -73,19 +73,20 @@ func ParseVAPIDPrivate(k VAPIDKeys) (*ecdsa.PrivateKey, error) {
 	if err != nil || len(privBytes) != 32 {
 		return nil, obs.E(obs.BadRequest, "invalid VAPID private key", err)
 	}
+	ecdhPriv, err := ecdh.P256().NewPrivateKey(privBytes)
+	if err != nil {
+		return nil, obs.E(obs.BadRequest, "invalid VAPID private key", err)
+	}
+	derivedPub := ecdhPriv.PublicKey().Bytes()
 	pubBytes, err := unb64u(k.PublicKey)
-	if err != nil || len(pubBytes) != 65 || pubBytes[0] != 4 {
+	if err != nil || len(pubBytes) != 65 || pubBytes[0] != 4 || string(pubBytes) != string(derivedPub) {
 		return nil, obs.E(obs.BadRequest, "invalid VAPID public key", err)
 	}
 	x := new(big.Int).SetBytes(pubBytes[1:33])
 	y := new(big.Int).SetBytes(pubBytes[33:65])
 	d := new(big.Int).SetBytes(privBytes)
-	curve := elliptic.P256()
-	if !curve.IsOnCurve(x, y) {
-		return nil, obs.E(obs.BadRequest, "VAPID public key not on P-256", nil)
-	}
 	return &ecdsa.PrivateKey{
-		PublicKey: ecdsa.PublicKey{Curve: curve, X: x, Y: y},
+		PublicKey: ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y},
 		D:         d,
 	}, nil
 }
@@ -111,6 +112,12 @@ func SignVAPIDJWT(audience, subject string, key *ecdsa.PrivateKey, exp int64) (s
 // Encrypt seals plaintext for a browser PushSubscription using RFC 8291 (aes128gcm).
 // Optional salt (16 bytes) and asPrivate (32 bytes) may be passed for deterministic tests.
 func Encrypt(plaintext []byte, keys Keys, salt, asPrivate []byte) ([]byte, error) {
+	if len(plaintext) > recordSize-17 {
+		return nil, obs.E(obs.TooLarge, "push payload exceeds record size", nil)
+	}
+	if len(salt) != 0 && len(salt) != 16 {
+		return nil, obs.E(obs.BadRequest, "invalid push salt length", nil)
+	}
 	uaPubBytes, err := unb64u(keys.P256DH)
 	if err != nil || len(uaPubBytes) != 65 || uaPubBytes[0] != 4 {
 		return nil, obs.E(obs.BadRequest, "invalid p256dh key", err)

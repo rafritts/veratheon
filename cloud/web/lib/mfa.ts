@@ -39,9 +39,8 @@ export async function getMfaStatus(supabase: SupabaseClient, user: User): Promis
 
   const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   const currentLevel = parseAal(aalData?.currentLevel);
-  const parsedNext = parseAal(aalData?.nextLevel);
-  const hasMfa = verifiedTotpFactors.length > 0 || parsedNext === 'aal2';
-  const nextLevel: 'aal1' | 'aal2' | null = hasMfa ? 'aal2' : (parsedNext ?? currentLevel);
+  const hasMfa = verifiedTotpFactors.length > 0;
+  const nextLevel: 'aal1' | 'aal2' | null = hasMfa ? 'aal2' : currentLevel;
   const requiresChallenge = hasMfa && currentLevel !== 'aal2';
 
   return {

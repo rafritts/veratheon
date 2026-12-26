@@ -41,6 +41,7 @@ let fails = 0;
 let otherVersion = false;  // the host speaks another interface version: never contacted, it asks to be updated
 let timer = 0;
 let gen = 0;               // bumps on every open, so an old read is dropped
+let pollGen = 0;           // bumps on every poll(), so visibilitychange never spawns duplicate chains
 let pushed = false;        // the page put /server in the history (Back closes it)
 let built = false;
 let waitingFor = null;     // the id in the address, of a host not known yet
@@ -111,7 +112,7 @@ export function openServerPage(h = localHost(), { record = true } = {}) {
       url = h.local ? '/server' : `/server?host=${encodeURIComponent(h.id)}`;
     }
     if (location.pathname + location.search !== url) {
-      if (view.open && pushed) history.replaceState({ veratheonServer: true }, '', url);
+      if (view.open) history.replaceState({ veratheonServer: true }, '', url);
       else { history.pushState({ veratheonServer: true }, '', url); pushed = true; }
     }
   }
@@ -167,6 +168,7 @@ export function closeServerPage({ fromHistory = false } = {}) {
 // ---------------------------------------------------------------- reading
 
 async function poll() {
+  const pg = ++pollGen;
   clearTimeout(timer);
   if (!view.open || !host) return;
   const g = gen;
@@ -179,7 +181,7 @@ async function poll() {
       if (r.ok) next = await r.json();
     } catch {}
   }
-  if (g !== gen || h !== host) return;
+  if (g !== gen || pg !== pollGen || h !== host) return;
   otherVersion = h.state === 'update';
   if (next) { data = next; fails = 0; }
   else if (!otherVersion) fails++;

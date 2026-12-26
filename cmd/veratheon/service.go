@@ -59,7 +59,7 @@ func cmdStart(args []string) error {
 	}
 
 	var tsOrigin string
-	if os.Getenv("VERATHEON_PEERS_FIXED") == "" {
+	if _, hasFixed := os.LookupEnv("VERATHEON_PEERS_FIXED"); !hasFixed {
 		origin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), *port, 15*time.Second)
 		if err != nil {
 			return err
@@ -67,17 +67,16 @@ func cmdStart(args []string) error {
 		tsOrigin = origin
 	}
 
-	// Prefer launchd/systemd only when using default configDir and port.
+	// Prefer launchd/systemd only when using default configDir and default port (8372).
 	defaultDir := hostcfg.DefaultConfigDir()
-	defaultPort := envInt("VERATHEON_PORT", 8372)
-	if *configDir == defaultDir && *port == defaultPort {
+	if *configDir == defaultDir && *port == 8372 {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {
 				if err := exec.Command("launchctl", "load", "-w", plist).Run(); err != nil {
 					return fmt.Errorf("launchctl load failed: %w", err)
 				}
-				if err := waitReady(*port, 0); err != nil {
+				if err := waitReady(*port, nil); err != nil {
 					return err
 				}
 				fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
@@ -90,7 +89,7 @@ func cmdStart(args []string) error {
 				if err := exec.Command("systemctl", "--user", "start", "veratheon.service").Run(); err != nil {
 					return fmt.Errorf("systemctl start failed: %w", err)
 				}
-				if err := waitReady(*port, 0); err != nil {
+				if err := waitReady(*port, nil); err != nil {
 					return err
 				}
 				fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
@@ -116,8 +115,13 @@ func cmdStart(args []string) error {
 		return err
 	}
 	_ = lf.Close()
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
 	_ = os.WriteFile(pidFile(*configDir), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
-	if err := waitReady(*port, cmd.Process.Pid); err != nil {
+	if err := waitReady(*port, exited); err != nil {
 		_ = syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
 		_ = os.Remove(pidFile(*configDir))
 		return err
@@ -128,6 +132,13 @@ func cmdStart(args []string) error {
 		fmt.Printf("Started Veratheon (pid %d) on http://127.0.0.1:%d\n", cmd.Process.Pid, *port)
 	}
 	return nil
+}
+
+func readAgentPort(configDir string) int {
+	if cred, err := unified.ReadAgentFile(configDir); err == nil && cred.Port > 0 {
+		return cred.Port
+	}
+	return 0
 }
 
 func probeRunning(port int) bool {
@@ -143,12 +154,16 @@ func probeRunning(port int) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func waitReady(port, pid int) error {
+func waitReady(port int, exited <-chan struct{}) error {
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/build", port)
 	client := &http.Client{Timeout: 500 * time.Millisecond}
 	for i := 0; i < 180; i++ {
-		if pid > 0 && !pidAlive(pid) {
-			return fmt.Errorf("server exited immediately (see veratheon logs)")
+		if exited != nil {
+			select {
+			case <-exited:
+				return fmt.Errorf("server exited immediately (see veratheon logs)")
+			default:
+			}
 		}
 		if resp, err := client.Get(url); err == nil {
 			_ = resp.Body.Close()
@@ -190,6 +205,14 @@ func cmdStop(args []string) error {
 	if !pidAlive(pid) {
 		_ = os.Remove(pidFile(*configDir))
 		if stoppedService {
+			// launchctl unload returns asynchronously while the server finishes Close().
+			port := readAgentPort(*configDir)
+			if port <= 0 {
+				port = envInt("VERATHEON_PORT", 8372)
+			}
+			for i := 0; i < 40 && probeRunning(port); i++ {
+				time.Sleep(100 * time.Millisecond)
+			}
 			fmt.Println("Stopped Veratheon service.")
 			return nil
 		}
@@ -218,7 +241,9 @@ func cmdRestart(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	_ = cmdStop([]string{"--config-dir", *configDir})
+	if err := cmdStop([]string{"--config-dir", *configDir}); err != nil {
+		return err
+	}
 	return cmdStart([]string{"--port", strconv.Itoa(*port), "--config-dir", *configDir})
 }
 

@@ -20,8 +20,12 @@ export function MfaSetupCard({
   const [error, setError] = useState('');
 
   function finish() {
-    router.push(nextPath);
-    router.refresh();
+    if (nextPath.startsWith('/app/') && !/^\/app\/security(?:[/?#]|$)/.test(nextPath)) {
+      window.location.assign(nextPath);
+    } else {
+      router.push(nextPath);
+      router.refresh();
+    }
   }
 
   async function confirmSkip() {

@@ -370,8 +370,8 @@ func (a *Attachment) End(reason string) {
 	a.mu.Unlock()
 
 	a.tf.Reset()
-	a.dropOutput()
 	a.cancel()
+	a.dropOutput()
 	a.cfg.Sizes.Leave(a.cfg.SID, a.me)
 	for _, g := range groups {
 		g.done <- nil

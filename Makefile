@@ -6,7 +6,7 @@ GIT_COMMIT_AT := $(shell git show -s --format=%ct HEAD 2>/dev/null || echo 0)
 BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.buildVersion=$(GIT_REV) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT) -X main.buildCommittedAt=$(GIT_COMMIT_AT)
 
-.PHONY: check fmt vet size unit build build-tray sync-cloud install logs
+.PHONY: check fmt vet size unit build build-server build-tray sync-cloud install
 
 check: fmt vet size unit
 
@@ -24,10 +24,11 @@ unit:
 	go test ./internal/... ./cmd/... ./web/... ./test/guard/...
 	cd cmd/veratheon-tray && go test ./...
 
-build: build-tray
+build: build-server build-tray
+
+build-server:
 	mkdir -p bin
 	go build -ldflags "$(LDFLAGS)" -o bin/veratheon ./cmd/veratheon
-	go build -ldflags "-s -w" -o bin/vthlog ./cmd/vthlog
 
 build-tray:
 	mkdir -p bin
@@ -38,6 +39,3 @@ sync-cloud:
 
 install: build
 	./scripts/install.sh
-
-logs: build
-	./bin/vthlog errors --since 15m

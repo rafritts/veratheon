@@ -161,6 +161,8 @@ export function MfaEnrollFlow({
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
+  const [codesFailed, setCodesFailed] = useState(false);
+  const [retryingCodes, setRetryingCodes] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,11 +220,36 @@ export function MfaEnrollFlow({
           return;
         }
       }
-      setError('Two-factor authentication is enabled, but backup recovery codes could not be generated. Open Security settings to generate them now.');
+      setCodesFailed(true);
+      setError('Two-factor authentication is enabled, but backup recovery codes could not be generated right now.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {
       setVerifying(false);
+    }
+  }
+
+  async function retryRecoveryCodes() {
+    setRetryingCodes(true);
+    setError('');
+    try {
+      const res = await fetch('/api/mfa/recovery-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as { codes?: string[] };
+        if (Array.isArray(payload.codes) && payload.codes.length > 0) {
+          setCodesFailed(false);
+          setRecoveryCodes(payload.codes);
+          return;
+        }
+      }
+      setError('Still could not generate recovery codes. You can generate them anytime from Security settings.');
+    } catch {
+      setError('Network error while generating recovery codes.');
+    } finally {
+      setRetryingCodes(false);
     }
   }
 
@@ -234,6 +261,40 @@ export function MfaEnrollFlow({
         onContinue={onComplete}
         continueLabel={continueLabel}
       />
+    );
+  }
+
+  if (codesFailed) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-start gap-2.5 rounded-lg border border-[var(--warn)]/40 bg-[var(--warn)]/10 p-3 text-xs text-[var(--text)]">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ok)]" />
+          <div>
+            <p className="font-semibold text-[var(--text-strong)]">Authenticator enabled</p>
+            <p className="mt-0.5 text-[var(--dim)]">
+              {error || 'Backup recovery codes could not be generated right now. Retry below or generate them in Security settings.'}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            disabled={retryingCodes}
+            onClick={retryRecoveryCodes}
+            className="flex-1 rounded-md bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+          >
+            {retryingCodes ? 'Generating codes…' : 'Retry generating recovery codes'}
+          </button>
+          <button
+            type="button"
+            disabled={retryingCodes}
+            onClick={onComplete}
+            className="rounded-md border border-[var(--line)] bg-[var(--panel-2)] px-4 py-2.5 text-xs font-medium text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-50"
+          >
+            Continue anyway
+          </button>
+        </div>
+      </div>
     );
   }
 

@@ -120,8 +120,8 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 		return
 	}
 
-	id, err := url.PathUnescape(parts[2])
-	if err != nil || !sessions.IDRe.MatchString(id) {
+	id := parts[2]
+	if !sessions.IDRe.MatchString(id) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Bad session id"})
 		return
 	}
@@ -148,18 +148,18 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 		if err := s.images.Handle(w, r); err != nil {
 			writeFilesErr(w, err)
 		}
-	case action == "" && r.Method == http.MethodDelete:
+	case action == "" && len(parts) == 3 && r.Method == http.MethodDelete:
 		if err := s.sessions.Kill(ctx, id); err != nil {
 			writeSessionErr(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	case action == "rename" && r.Method == http.MethodPost:
+	case action == "rename" && len(parts) == 4 && r.Method == http.MethodPost:
 		var body struct {
 			Name string `json:"name"`
 		}
 		if err := readJSONBody(r, 16*1024, &body); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeBodyErr(w, err, "")
 			return
 		}
 		if err := s.sessions.Rename(ctx, id, body.Name); err != nil {
@@ -167,7 +167,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	case action == "text" && r.Method == http.MethodGet:
+	case action == "text" && len(parts) == 4 && r.Method == http.MethodGet:
 		txt, err := s.sessions.CaptureText(ctx, id)
 		if err != nil {
 			writeSessionErr(w, err)
@@ -178,7 +178,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 		setSecHeaders(w.Header(), nil)
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(txt))
-	case action == "history" && r.Method == http.MethodGet:
+	case action == "history" && len(parts) == 4 && r.Method == http.MethodGet:
 		q := r.URL.Query()
 		before, _ := strconv.Atoi(q.Get("before"))
 		limit, _ := strconv.Atoi(q.Get("limit"))
@@ -188,12 +188,12 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 			return
 		}
 		writeJSON(w, http.StatusOK, page)
-	case action == "select-window" && r.Method == http.MethodPost:
+	case action == "select-window" && len(parts) == 4 && r.Method == http.MethodPost:
 		var body struct {
 			Index any `json:"index"`
 		}
 		if err := readJSONBody(r, 16*1024, &body); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			writeBodyErr(w, err, "")
 			return
 		}
 		idx := stringifyIndex(body.Index)
@@ -202,8 +202,10 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request, parts []
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-	default:
+	case action == "" || action == "rename" || action == "text" || action == "history" || action == "select-window":
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
 	}
 }
 

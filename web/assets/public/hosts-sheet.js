@@ -4,12 +4,13 @@
 
 import { $, el, setText } from './ui.js';
 import { icon } from './icon.js';
-import { ask, closeAsk } from './ask.js';
+import { ask } from './ask.js';
 import { show, hide } from './motion.js';
 import { KeyedList, crossfade, enter, leave } from './flip.js';
 import { same } from './keyed.js';
 import { openServerPage } from './server-page.js';
-import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, needsCloudLink, startHostLink, ago } from './hosts.js';
+import { promptLinkHost } from './sessions.js';
+import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, needsCloudLink, ago } from './hosts.js';
 
 // The colours a host can have (hostcfg.HostColors on the server), in the order offered.
 const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
@@ -71,28 +72,7 @@ const ACTIONS = {
   },
   // The host's server page (server-page.js); Settings goes as it opens.
   server: (id) => { const h = hostList().find((x) => x.id === id); if (h) openServerPage(h); },
-  link: async (id) => {
-    const h = hostList().find((x) => x.id === id);
-    if (!h) return;
-    const res = await startHostLink(h);
-    if (res.alreadyLinked) return;
-    const unwatch = onHostsChange(() => {
-      if (hostList().find((x) => x.id === id)?.cloudLinked === true) {
-        unwatch();
-        closeAsk();
-      }
-    });
-    await ask({
-      title: `Link ${h.name}`,
-      text: 'Confirm this code matches on veratheon.com before approving:',
-      code: res.user_code,
-      cancel: 'Close',
-      ok: 'Open approval page',
-      stay: true,
-      run: () => { window.open(res.verification_uri_complete, '_blank', 'noopener'); },
-      after: () => unwatch(),
-    });
-  },
+  link: (id) => promptLinkHost(id),
   remove: (origin) => peerAction('remove', { origin }),
   hide: (id) => peerAction('hide', { id }),
   unhide: (id) => peerAction('unhide', { id }),

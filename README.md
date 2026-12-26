@@ -42,7 +42,7 @@ Exposes the 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `no
 
 ```bash
 make check       # gofmt, go vet, 500-line file gate, all Go & theme & guard tests
-make build       # bin/veratheon + bin/vthlog + bin/veratheon-tray
+make build       # bin/veratheon + bin/veratheon-tray
 make sync-cloud  # sync embedded web/assets -> cloud/web/public/mux + mux-template.ts
 ```
 

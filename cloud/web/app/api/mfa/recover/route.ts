@@ -94,8 +94,15 @@ export async function POST(req: NextRequest) {
   }
 
   // Invalidate remaining recovery codes since all TOTP factors were reset, and prompt re-enrollment.
-  await deleteAllRecoveryCodes(user.id);
-  await setMfaPromptDismissed(user, false);
+  try {
+    await deleteAllRecoveryCodes(user.id);
+    await setMfaPromptDismissed(user, false);
+  } catch {
+    return NextResponse.json(
+      { error: 'Authenticator was reset, but recovery metadata could not be updated. Sign in again to re-enroll.' },
+      { status: 500, headers: NO_STORE },
+    );
+  }
 
   return NextResponse.json({ ok: true, remaining: 0 }, { headers: NO_STORE });
 }

@@ -34,7 +34,7 @@ PRIVACY RULE (STRICT):
 
 Ops:
   list   — show all currently submitted bugs and when they were submitted (call this first to avoid duplicates)
-  create — submit a new bug/friction report (title, steps, kind?=bug|friction|suggestion, area?=mcp|terminal|ui|mobile|tailscale|workspace|cli|cloud|other, expected?, actual?, duplicate_ok?=false)
+  create — submit a new bug/friction report (title, steps, kind?=bug|friction|suggestion, area?=mcp|terminal|ui|mobile|tailscale|cli|cloud|other, expected?, actual?, duplicate_ok?=false)
            Also returns the full list of currently submitted bugs and when they were submitted.`
 
 const feedbackFile = "feedback.json"
@@ -43,18 +43,17 @@ var (
 	validFeedbackKinds = map[string]bool{"bug": true, "friction": true, "suggestion": true}
 	validFeedbackAreas = map[string]bool{
 		"": true, "mcp": true, "terminal": true, "ui": true, "mobile": true,
-		"tailscale": true, "workspace": true, "cli": true, "cloud": true, "other": true,
+		"tailscale": true, "cli": true, "cloud": true, "other": true,
 	}
 	secretPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`),
-		regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b`),
-		regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}\b`),
-		regexp.MustCompile(`\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b`),
-		regexp.MustCompile(`\bvth_(?:host|brw)_[A-Za-z0-9_-]{16,}\b`),
-		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`),
+		regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr|glpat)_[A-Za-z0-9_-]{20,}\b`),
+		regexp.MustCompile(`\b(?:github_pat|sbp|sb_secret)_[A-Za-z0-9_]{16,}\b`),
+		regexp.MustCompile(`\b(?:sk-(?:proj-|ant-|live-|test-)?|vth_(?:host|brw)_)[A-Za-z0-9_-]{16,}\b`),
+		regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}\b`),
 		regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b`),
-		regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}\b`),
-		regexp.MustCompile(`(?i)\bauthorization:\s*bearer\s+\S{12,}`),
+		regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}\b|://[^\s:@/]+:[^\s@/]+@`),
+		regexp.MustCompile(`(?i)\b(?:authorization:\s*)?bearer\s+\S{12,}|/(?:Users|home)/[A-Za-z0-9._-]+/`),
 	}
 	wordRe     = regexp.MustCompile(`[a-z0-9]+`)
 	stopWords  = map[string]bool{"the": true, "and": true, "for": true, "with": true, "when": true, "that": true, "this": true, "from": true, "into": true, "does": true, "not": true, "cant": true, "cannot": true, "veratheon": true}
@@ -184,7 +183,7 @@ func (s *Server) handleFeedback(ctx context.Context, c Caller, op string, args m
 		}
 		area := strings.ToLower(strings.TrimSpace(strArg(args, "area")))
 		if !validFeedbackAreas[area] {
-			return "", false, obs.E(obs.BadRequest, "area must be one of: mcp, terminal, ui, mobile, tailscale, workspace, cli, cloud, other.", nil)
+			return "", false, obs.E(obs.BadRequest, "area must be one of: mcp, terminal, ui, mobile, tailscale, cli, cloud, other.", nil)
 		}
 		expected := ""
 		if raw := strArg(args, "expected"); raw != "" {

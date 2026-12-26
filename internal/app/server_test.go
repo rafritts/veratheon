@@ -104,7 +104,7 @@ func TestStaticAndHTMLInjection(t *testing.T) {
 		t.Fatalf("expected 304, got %d", rec304.Code)
 	}
 
-	for _, asset := range []string{"/vendor/xterm/lib/xterm.js", "/vendor/hljs/core.js", "/icons/agents/claude.svg"} {
+	for _, asset := range []string{"/vendor/xterm/lib/xterm.mjs", "/vendor/hljs/core.js", "/icons/agents/claude.svg"} {
 		r := doReq(s, http.MethodGet, asset, "127.0.0.1:8372", "", nil)
 		if r.Code != http.StatusOK {
 			t.Errorf("GET %s status=%d", asset, r.Code)

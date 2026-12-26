@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"regexp"
 	"strings"
 	"sync"
@@ -101,9 +100,10 @@ type Attachment struct {
 	reseedTimer    *time.Timer
 	inCh           chan func()
 
-	outMu    sync.Mutex
-	outBuf   []byte
-	outTimer *time.Timer
+	outMu     sync.Mutex
+	outClosed bool
+	outBuf    []byte
+	outTimer  *time.Timer
 }
 
 var (
@@ -149,9 +149,6 @@ func Attach(ctx context.Context, ws Socket, cfg AttachConfig) (*Attachment, erro
 
 	go a.inputLoop()
 	go a.readLoop()
-	go func() {
-		_, _ = io.Copy(io.Discard, proc.Stderr)
-	}()
 
 	a.sendCtl(map[string]any{"t": "hello", "id": cfg.SID})
 	if a.me.Follow && cfg.Claim == "hard" {
@@ -412,30 +409,41 @@ func (a *Attachment) onOutput(pane string, data []byte) {
 
 func (a *Attachment) queueOutput(data []byte) {
 	a.outMu.Lock()
-	defer a.outMu.Unlock()
+	if a.outClosed {
+		a.outMu.Unlock()
+		return
+	}
 	a.outBuf = append(a.outBuf, data...)
+	var buf []byte
 	if len(a.outBuf) >= outCoalesceMaxBytes {
 		if a.outTimer != nil {
 			a.outTimer.Stop()
 			a.outTimer = nil
 		}
-		buf := a.outBuf
+		buf = a.outBuf
 		a.outBuf = nil
-		_ = a.ws.SendBinary(buf)
 	} else if a.outTimer == nil {
 		a.outTimer = time.AfterFunc(outCoalesceWindow, a.flushOutput)
+	}
+	a.outMu.Unlock()
+	if len(buf) > 0 {
+		_ = a.ws.SendBinary(buf)
 	}
 }
 
 func (a *Attachment) flushOutput() {
 	a.outMu.Lock()
-	defer a.outMu.Unlock()
+	if a.outClosed {
+		a.outMu.Unlock()
+		return
+	}
 	if a.outTimer != nil {
 		a.outTimer.Stop()
 		a.outTimer = nil
 	}
 	buf := a.outBuf
 	a.outBuf = nil
+	a.outMu.Unlock()
 	if len(buf) > 0 {
 		_ = a.ws.SendBinary(buf)
 	}
@@ -443,12 +451,16 @@ func (a *Attachment) flushOutput() {
 
 func (a *Attachment) sendSeedBinary(data []byte) {
 	a.outMu.Lock()
-	defer a.outMu.Unlock()
+	if a.outClosed {
+		a.outMu.Unlock()
+		return
+	}
 	if a.outTimer != nil {
 		a.outTimer.Stop()
 		a.outTimer = nil
 	}
 	a.outBuf = nil
+	a.outMu.Unlock()
 	if len(data) > 0 {
 		_ = a.ws.SendBinary(data)
 	}
@@ -456,6 +468,7 @@ func (a *Attachment) sendSeedBinary(data []byte) {
 
 func (a *Attachment) dropOutput() {
 	a.outMu.Lock()
+	a.outClosed = true
 	if a.outTimer != nil {
 		a.outTimer.Stop()
 		a.outTimer = nil

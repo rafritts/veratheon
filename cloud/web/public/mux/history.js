@@ -191,6 +191,7 @@ export class History {
     this.hidden = h;
     this.el.hidden = h;
     if (h) {
+      this.fillGen++;
       this.restoreTo = null;
       this.toBottom();
       return;
@@ -455,8 +456,8 @@ export class History {
   backfill(gen) {
     idle(() => {
       if (gen !== this.fillGen) return;
-      if (this.term.buffer.active !== this.term.buffer.normal) { this.backfill(gen); return; }
       if (!this.restoreTo) return;
+      if (this.term.buffer.active !== this.term.buffer.normal) { this.backfill(gen); return; }
       // Account for trimming since the last step.
       if (this.marker && !this.marker.isDisposed) {
         const trimmed = this.markerLine - this.marker.line;

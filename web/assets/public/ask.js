@@ -127,6 +127,7 @@ export function closeAsk() {
 export function ask({ title, text = '', code = '', field = null, ok = 'OK', cancel = 'Cancel', danger = false, stay = false, from = null, run = null, after = null } = {}) {
   parts ||= build();
   if (current) answer(null);
+  if (parts.pendingAfter) { const a = parts.pendingAfter; parts.pendingAfter = null; a(); }
   return new Promise((resolve) => {
     current = { resolve, run, after, field, stay };
     const p = parts;

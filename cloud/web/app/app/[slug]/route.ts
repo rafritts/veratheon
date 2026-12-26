@@ -117,16 +117,18 @@ export async function GET(
     data: { user },
   } = await supabase.auth.getUser();
 
+  const selfPath = `/app/${slug}${req.nextUrl.search}`;
+
   if (!user) {
-    return NextResponse.redirect(`${requestOrigin(req)}/auth?next=${encodeURIComponent(`/app/${slug}`)}`);
+    return NextResponse.redirect(`${requestOrigin(req)}/auth?next=${encodeURIComponent(selfPath)}`);
   }
 
   const mfa = await getMfaStatus(supabase, user);
   if (mfa.requiresChallenge) {
-    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa?next=${encodeURIComponent(`/app/${slug}`)}`);
+    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa?next=${encodeURIComponent(selfPath)}`);
   }
   if (!mfa.hasMfa && !(await isMfaPromptDismissed(user.id))) {
-    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa/setup?next=${encodeURIComponent(`/app/${slug}`)}`);
+    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa/setup?next=${encodeURIComponent(selfPath)}`);
   }
 
   const admin = createAdminClient();

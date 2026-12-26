@@ -13,14 +13,14 @@ export async function GET(request: NextRequest) {
   const baseOrigin = requestOrigin(request);
 
   if (oauthErr) {
-    return NextResponse.redirect(`${baseOrigin}/auth?error=${encodeURIComponent(oauthErr)}`);
+    return NextResponse.redirect(`${baseOrigin}/auth?error=oauth`);
   }
 
   const supabase = await createClient();
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
-      return NextResponse.redirect(`${baseOrigin}/auth?error=${encodeURIComponent(error.message)}`);
+      return NextResponse.redirect(`${baseOrigin}/auth?error=exchange`);
     }
   }
 

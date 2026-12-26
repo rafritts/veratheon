@@ -76,7 +76,7 @@ export function MfaSecurityPanel({
         setError(unenrollErr.message || 'Could not remove authenticator.');
         return;
       }
-      await supabase.auth.refreshSession();
+      const { error: refreshErr } = await supabase.auth.refreshSession();
       const remaining = factors.filter((f) => f.id !== factor.id);
       if (remaining.length === 0) {
         const delRes = await fetch('/api/mfa/recovery-codes', { method: 'DELETE' });
@@ -84,7 +84,12 @@ export function MfaSecurityPanel({
           setError('Authenticator removed, but backup recovery codes could not be cleared.');
         } else {
           setRemainingCodes(0);
+          if (refreshErr) {
+            setError('Authenticator removed, but your session could not refresh. Reload the page.');
+          }
         }
+      } else if (refreshErr) {
+        setError('Authenticator removed, but your session could not refresh. Reload the page.');
       }
       setFactors(remaining);
       setFreshCodes(null);

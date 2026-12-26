@@ -74,6 +74,9 @@ func seqEndBytes(b []byte, i int) int {
 		}
 		return j
 	}
+	if c == esc {
+		return j
+	}
 	return step(j)
 }
 

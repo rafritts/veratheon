@@ -72,10 +72,13 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
       const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
         router.push(`/auth/mfa?next=${encodeURIComponent(target)}`);
+        router.refresh();
+      } else if (target.startsWith('/app/') && !/^\/app\/security(?:[/?#]|$)/.test(target)) {
+        window.location.assign(target);
       } else {
         router.push(target);
+        router.refresh();
       }
-      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
@@ -156,11 +159,11 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
 
       <div className="mt-4 text-center text-xs text-[var(--dim)]">
         {mode === 'signin' ? (
-          <button type="button" onClick={() => { setMode('signup'); setError(''); }} className="underline hover:text-[var(--text)]">
+          <button type="button" onClick={() => { setMode('signup'); setError(''); setNotice(''); }} className="underline hover:text-[var(--text)]">
             Need an email account? Create one
           </button>
         ) : (
-          <button type="button" onClick={() => { setMode('signin'); setError(''); }} className="underline hover:text-[var(--text)]">
+          <button type="button" onClick={() => { setMode('signin'); setError(''); setNotice(''); }} className="underline hover:text-[var(--text)]">
             Already have an email account? Sign in
           </button>
         )}

@@ -18,7 +18,7 @@ export async function resolveHostSlug(
 
   const taken = new Set<string>(['security']);
   for (const row of rows || []) {
-    if (row.host_id === hostId && row.slug) {
+    if (row.host_id === hostId && row.slug && row.slug !== 'security') {
       return row.slug;
     }
     if (row.slug) {

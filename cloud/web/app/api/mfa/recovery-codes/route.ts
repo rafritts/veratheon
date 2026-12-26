@@ -81,11 +81,14 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Two-factor authentication required' }, { status: 403, headers: NO_STORE });
   }
 
-  await deleteAllRecoveryCodes(user.id);
-  // Respect an explicit user decision to disable 2FA so the onboarding prompt doesn't immediately nag them again.
-  if (!mfa.hasMfa) {
-    await setMfaPromptDismissed(user, true);
+  try {
+    await deleteAllRecoveryCodes(user.id);
+    // Respect an explicit user decision to disable 2FA so the onboarding prompt doesn't immediately nag them again.
+    if (!mfa.hasMfa) {
+      await setMfaPromptDismissed(user, true);
+    }
+    return NextResponse.json({ ok: true }, { headers: NO_STORE });
+  } catch {
+    return NextResponse.json({ error: 'Could not update recovery codes' }, { status: 500, headers: NO_STORE });
   }
-
-  return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }

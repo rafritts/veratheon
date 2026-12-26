@@ -8,7 +8,7 @@ import { checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate
 export const dynamic = 'force-dynamic';
 
 const VALID_KINDS = new Set(['bug', 'friction', 'suggestion']);
-const VALID_AREAS = new Set(['', 'mcp', 'terminal', 'ui', 'mobile', 'tailscale', 'workspace', 'cli', 'cloud', 'other']);
+const VALID_AREAS = new Set(['', 'mcp', 'terminal', 'ui', 'mobile', 'tailscale', 'cli', 'cloud', 'other']);
 
 // Reject obvious credential / secret leaks so agents cannot accidentally upload keys.
 const SECRET_PATTERNS: RegExp[] = [
@@ -17,9 +17,16 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
   /\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b/,
   /\bvth_(?:host|brw|dev)_[A-Za-z0-9_-]{16,}\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\bsbp_[0-9a-f]{32,}\b/,
+  /\bsb_secret_[A-Za-z0-9_-]{20,}\b/,
+  /\bglpat-[A-Za-z0-9_-]{20,}\b/,
+  /:\/\/[^/\s:@]+:[^/\s:@]+@/,
+  /\bbearer\s+[A-Za-z0-9._~+/-]{20,}=*/i,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
+  /(?:^|[\s"'`(])\/(?:Users|home)\/[^/\s"'`]+/,
 ];
 
 function cleanMultiline(v: unknown, max: number): string {

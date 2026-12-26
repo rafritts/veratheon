@@ -98,7 +98,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // A line that names commands, cut into text and code: [{ text, code }]. Commands are the
 // veratheon and tailscale commands, as reach.go writes them.
-const CMD_RE = /(tailscale serve --bg --https=\d+ http:\/\/127\.0\.0\.1:\d+|tailscale serve status|tailscale up|veratheon (?:status|start|stop|restart|logs|tray|mcp|workspace init <slug>)|https:\/\/\S+[^.;,\s)])/g;
+const CMD_RE = /(tailscale serve --bg --https=\d+ http:\/\/127\.0\.0\.1:\d+|tailscale serve status|tailscale up|veratheon (?:status|start|stop|restart|logs|tray|mcp|link|unlink)|https:\/\/\S+[^.;,\s)])/g;
 export function codeSpans(text) {
   const out = [];
   let i = 0;

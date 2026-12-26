@@ -301,7 +301,7 @@ export async function promptLinkHost(hostId, btn = null) {
   try {
     res = await startHostLink(h);
   } catch (err) {
-    toast(err?.message || `Could not link ${h.name}`, true);
+    toast(err?.message || `Could not link ${h.name}`, 5000);
     return;
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = prevLabel || 'Link'; }
@@ -315,6 +315,7 @@ export async function promptLinkHost(hostId, btn = null) {
   const unwatch = onHostsChange(() => {
     if (getHost(hostId)?.cloudLinked === true) {
       unwatch();
+      res.stopWatch?.();
       closeAsk();
       toast(`${h.name} linked to Veratheon.`);
     }
@@ -330,7 +331,7 @@ export async function promptLinkHost(hostId, btn = null) {
     run: () => {
       window.open(res.verification_uri_complete, '_blank', 'noopener');
     },
-    after: () => unwatch(),
+    after: () => { unwatch(); res.stopWatch?.(); },
   });
 }
 // Motion only where it can be seen: not in a background tab, not in a closed drawer (a drawer

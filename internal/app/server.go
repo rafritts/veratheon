@@ -116,6 +116,7 @@ type Server struct {
 	cloudCfg        CloudConfig
 	cloudLinked     bool
 	cloudLinkMu     sync.Mutex
+	cloudLinkClosed bool
 	cloudLinkCancel context.CancelFunc
 }
 
@@ -423,11 +424,11 @@ func (s *Server) Close() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	s.sizes.ReleaseAll(ctx)
 	s.closeAllWS()
 	if srv != nil {
 		_ = srv.Shutdown(ctx)
 	}
+	s.sizes.ReleaseAll(ctx)
 }
 
 func (s *Server) hostInfo() map[string]any {

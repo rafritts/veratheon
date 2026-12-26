@@ -43,6 +43,13 @@ var (
 		"date":                true,
 		"retry-after":         true,
 	}
+	relayWSPassBack = map[string]bool{
+		"upgrade":                  true,
+		"connection":               true,
+		"sec-websocket-accept":     true,
+		"sec-websocket-extensions": true,
+		"sec-websocket-protocol":   true,
+	}
 	relayAnswerTimeout = 15 * time.Second
 	relayHTTPClient    = &http.Client{
 		Transport: &http.Transport{
@@ -188,9 +195,10 @@ func RelayUpgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest
 	dialer := &net.Dialer{Timeout: relayAnswerTimeout}
 	var upConn net.Conn
 	if u.Scheme == "https" {
-		upConn, err = tls.DialWithDialer(dialer, "tcp", hostPort, &tls.Config{ServerName: u.Hostname()})
+		td := &tls.Dialer{NetDialer: dialer, Config: &tls.Config{ServerName: u.Hostname()}}
+		upConn, err = td.DialContext(r.Context(), "tcp", hostPort)
 	} else {
-		upConn, err = dialer.Dial("tcp", hostPort)
+		upConn, err = dialer.DialContext(r.Context(), "tcp", hostPort)
 	}
 	if err != nil {
 		http.Error(w, "Bad Gateway", http.StatusBadGateway)
@@ -204,11 +212,14 @@ func RelayUpgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest
 	reqBuf.WriteString("Connection: Upgrade\r\n")
 	reqBuf.WriteString("Upgrade: websocket\r\n")
 	for _, k := range relayWSHeaders {
-		if v := r.Header.Get(k); v != "" {
+		for _, v := range r.Header.Values(k) {
+			if v == "" || strings.ContainsAny(v, "\r\n") {
+				continue
+			}
 			reqBuf.WriteString(k + ": " + v + "\r\n")
 		}
 	}
-	if origin != "" {
+	if origin != "" && !strings.ContainsAny(origin, "\r\n") {
 		reqBuf.WriteString("Origin: " + origin + "\r\n")
 	}
 	reqBuf.WriteString("\r\n")
@@ -249,8 +260,7 @@ func RelayUpgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest
 	respBuf.WriteString("HTTP/1.1 101 Switching Protocols\r\n")
 	for k, vals := range upResp.Header {
 		low := strings.ToLower(k)
-		if strings.HasPrefix(low, "set-cookie") || strings.HasPrefix(low, "access-control-") ||
-			low == "clear-site-data" || low == "refresh" || low == "link" || strings.HasPrefix(low, "content-security-policy") {
+		if !relayWSPassBack[low] {
 			continue
 		}
 		for _, v := range vals {

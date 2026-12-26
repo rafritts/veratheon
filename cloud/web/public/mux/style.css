@@ -413,6 +413,7 @@
   --motion-slow: 300ms;    /* big surfaces, rare events */
   --motion-switch: 90ms;   /* the session switch's fade (kept under 120 ms at Full) */
   --motion-reveal: 450ms;  /* the theme's circle growing over the window; 350 ms on a phone */
+  --motion-stagger: 18ms;  /* delay between sibling items entering together */
   --dur-fast: calc(var(--motion-fast) * var(--motion));
   --dur-medium: calc(var(--motion-medium) * var(--motion));
   --dur-slow: calc(var(--motion-slow) * var(--motion));
@@ -1212,7 +1213,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #history .h-top-sentinel { height: 1px; pointer-events: none; }
 #history .h-more {
   padding: 6px 8px;
-  font-family: var(--ui);
+  font-family: var(--sans);
   font-size: 11px;
   color: var(--dim);
   text-align: center;
@@ -2615,7 +2616,7 @@ button.host-reload.pressed { color: var(--link-press); }
 :root:is([data-sessions="top"], [data-sessions="bottom"]) #side-show-btn { display: none; }
 :root:is([data-sessions="top"], [data-sessions="bottom"]) #topbar { gap: 4px; }
 /* The name in the bar: after the tabs button on a wide screen (shown with the tabs folded
-   away too, unless the title already reads "Tyrant"); on a phone, the first thing in the
+   away too, unless the title already reads "Veratheon"); on a phone, the first thing in the
    tab strip, so it scrolls away with the tabs (app.js placeBarBrand). */
 .bar-brand { display: none; }
 :root:is([data-sessions="top"], [data-sessions="bottom"]) .bar-brand { display: flex; flex: 0 1 auto; padding: 0 6px 0 2px; }

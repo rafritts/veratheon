@@ -52,6 +52,7 @@ import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, crea
 import { crossfade } from './flip.js';
 import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from './settings-sheet.js';
 import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, peerAction, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
+import { ask } from './ask.js';
 import { createAgentChannel } from './agent.js';
 import { initHostsSheet } from './hosts-sheet.js';
 import { initAgentsSheet } from './agents-sheet.js';
@@ -423,11 +424,13 @@ function checkFlow() {
 const redraw = redrawHold((u8) => writeOut(u8));
 function writeOut(u8) {
   if (redraw.take(u8)) return;
+  const gen = wsGen;
   pendingBytes += u8.length;
   const seed = seedHold;
   seedHold = false;
   term.write(u8, () => {
-    pendingBytes -= u8.length;
+    if (gen !== wsGen) return;
+    pendingBytes = Math.max(0, pendingBytes - u8.length);
     checkFlow();
     if (seed) scrollback.release();
   });
@@ -436,7 +439,9 @@ function writeOut(u8) {
 // Size changes are queued behind earlier output so they land exactly between the bytes
 // written for the old size and the bytes written for the new one.
 function queueSize(cols, rows, owner) {
+  const gen = wsGen;
   term.write('', () => {
+    if (gen !== wsGen) return;
     if (term.cols !== cols || term.rows !== rows) term.resize(cols, rows);
     if (owner !== undefined) sizeOwner = owner !== false;
     if (fontAwaitSize) fontSettled();
@@ -636,6 +641,10 @@ function scheduleReconnect(wasOpen) {
 function disconnect() {
   wsGen++;
   seeded = false;
+  seedHold = false;
+  pendingBytes = 0;
+  flowPaused = false;
+  scrollback.release();
   clearTimeout(retryTimer);
   clearSeedWatchdog();
   if (ws) { try { ws.close(); } catch {} }
@@ -1496,13 +1505,13 @@ function agentKeyTextShowable(text) {
 // What a key sends, all of it: each space shown as ␣, so none can hide.
 function agentKeySends(k) {
   const text = k.text ? k.text.replace(/ /g, '\u2423') : '';
-  const key = !k.key ? '' : k.key.startsWith('C-') ? `Ctrl+${k.key[2].toUpperCase()}` : AGENT_KEY_SIGN[k.key] || k.key;
+  const key = !k.key ? '' : (k.key.startsWith('C-') && k.key.length >= 3) ? `Ctrl+${k.key[2].toUpperCase()}` : AGENT_KEY_SIGN[k.key] || k.key;
   return [text, key].filter(Boolean).join(' ');
 }
 function pressAgentKey(k) {
   if (!k) return;
   let seq = k.text || '';
-  if (k.key) seq += k.key.startsWith('C-') ? ctrlify(k.key[2]) : termKey(AGENT_KEY[k.key]) || '';
+  if (k.key) seq += (k.key.startsWith('C-') && k.key.length >= 3) ? ctrlify(k.key[2]) : termKey(AGENT_KEY[k.key]) || '';
   if (seq) sendKeySeq(seq);
 }
 
@@ -1554,7 +1563,7 @@ requestAnimationFrame(updateKeybarEdges);
 // ---------------------------------------------------------------- keys with nothing focused
 
 const overlayOpen = () => newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() ||
-  app.classList.contains('drawer-open') || filesPanel.covering();
+  draftOpen() || !$('#ask')?.hidden || app.classList.contains('drawer-open') || filesPanel.covering();
 const LOOSE_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft']);
 
 // Nothing focused (after selecting text, say): keys go where they would have gone. Capture
@@ -2328,12 +2337,14 @@ document.addEventListener('visibilitychange', () => {
     if (target) {
       promptLinkHost(target.id);
     } else {
-      const back = cloudBackUrl();
-      showNotice(
-        'That peer is not currently reachable from this host. Run "veratheon link" on that machine instead.',
-        ['Copy "veratheon link"', () => { copyText('veratheon link'); toast('Copied veratheon link'); }],
-        back ? ['Back to Machines', () => { location.href = back; }] : null,
-      );
+      ask({
+        title: 'Machine not reachable',
+        text: 'That machine is not currently reachable from this host. Run this command on that machine to link it:',
+        code: 'veratheon link',
+        ok: 'Copy command',
+        cancel: 'Close',
+        run: () => { copyText('veratheon link'); toast('Copied veratheon link'); },
+      });
     }
   }
   // The font asked for before the first paint (term-font.js) usually has come by now (it is

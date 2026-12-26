@@ -33,7 +33,7 @@ else
   git clone --depth 1 "$REPO" "$DIR"
 fi
 
-echo "Building veratheon, vthlog, and veratheon-tray..."
+echo "Building veratheon and veratheon-tray..."
 (cd "$DIR" && make build && VERATHEON_PREFIX="$PREFIX" ./scripts/install.sh)
 
 echo ""

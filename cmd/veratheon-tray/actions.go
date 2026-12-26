@@ -44,9 +44,12 @@ func copyText(s string) error {
 		if err != nil {
 			continue
 		}
-		cmd := exec.Command(p, c[1:]...)
+		cctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		cmd := exec.CommandContext(cctx, p, c[1:]...)
 		cmd.Stdin = strings.NewReader(s)
-		if err := cmd.Run(); err == nil {
+		err = cmd.Run()
+		cancel()
+		if err == nil {
 			return nil
 		}
 	}

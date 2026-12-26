@@ -2,6 +2,15 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function proxy(request: NextRequest) {
+  const host = request.headers.get('host')?.toLowerCase().split(':')[0];
+  if (host === 'www.veratheon.com') {
+    const target = new URL(request.url);
+    target.protocol = 'https:';
+    target.hostname = 'veratheon.com';
+    target.port = '';
+    return NextResponse.redirect(target, 308);
+  }
+
   let response = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,6 +40,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|mux/|mark\\.svg|favicon\\.ico|icon-512\\.png|install|llms\\.txt|api/docs/|api/hosts/|api/device/start|api/device/poll).*)',
+    '/((?!_next/static|_next/image|mux/|mark\\.svg|favicon\\.ico|icon-512\\.png|install|llms\\.txt|api/docs/|api/hosts/|api/device/start|api/device/poll|api/feedback).*)',
   ],
 };

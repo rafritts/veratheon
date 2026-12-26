@@ -92,7 +92,10 @@ func (s *Server) handleNotify(ctx context.Context, c Caller, op string, args map
 		return s.withFreshStatus(ctx, msg, own, sess, c), true, nil
 
 	case "toast", "link":
-		sess, _ := targetSession(args, list, own, ownErr)
+		sess, sessErr := targetSession(args, list, own, ownErr)
+		if sessErr != nil && strArg(args, "session") != "" {
+			return "", false, sessErr
+		}
 		sid := ""
 		sessName := ""
 		if sess != nil {
@@ -196,7 +199,7 @@ func (s *Server) handleAsk(ctx context.Context, c Caller, op string, args map[st
 			return "", false, obs.E(obs.BadRequest, "ask op=cancel needs id, as returned by ask op=choice or op=confirm.", nil)
 		}
 		q := s.app.Hub().GetAsk(id)
-		if q == nil || q.Answer != nil || !s.app.Hub().Withdraw(id) {
+		if q == nil || !s.app.Hub().Withdraw(id) {
 			return "", false, obs.E(obs.NotFound, "No open question with that id.", nil)
 		}
 		if len(s.app.Hub().OpenAsks(q.SID)) == 0 {

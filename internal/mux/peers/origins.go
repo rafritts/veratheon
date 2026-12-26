@@ -67,21 +67,43 @@ func DNSName(v string) string {
 // HostOnly returns the lowercase host part of a Host header without port or trailing dot.
 func HostOnly(header string) string {
 	h := strings.ToLower(strings.TrimSpace(header))
+	if h == "" {
+		return ""
+	}
 	if strings.HasPrefix(h, "[") {
 		i := strings.IndexByte(h, ']')
 		if i < 0 {
 			return ""
 		}
 		rest := h[i+1:]
-		if rest != "" && !strings.HasPrefix(rest, ":") {
-			return ""
+		if rest != "" {
+			if !strings.HasPrefix(rest, ":") || !validPortStr(rest[1:]) {
+				return ""
+			}
 		}
 		return h[:i+1]
 	}
 	if i := strings.IndexByte(h, ':'); i >= 0 {
+		if !validPortStr(h[i+1:]) {
+			return ""
+		}
 		h = h[:i]
 	}
 	return strings.TrimSuffix(h, ".")
+}
+
+func validPortStr(s string) bool {
+	if len(s) == 0 || len(s) > 5 {
+		return false
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	return n >= 1 && n <= 65535
 }
 
 // NormaliseOrigin canonicalises user-supplied peer input into scheme://host[:port].

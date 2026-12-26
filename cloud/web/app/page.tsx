@@ -70,7 +70,7 @@ export default async function HomePage() {
             <code>{INSTALL_CMD}</code>
           </pre>
           <p className="mt-2.5 text-xs text-[var(--dim)]">
-            Requires <code className="text-[var(--text)]">tmux 3.4+</code> and <code className="text-[var(--text)]">Tailscale</code>. Installs <code className="text-[var(--text)]">veratheon</code>, <code className="text-[var(--text)]">veratheon-tray</code>, and <code className="text-[var(--text)]">vthlog</code> on default port <code className="text-[var(--text)]">8372</code> (<code className="text-[var(--text)]">VERA</code>).
+            Requires <code className="text-[var(--text)]">tmux 3.4+</code> and <code className="text-[var(--text)]">Tailscale</code>. Installs <code className="text-[var(--text)]">veratheon</code> and <code className="text-[var(--text)]">veratheon-tray</code> on default port <code className="text-[var(--text)]">8372</code> (<code className="text-[var(--text)]">VERA</code>).
           </p>
         </section>
 
@@ -84,7 +84,7 @@ export default async function HomePage() {
           </div>
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
             <Cpu className="h-5 w-5 text-[var(--ok)]" />
-            <h2 className="mt-3 text-sm font-semibold text-[var(--text-strong)]">Unified MCP Server</h2>
+            <h2 className="mt-3 text-sm font-semibold text-[var(--text-strong)]">Multiplexer MCP Server</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">
               One cohesive MCP server over stdio or HTTP: terminal control, file/diff display, tap questions, and owner notifications.
             </p>

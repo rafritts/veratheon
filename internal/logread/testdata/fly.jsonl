@@ -1,4 +1,0 @@
-{"timestamp": "2026-11-26T10:20:00.5Z", "instance": "abc", "region": "iad", "message": "{\"time\": \"2026-11-26T10:20:00.5Z\", \"level\": \"ERROR\", \"service\": \"app\", \"event\": \"error\", \"request_id\": \"req_f\", \"what\": \"pull\", \"code\": \"store_unreachable\", \"err\": \"store_unreachable: pull current.sqlite: dial tcp: timeout\", \"stack\": \"\"}"}
-{"timestamp": "2026-11-26T10:20:01Z", "instance": "abc", "message": "Starting machine abc"}
-2026-11-26T10:20:02Z plain text from the platform
-{"timestamp": "2026-11-26T10:20:03Z", "instance": "abc", "message": "{\"time\": \"2026-11-26T10:20:03Z\", \"level\": \"INFO\", \"service\": \"app\", \"event\": \"call\", \"request_id\": \"req_g\", \"verb\": \"note\", \"op\": \"read\", \"outcome\": \"ok\", \"code\": \"ok\", \"duration_ms\": 4}"}

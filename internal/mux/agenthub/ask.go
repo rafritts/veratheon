@@ -16,17 +16,18 @@ type AskAnswer struct {
 
 // Ask is one blocking question shown on the owner's device.
 type Ask struct {
-	ID       string
-	SID      string
-	Question string
-	Options  []string
-	Kind     string
-	By       map[string]any
-	Danger   any
-	Created  time.Time
-	Answer   *AskAnswer
-	Result   string
-	onAnswer func(*Ask)
+	ID        string
+	SID       string
+	Question  string
+	Options   []string
+	Kind      string
+	By        map[string]any
+	Danger    any
+	Created   time.Time
+	Answer    *AskAnswer
+	Result    string
+	answering bool
+	onAnswer  func(*Ask)
 
 	mu      sync.Mutex
 	waiters []chan struct{}
@@ -74,7 +75,7 @@ func (h *Hub) onAnswer(key any, id string, choice int) {
 	h.mu.Lock()
 	v := h.views[key]
 	a := h.asks[id]
-	if v == nil || v.Device == nil || a == nil || a.Answer != nil || a.SID != v.SID || choice < 0 || choice >= len(a.Options) {
+	if v == nil || v.Device == nil || a == nil || a.Answer != nil || a.answering || a.SID != v.SID || choice < 0 || choice >= len(a.Options) {
 		h.mu.Unlock()
 		return
 	}
@@ -82,14 +83,27 @@ func (h *Hub) onAnswer(key any, id string, choice int) {
 	if devName == "" {
 		devName = v.Device.Name
 	}
-	a.Answer = &AskAnswer{Index: choice, Label: a.Options[choice], Device: devName, At: time.Now()}
+	ans := &AskAnswer{Index: choice, Label: a.Options[choice], Device: devName, At: time.Now()}
+	a.answering = true
 	cb := a.onAnswer
+	var cbArg *Ask
+	if cb != nil {
+		cbArg = cloneAskLocked(a)
+		cbArg.Answer = ans
+	}
 	h.mu.Unlock()
 
 	h.Broadcast(a.SID, "ask-done", map[string]any{"id": a.ID, "label": a.Options[choice]}, nil)
 	if cb != nil {
-		cb(a)
+		cb(cbArg)
 	}
+	h.mu.Lock()
+	a.Answer = ans
+	if cbArg != nil {
+		a.Result = cbArg.Result
+	}
+	a.answering = false
+	h.mu.Unlock()
 	a.closeWaiters()
 }
 
@@ -182,27 +196,24 @@ func (h *Hub) OpenAsks(sid string) []*Ask {
 	defer h.mu.Unlock()
 	var out []*Ask
 	for _, a := range h.asks {
-		if a.SID == sid && a.Answer == nil {
+		if a.SID == sid && a.Answer == nil && !a.answering {
 			out = append(out, cloneAskLocked(a))
 		}
 	}
 	return out
 }
 
-// Withdraw cancels an open question.
+// Withdraw cancels an open unanswered question atomically.
 func (h *Hub) Withdraw(id string) bool {
 	h.mu.Lock()
 	a := h.asks[id]
-	if a == nil {
+	if a == nil || a.Answer != nil || a.answering {
 		h.mu.Unlock()
 		return false
 	}
 	delete(h.asks, id)
-	hadAns := a.Answer != nil
 	h.mu.Unlock()
-	if !hadAns {
-		h.Broadcast(a.SID, "ask-done", map[string]any{"id": id, "label": nil}, nil)
-	}
+	h.Broadcast(a.SID, "ask-done", map[string]any{"id": id, "label": nil}, nil)
 	a.closeWaiters()
 	return true
 }
@@ -212,7 +223,7 @@ func (h *Hub) pruneAsks() {
 	h.mu.Lock()
 	var expired []string
 	for id, a := range h.asks {
-		if a.Answer == nil && now.Sub(a.Created) > askDuration {
+		if a.Answer == nil && !a.answering && now.Sub(a.Created) > askDuration {
 			expired = append(expired, id)
 		} else if a.Answer != nil && now.Sub(a.Answer.At) > answerKeep {
 			delete(h.asks, id)

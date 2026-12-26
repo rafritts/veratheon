@@ -71,9 +71,11 @@ func runGit(ctx context.Context, cwd string, args []string, okCodes []int, extra
 	existingCount := 0
 	for _, kv := range os.Environ() {
 		k, v, _ := strings.Cut(kv, "=")
-		if k == "GIT_EXTERNAL_DIFF" || k == "GIT_CONFIG_COUNT" {
+		if k == "GIT_EXTERNAL_DIFF" || k == "GIT_CONFIG_COUNT" || k == "GIT_DIR" || k == "GIT_WORK_TREE" || k == "GIT_INDEX_FILE" {
 			if k == "GIT_CONFIG_COUNT" {
-				existingCount, _ = strconv.Atoi(v)
+				if n, err := strconv.Atoi(v); err == nil && n > 0 {
+					existingCount = n
+				}
 			}
 			continue
 		}
@@ -101,7 +103,7 @@ func runGit(ctx context.Context, cwd string, args []string, okCodes []int, extra
 	cmd.Stdout = stdout
 	err := cmd.Run()
 	if stdout.overflow {
-		return stdout.buf.Bytes(), nil
+		return stdout.buf.Bytes(), obs.E(obs.TooLarge, "git output truncated", nil)
 	}
 	if err != nil {
 		var ee *exec.ExitError
@@ -115,6 +117,14 @@ func runGit(ctx context.Context, cwd string, args []string, okCodes []int, extra
 		return nil, err
 	}
 	return stdout.buf.Bytes(), nil
+}
+
+func runGitAllowTruncated(ctx context.Context, cwd string, args []string, okCodes []int, extra [][2]string) ([]byte, error) {
+	out, err := runGit(ctx, cwd, args, okCodes, extra)
+	if obs.CodeOf(err) == obs.TooLarge {
+		return out, nil
+	}
+	return out, err
 }
 
 // guardFilters neutralises any repo-local filter.<driver>.clean/smudge/process
@@ -150,7 +160,7 @@ func guardFilters(ctx context.Context, root string) ([][2]string, error) {
 		switch scope {
 		case "system", "global", "command":
 			owner[id] = val
-		case "local", "worktree":
+		default:
 			repo[id] = [2]string{m[1], key}
 		}
 	}
@@ -218,7 +228,7 @@ func (s *Service) Changes(ctx context.Context, cwd string) (map[string]any, erro
 	if err != nil {
 		return nil, httpErr(http.StatusInternalServerError, "Could not inspect repository", nil)
 	}
-	stBuf, err := runGit(ctx, root, []string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=dirty"}, []int{0}, cfg)
+	stBuf, err := runGitAllowTruncated(ctx, root, []string{"status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=dirty"}, []int{0}, cfg)
 	if err != nil {
 		return nil, httpErr(http.StatusInternalServerError, "Could not read git status", nil)
 	}
@@ -259,13 +269,28 @@ func (s *Service) Changes(ctx context.Context, cwd string) (map[string]any, erro
 // Diff returns the unified diff of abs against HEAD (or /dev/null if untracked).
 func (s *Service) Diff(ctx context.Context, abs string) (map[string]any, error) {
 	dir := filepath.Dir(abs)
-	root := repoRoot(ctx, dir)
+	probeDir := dir
+	for {
+		if st, err := os.Stat(probeDir); err == nil && st.IsDir() {
+			break
+		}
+		parent := filepath.Dir(probeDir)
+		if parent == probeDir {
+			break
+		}
+		probeDir = parent
+	}
+	root := repoRoot(ctx, probeDir)
 	if root == "" {
 		return nil, httpErr(http.StatusNotFound, "Not in a git repository", nil)
 	}
 	canonAbs := abs
 	if resolvedDir, rerr := filepath.EvalSymlinks(dir); rerr == nil {
 		canonAbs = filepath.Join(resolvedDir, filepath.Base(abs))
+	} else if resolvedProbe, rerr := filepath.EvalSymlinks(probeDir); rerr == nil {
+		if relTail, relErr := filepath.Rel(probeDir, abs); relErr == nil {
+			canonAbs = filepath.Join(resolvedProbe, relTail)
+		}
 	}
 	rel, err := filepath.Rel(root, canonAbs)
 	if err != nil {
@@ -294,14 +319,14 @@ func (s *Service) Diff(ctx context.Context, abs string) (map[string]any, error) 
 		}
 		args := append([]string{"diff"}, common...)
 		args = append(args, baseArg, "--", rel)
-		out, err = runGit(ctx, root, args, []int{0}, cfg)
+		out, err = runGitAllowTruncated(ctx, root, args, []int{0}, cfg)
 	} else {
 		if statErr != nil {
 			return nil, httpErr(http.StatusNotFound, "No such file", nil)
 		}
 		args := append([]string{"diff"}, common...)
 		args = append(args, "--no-index", "--", "/dev/null", rel)
-		out, err = runGit(ctx, root, args, []int{0, 1}, cfg)
+		out, err = runGitAllowTruncated(ctx, root, args, []int{0, 1}, cfg)
 	}
 	if err != nil {
 		return nil, httpErr(http.StatusInternalServerError, "Could not compute diff", nil)

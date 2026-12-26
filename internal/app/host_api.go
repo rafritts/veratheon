@@ -35,7 +35,11 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 			var nextColor string
 			rawCol, hasColor := body["color"]
 			if hasColor {
-				colStr, _ := rawCol.(string)
+				colStr, ok := rawCol.(string)
+				if !ok {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "color must be a string"})
+					return
+				}
 				cleaned, valid := hostcfg.CleanColor(colStr)
 				if !valid {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "A colour is one of: " + strings.Join(hostcfg.HostColors, ", ") + ", or none"})
@@ -44,7 +48,11 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 				nextColor = cleaned
 			}
 			if rawName, ok := body["name"]; ok {
-				nameStr, _ := rawName.(string)
+				nameStr, ok := rawName.(string)
+				if !ok {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name must be a string"})
+					return
+				}
 				if !s.host.SetName(nameStr) {
 					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "A name is at most 64 characters, with no control characters"})
 					return
@@ -96,7 +104,11 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 				return
 			}
 			if v, ok := body["enabled"]; ok {
-				on, _ := v.(bool)
+				on, ok := v.(bool)
+				if !ok {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "enabled must be a boolean"})
+					return
+				}
 				s.hub.SetEnabled(on)
 				if !on {
 					s.attention.ClearAllAgent()
@@ -104,7 +116,11 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 				}
 			}
 			if v, ok := body["terminals"]; ok {
-				on, _ := v.(bool)
+				on, ok := v.(bool)
+				if !ok {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "terminals must be a boolean"})
+					return
+				}
 				s.hub.SetTerminals(on)
 			}
 		} else if m != http.MethodGet {
@@ -140,12 +156,20 @@ func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request, parts []str
 		snap["self"] = s.hostInfo()
 		return snap
 	}
-	if len(parts) == 2 && m == http.MethodGet {
+	if len(parts) == 2 {
+		if m != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
 		writeJSON(w, http.StatusOK, peerList())
 		return
 	}
-	if len(parts) != 3 || m != http.MethodPost {
+	if len(parts) != 3 {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+		return
+	}
+	if m != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 		return
 	}
 	if parts[2] == "refresh" {

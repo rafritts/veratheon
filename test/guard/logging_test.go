@@ -42,8 +42,7 @@ func TestLoggingDiscipline(t *testing.T) {
 		})
 	}
 	if len(bad) > 0 {
-		t.Errorf("direct output outside internal/obs and cmd/ mains. Use obs.Log(ctx), obs.Event, obs.Fail "+
-			"or the *obs.Call in the context (CLAUDE.md, \"Errors & Logs\"):\n  %s", strings.Join(bad, "\n  "))
+		t.Errorf("direct output outside internal/obs and cmd/ mains; return obs.E errors or route diagnostics through the server log callback (CLAUDE.md, \"Errors & Logs\"):\n  %s", strings.Join(bad, "\n  "))
 	}
 }
 

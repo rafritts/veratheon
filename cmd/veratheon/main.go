@@ -56,7 +56,7 @@ func main() {
 		err = cmdTray(args)
 	case "version", "-v", "--version":
 		fmt.Printf("veratheon %s", buildVersion)
-		if buildGit != "" {
+		if buildGit != "" && buildGit != buildVersion {
 			fmt.Printf(" (%s)", buildGit)
 		}
 		fmt.Println()

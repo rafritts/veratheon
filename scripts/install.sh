@@ -20,11 +20,10 @@ fi
 
 mkdir -p "$PREFIX"
 install -m 755 "$ROOT/bin/veratheon" "$PREFIX/veratheon"
-install -m 755 "$ROOT/bin/vthlog" "$PREFIX/vthlog"
-INSTALLED="veratheon and vthlog"
+INSTALLED="veratheon"
 if [ -x "$ROOT/bin/veratheon-tray" ]; then
   install -m 755 "$ROOT/bin/veratheon-tray" "$PREFIX/veratheon-tray"
-  INSTALLED="veratheon, vthlog, and veratheon-tray"
+  INSTALLED="veratheon and veratheon-tray"
 fi
 echo "Installed $INSTALLED to $PREFIX"
 
@@ -60,13 +59,16 @@ EOF
   Linux)
     UNIT="$HOME/.config/systemd/user/veratheon.service"
     mkdir -p "$(dirname "$UNIT")"
+    install -d -m 700 "$HOME/.veratheon"
     cat >"$UNIT" <<EOF
 [Unit]
-Description=Veratheon terminal multiplexer and local workspace server
+Description=Veratheon terminal multiplexer and MCP server
 After=network-online.target
 
 [Service]
 ExecStart="$PREFIX/veratheon" serve
+StandardOutput=append:$HOME/.veratheon/server.log
+StandardError=append:$HOME/.veratheon/server.log
 Restart=on-failure
 RestartSec=2
 
@@ -74,6 +76,7 @@ RestartSec=2
 WantedBy=default.target
 EOF
     systemctl --user daemon-reload || true
+    systemctl --user enable veratheon.service || true
     echo "Wrote systemd user unit: $UNIT"
     ;;
 esac

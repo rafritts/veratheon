@@ -386,7 +386,7 @@ func loginCommand(args []string, cfg, home string) int {
 	if len(args) > 1 {
 		verb = args[1]
 	}
-	now := len(args) > 2 && (args[2] == "--start" || args[2] == "--stop")
+	now := len(args) > 2 && ((verb == "on" && args[2] == "--start") || (verb == "off" && args[2] == "--stop"))
 	switch verb {
 	case "on":
 		if err := l.Write(now); err != nil {

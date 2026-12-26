@@ -1,4 +1,0 @@
-{"time":"2026-11-26T10:19:59.900Z","level":"info","service":"web","version":"dev","event":"request","request_id":"req_b","method":"POST","path":"/api/notes"}
-{"time":"2026-11-26T10:20:00.100Z","level":"error","service":"web","version":"dev","event":"error","request_id":"req_b","what":"api notes","code":"internal","err":"upstream call failed: 500","stack":"Error: upstream call failed\n    at postNote (src/app/api/notes/route.ts:42:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)\n    at handler (node_modules/next/dist/server/route.js:10:3)"}
-not json {
-{"time":"2026-11-26T10:27:00Z","level":"error","service":"web-client","version":"dev","event":"error","request_id":"req_e","what":"render notes page","code":"internal","err":"TypeError: x is undefined","stack":"at NotesPage (src/app/notes/page.tsx:12:5)"}

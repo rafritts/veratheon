@@ -20,10 +20,12 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
-    const securityHeaders = [
+    const baseHeaders = [
       { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
+    ];
+    const appDocHeaders = [
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       {
         key: 'Content-Security-Policy',
@@ -34,7 +36,13 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/(.*)',
-        headers: securityHeaders,
+        headers: baseHeaders,
+      },
+      {
+        // Exclude /app/<slug> (except /app/security) so the Route Handler's per-host
+        // strict CSP and Referrer-Policy: no-referrer are never overridden.
+        source: '/((?!app/(?!security(?:/|$))).*)',
+        headers: appDocHeaders,
       },
       {
         source: '/mux/:path*',

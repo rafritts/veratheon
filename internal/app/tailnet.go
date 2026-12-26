@@ -59,7 +59,7 @@ func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
 			}
 		}
 	}
-	if st.Self != nil && st.Self.UserID != 0 && len(st.Self.Tags) == 0 {
+	if st.BackendState == "Running" && st.Self != nil && st.Self.UserID != 0 && len(st.Self.Tags) == 0 {
 		known = true
 		if u, ok := st.User[strconv.FormatInt(st.Self.UserID, 10)]; ok {
 			ownerLogin = strings.ToLower(strings.TrimSpace(u.LoginName))
@@ -78,11 +78,9 @@ func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
 		}
 	}
 	s.tsIndex = idx
-	if known {
-		s.tsKnown = true
-		s.tsOwnerLogin = ownerLogin
-		s.tsOwnedIPs = ownedIPs
-	}
+	s.tsKnown = known
+	s.tsOwnerLogin = ownerLogin
+	s.tsOwnedIPs = ownedIPs
 }
 
 func (s *Server) tsSnapshot() (map[string]any, map[string]tailnetNodeMeta) {
@@ -153,11 +151,12 @@ func (s *Server) isTailscaleOwner(login, clientIP string) (known bool, ok bool) 
 
 // checkTailscaleCaller verifies that requests arriving via Tailscale Serve (or any
 // non-loopback Host / forwarded header) belong to one of the owner's untagged tailnet
-// devices. Direct loopback requests without proxy headers are allowed locally.
+// devices. Direct loopback requests (and explicitly configured ExtraHosts/HasFixed
+// without proxy headers) are allowed locally.
 func (s *Server) checkTailscaleCaller(r *http.Request) (int, string) {
-	xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
+	xff := strings.TrimSpace(strings.Join(r.Header.Values("X-Forwarded-For"), ","))
 	tsLogin := strings.TrimSpace(r.Header.Get("Tailscale-User-Login"))
-	if xff == "" && tsLogin == "" && isLoopbackHost(r.Host) {
+	if xff == "" && tsLogin == "" && (isLoopbackHost(r.Host) || s.cfg.HasFixed || len(s.cfg.ExtraHosts) > 0) {
 		return 0, ""
 	}
 	clientIP := lastForwardedIP(xff)
@@ -165,11 +164,14 @@ func (s *Server) checkTailscaleCaller(r *http.Request) (int, string) {
 	if ok {
 		return 0, ""
 	}
-	// Refresh once on miss in case Tailscale status has not settled or a new owned device joined.
-	s.peers.RefreshOnDemand()
-	known, ok = s.isTailscaleOwner(tsLogin, clientIP)
-	if ok {
-		return 0, ""
+	// Refresh once on miss only when Tailscale identity hasn't settled yet or a caller
+	// presents a matching login from a newly added owned device.
+	if !known || (tsLogin != "" && clientIP != "") {
+		s.peers.RefreshOnDemand()
+		known, ok = s.isTailscaleOwner(tsLogin, clientIP)
+		if ok {
+			return 0, ""
+		}
 	}
 	if !known {
 		return http.StatusServiceUnavailable, "This host cannot verify Tailscale identity yet; try again in a moment"
