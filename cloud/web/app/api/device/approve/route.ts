@@ -123,6 +123,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (rpcErr) {
+    console.error('[device/approve] approve_device_code failed:', rpcErr.code, rpcErr.message);
     return NextResponse.json({ error: 'Could not approve code' }, { status: 500, headers: NO_STORE });
   }
 

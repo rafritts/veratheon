@@ -32,6 +32,7 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+#variable_conflict use_column
 declare
   v_row public.device_auth_codes%rowtype;
   v_existing_slug text;
@@ -85,7 +86,7 @@ begin
   values (
     p_user_id, v_row.host_id, v_slug, v_row.host_name, coalesce(v_row.os, ''), 'self_hosted', now(), now()
   )
-  on conflict (user_id, host_id) do update
+  on conflict on constraint hosts_user_id_host_id_key do update
   set slug = excluded.slug,
       name = excluded.name,
       os = excluded.os,
