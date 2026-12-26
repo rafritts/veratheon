@@ -33,20 +33,26 @@ Veratheon is a self-hosted terminal multiplexer and MCP server compiled into a s
 
 ## 2. Install
 
-Install \`veratheon\` and \`veratheon-tray\`:
+Download and verify the latest prebuilt release (\`veratheon\` and \`veratheon-tray\` — no Go toolchain required):
 
 \`\`\`sh
 curl -fsSL https://veratheon.com/install | sh
 \`\`\`
 
-Or build directly from source (requires Go 1.27+):
+The installer downloads the matching macOS/Linux tarball from [GitHub Releases](https://github.com/rafritts/veratheon/releases), verifies its SHA-256 checksum before unpacking, installs to \`~/.local/bin\`, and configures \`launchd\` (macOS) or \`systemd --user\` (Linux).
 
-\`\`\`sh
-git clone https://github.com/rafritts/veratheon.git
-cd veratheon
-make build
-make install
-\`\`\`
+- **Pin a specific version:** \`VERATHEON_VERSION=v0.1.0 curl -fsSL https://veratheon.com/install | sh\`
+- **Verify SLSA build provenance** (if you have GitHub CLI):
+  \`\`\`sh
+  gh attestation verify ~/.local/bin/veratheon --owner rafritts
+  \`\`\`
+- **Or build from source** (requires Go 1.27+):
+  \`\`\`sh
+  git clone https://github.com/rafritts/veratheon.git
+  cd veratheon
+  make build
+  make install
+  \`\`\`
 
 Verify the binary is on your \`PATH\`:
 

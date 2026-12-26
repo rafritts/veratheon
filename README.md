@@ -14,18 +14,26 @@ Self-hostable, single-binary pure-Go terminal multiplexer and MCP server.
 
 ## Quick start
 
+Install the latest prebuilt release (verifies SHA-256 checksum, installs `veratheon` + `veratheon-tray`, and sets up `launchd` / `systemd --user` — no Go required):
+
 ```bash
-make build
-./bin/veratheon serve
-# Auto-configures `tailscale serve` and prints your Tailscale HTTPS URL + http://127.0.0.1:8372
+curl -fsSL https://veratheon.com/install | sh
+veratheon start      # verifies Tailscale & auto-publishes HTTPS on :8372
+veratheon link       # optional: link this machine to veratheon.com
+veratheon tray on    # optional: macOS menu bar / Linux tray icon
 ```
 
-Or install as a user service (`launchd` on macOS, `systemd --user` on Linux):
+Verify SLSA build provenance on any installed release binary:
 
 ```bash
+gh attestation verify ~/.local/bin/veratheon --owner rafritts
+```
+
+Or build from source (Go 1.27+):
+
+```bash
+make build
 make install
-veratheon start      # verifies Tailscale & auto-publishes HTTPS on :8372
-veratheon status
 ```
 
 ## Multiplexer MCP server
@@ -41,9 +49,10 @@ Exposes the 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `no
 ## Development
 
 ```bash
-make check       # gofmt, go vet, 500-line file gate, all Go & theme & guard tests
-make build       # bin/veratheon + bin/veratheon-tray
-make sync-cloud  # sync embedded web/assets -> cloud/web/public/mux + mux-template.ts
+make check                   # gofmt, go vet, 500-line file gate, all Go & theme & guard tests
+make build                   # bin/veratheon + bin/veratheon-tray (-trimpath)
+make sync-cloud              # sync embedded web/assets -> cloud/web/public/mux + mux-template.ts
+make release VERSION=v0.1.0  # verify clean main + tag + trigger GitHub Actions attested release
 ```
 
 ## License

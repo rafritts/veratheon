@@ -1,0 +1,182 @@
+name: Release
+
+# Runs ONLY on explicit SemVer tag pushes (e.g. `make release VERSION=v0.1.0`).
+# Never consumes runner minutes on normal commits to main.
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Verify tag matches VERSION
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          WANT="v$(tr -d '[:space:]' < VERSION)"
+          if [ "$TAG" != "$WANT" ]; then
+            echo "error: tag '$TAG' does not match VERSION '$WANT'" >&2
+            exit 1
+          fi
+
+      - name: Run repository checks and unit tests
+        run: make check
+
+  build-linux:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build Linux tarballs (amd64, arm64)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          GIT_REV="$(git rev-parse --short HEAD)"
+          GIT_COMMIT_AT="$(git show -s --format=%ct HEAD)"
+          BUILD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          LDFLAGS="-s -w -X main.buildVersion=${TAG} -X main.buildGit=${GIT_REV} -X main.buildDate=${BUILD_AT} -X main.buildCommittedAt=${GIT_COMMIT_AT}"
+          TRAY_LDFLAGS="-s -w -X main.buildVersion=${TAG} -X main.buildGit=${GIT_REV}"
+          mkdir -p dist
+
+          for ARCH in amd64 arm64; do
+            STAGE="stage/linux_${ARCH}"
+            mkdir -p "$STAGE"
+            GOOS=linux GOARCH="$ARCH" CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o "$STAGE/veratheon" ./cmd/veratheon
+            (cd cmd/veratheon-tray && GOOS=linux GOARCH="$ARCH" CGO_ENABLED=0 go build -trimpath -ldflags "$TRAY_LDFLAGS" -o "../../$STAGE/veratheon-tray" .)
+            cp LICENSE README.md "$STAGE/"
+            tar -czf "dist/veratheon_linux_${ARCH}.tar.gz" -C "$STAGE" veratheon veratheon-tray LICENSE README.md
+          done
+
+      - name: Upload Linux tarballs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: dist/veratheon_linux_*.tar.gz
+          if-no-files-found: error
+
+  build-macos:
+    needs: verify
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build macOS tarballs (arm64, amd64)
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          GIT_REV="$(git rev-parse --short HEAD)"
+          GIT_COMMIT_AT="$(git show -s --format=%ct HEAD)"
+          BUILD_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          LDFLAGS="-s -w -X main.buildVersion=${TAG} -X main.buildGit=${GIT_REV} -X main.buildDate=${BUILD_AT} -X main.buildCommittedAt=${GIT_COMMIT_AT}"
+          TRAY_LDFLAGS="-s -w -X main.buildVersion=${TAG} -X main.buildGit=${GIT_REV}"
+          mkdir -p dist
+
+          for ARCH in arm64 amd64; do
+            STAGE="stage/darwin_${ARCH}"
+            mkdir -p "$STAGE"
+            GOOS=darwin GOARCH="$ARCH" CGO_ENABLED=0 go build -trimpath -ldflags "$LDFLAGS" -o "$STAGE/veratheon" ./cmd/veratheon
+            (cd cmd/veratheon-tray && GOOS=darwin GOARCH="$ARCH" CGO_ENABLED=1 go build -trimpath -ldflags "$TRAY_LDFLAGS" -o "../../$STAGE/veratheon-tray" .)
+            cp LICENSE README.md "$STAGE/"
+            tar -czf "dist/veratheon_darwin_${ARCH}.tar.gz" -C "$STAGE" veratheon veratheon-tray LICENSE README.md
+          done
+
+      - name: Upload macOS tarballs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos
+          path: dist/veratheon_darwin_*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [build-linux, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release tarballs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA-256 checksums and unpack binaries for provenance attestation
+        run: |
+          set -euo pipefail
+          (cd dist && LC_ALL=C sha256sum veratheon_*.tar.gz | sort -k2 > checksums.txt)
+          cat dist/checksums.txt
+          mkdir -p attest-bins
+          for f in dist/veratheon_*.tar.gz; do
+            name="$(basename "$f" .tar.gz)"
+            mkdir -p "attest-bins/$name"
+            tar -xzf "$f" -C "attest-bins/$name" veratheon veratheon-tray
+          done
+
+      - name: Attest SLSA build provenance (tarballs, checksums, and binaries)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/veratheon_*.tar.gz
+            dist/checksums.txt
+            attest-bins/*/veratheon
+            attest-bins/*/veratheon-tray
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" \
+            dist/veratheon_*.tar.gz \
+            dist/checksums.txt \
+            --repo "${{ github.repository }}" \
+            --title "Veratheon $TAG" \
+            --generate-notes \
+            --verify-tag

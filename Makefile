@@ -10,7 +10,7 @@ BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.buildVersion=$(VER_CLEAN) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT) -X main.buildCommittedAt=$(GIT_COMMIT_AT)
 TRAY_LDFLAGS := -s -w -X main.buildVersion=$(VER_CLEAN) -X main.buildGit=$(GIT_REV)
 
-.PHONY: check fmt vet size unit build build-server build-tray sync-cloud install
+.PHONY: check fmt vet size unit build build-server build-tray sync-cloud install release
 
 check: fmt vet size unit
 
@@ -32,14 +32,17 @@ build: build-server build-tray
 
 build-server:
 	mkdir -p bin
-	go build -ldflags "$(LDFLAGS)" -o bin/veratheon ./cmd/veratheon
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/veratheon ./cmd/veratheon
 
 build-tray:
 	mkdir -p bin
-	cd cmd/veratheon-tray && go build -ldflags "$(TRAY_LDFLAGS)" -o ../../bin/veratheon-tray .
+	cd cmd/veratheon-tray && go build -trimpath -ldflags "$(TRAY_LDFLAGS)" -o ../../bin/veratheon-tray .
 
 sync-cloud:
 	node scripts/sync-cloud-mux.mjs
 
 install: build
 	./scripts/install.sh
+
+release:
+	./scripts/tag-release.sh "$(VERSION)"
