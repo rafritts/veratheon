@@ -82,7 +82,8 @@ Usage:
   veratheon logs [-f] [-n 100]      Show recent server logs
   veratheon link                    Link this machine to your veratheon.com account
   veratheon unlink                  Unlink this machine from veratheon.com
-  veratheon mcp                     Run the multiplexer MCP server over stdio
+  veratheon mcp setup [clients...]  Register Veratheon MCP in Antigravity / Claude / Codex / Gemini
+  veratheon mcp [status|remove]     Inspect or remove MCP registrations (or run stdio bridge)
   veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
   veratheon version                 Print version info
 `)
@@ -167,17 +168,6 @@ func cmdServe(args []string) error {
 	defer stop()
 
 	return srv.ListenAndServe(ctx)
-}
-
-func cmdMCP(args []string) error {
-	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
-	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory containing agent.json")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	return unified.RunStdio(ctx, unified.StdioOptions{ConfigDir: *configDir})
 }
 
 func fullBuildID() string {

@@ -409,11 +409,11 @@ export function HostsDashboard({
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Multiplexer MCP server</h3>
           <p className="mt-1.5 text-xs text-[var(--dim)]">
-            Give Claude Code, Codex, or Antigravity direct access to your sessions, files, and device notifications:
+            Auto-register Veratheon in Antigravity, Claude Code, Codex, or Gemini CLI (no repo clone needed):
           </p>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
-            <code className="text-xs text-[var(--text)]">veratheon mcp</code>
-            <CopyButton text="veratheon mcp" />
+            <code className="text-xs text-[var(--text)]">veratheon mcp setup</code>
+            <CopyButton text="veratheon mcp setup" />
           </div>
         </div>
       </section>

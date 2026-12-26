@@ -161,22 +161,44 @@ Every machine you link via \`veratheon link\` connects directly and independentl
 
 Veratheon ships a lean 7-verb Model Context Protocol (MCP) server that gives AI coding agents structured control over your terminal multiplexer, open devices, files, diffs, and owner notifications.
 
+## One-command setup (recommended)
+
+No repo clone or hand-editing required — everything is baked into the \`veratheon\` binary. Run:
+
+\`\`\`sh
+veratheon mcp setup
+\`\`\`
+
+This auto-detects installed coding agents on the machine (**Antigravity CLI**, **Claude Code**, **Codex CLI**, and **Gemini CLI**) and registers your resolved \`~/.local/bin/veratheon mcp\` binary in each client's global config file. Start a new agent session and Veratheon's 7 tools + self-teaching instructions appear automatically in every workspace.
+
+Check or remove registrations anytime:
+
+\`\`\`sh
+veratheon mcp status
+veratheon mcp remove
+\`\`\`
+
 ## Transports
 
 | Transport | Endpoint / Command | Auth |
 | --- | --- | --- |
-| **stdio** (recommended for local CLIs) | \`veratheon mcp\` | Reads \`~/.veratheon/agent.json\` automatically |
+| **stdio** (recommended for local CLIs) | \`~/.local/bin/veratheon mcp\` | Reads \`~/.veratheon/agent.json\` automatically |
 | **Streamable HTTP** | \`http://127.0.0.1:8372/mcp\` | \`Authorization: Bearer <token>\` from \`~/.veratheon/agent.json\` |
 
-### Claude Code / Codex / Antigravity config (stdio)
+### Manual client config paths
 
-Add Veratheon to your MCP client configuration:
+| Client | Config file |
+| --- | --- |
+| **Antigravity CLI** | \`~/.gemini/config/mcp_config.json\` |
+| **Claude Code** | \`~/.claude.json\` (or \`claude mcp add -s user veratheon -- ~/.local/bin/veratheon mcp\`) |
+| **Codex CLI** | \`~/.codex/config.toml\` (\`[mcp_servers.veratheon]\`) |
+| **Gemini CLI** | \`~/.gemini/settings.json\` |
 
 \`\`\`json
 {
   "mcpServers": {
     "veratheon": {
-      "command": "veratheon",
+      "command": "/Users/<you>/.local/bin/veratheon",
       "args": ["mcp"]
     }
   }
@@ -243,7 +265,8 @@ Installing Veratheon provides two binaries:
 | \`veratheon logs [-f] [-n 100]\` | Print or follow recent server logs. |
 | \`veratheon link\` | Link this host to \`https://veratheon.com\` via OAuth device code. |
 | \`veratheon unlink\` | Revoke the host token on \`veratheon.com\` and delete \`~/.veratheon/cloud.json\`. |
-| \`veratheon mcp\` | Run the multiplexer MCP server over stdio. |
+| \`veratheon mcp setup [clients...]\` | Auto-register Veratheon MCP in Antigravity, Claude Code, Codex, and Gemini CLI. |
+| \`veratheon mcp [status\\|remove]\` | Inspect or remove agent MCP registrations (or run the stdio bridge when piped). |
 | \`veratheon tray [on\\|off\\|status]\` | Manage the native macOS menu bar / Linux tray helper. |
 | \`veratheon version\` | Print binary version and build metadata. |
 

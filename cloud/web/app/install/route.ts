@@ -174,8 +174,8 @@ esac
 echo "Quick start:"
 echo "  veratheon start      # start on :8372 & auto-publish via Tailscale Serve"
 echo "  veratheon link       # link this machine to veratheon.com"
+echo "  veratheon mcp setup  # connect Antigravity / Claude Code / Codex / Gemini"
 echo "  veratheon tray on    # macOS menu bar / Linux tray icon"
-echo "  veratheon mcp        # connect Claude Code / Codex / Antigravity"
 `;
 
 export function GET() {

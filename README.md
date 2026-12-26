@@ -20,6 +20,7 @@ Install the latest prebuilt release (verifies SHA-256 checksum, installs `verath
 curl -fsSL https://veratheon.com/install | sh
 veratheon start      # verifies Tailscale & auto-publishes HTTPS on :8372
 veratheon link       # optional: link this machine to veratheon.com
+veratheon mcp setup  # optional: connect Antigravity / Claude Code / Codex / Gemini
 veratheon tray on    # optional: macOS menu bar / Linux tray icon
 ```
 
@@ -38,13 +39,13 @@ make install
 
 ## Multiplexer MCP server
 
-Point Claude Code, Codex, Gemini CLI, Antigravity, Grok, or any MCP client at:
+Register Veratheon's built-in MCP server in your installed coding agents (Antigravity, Claude Code, Codex, Gemini CLI) with one command — no repo clone required:
 
 ```bash
-veratheon mcp
+veratheon mcp setup
 ```
 
-Exposes the 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `notify`, `ask`, `feedback`) with unified Grant refusals and ground-truth status blocks.
+Exposes the 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `notify`, `ask`, `feedback`) with inline `op=help`, self-teaching connect instructions, unified Grant refusals, and ground-truth status blocks.
 
 ## Development
 
