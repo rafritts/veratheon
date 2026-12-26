@@ -1719,11 +1719,9 @@ initDrafts({
 //
 // Scrolling the scrollback is the browser's own (#scroller); nothing here runs while it
 // scrolls. Two exceptions need JS:
-//  - Full-screen programs (alternate screen) have no scrollback here: a drag becomes wheel
-//    input for the program, with momentum. In that state the area is touch-action: none and
-//    the drag listeners are attached. Normal-buffer programs that enable mouse tracking (e.g.,
-//    CLI agents with clickable UI elements) still own normal scrollback, so native scrolling
-//    stays active while desktop clicks pass through via updateMouseApp().
+//  - Full-screen programs (alternate screen) have no scrollback here: a touch drag or mouse
+//    wheel becomes wheel input for the program, while text stays freely selectable via
+//    #live-text (never captured by terminal mouse reporting).
 //  - Taps focus the input (inline field or terminal) and open links in the scrollback.
 
 const appTouch = () => term.buffer.active.type === 'alternate';
@@ -1733,7 +1731,6 @@ let lastTouchPoint = [0, 0];
 let drag = null;
 let momentum = 0;
 let appTouchOn = false;
-let mouseApp = false; // a program is reading the mouse
 let touchStart = null;
 let lastTouchAt = -1e9;
 
@@ -1784,6 +1781,15 @@ function flingApp(e, dr) {
   momentum = requestAnimationFrame(step);
 }
 
+function onAppWheel(e) {
+  if (!appTouchOn || !e.target.closest?.('#live-text')) return;
+  e.preventDefault();
+  const ch = scrollback.ch || 16;
+  const lines = e.deltaMode === 1 ? -e.deltaY : e.deltaMode === 2 ? -e.deltaY * (term.rows || 24) : -e.deltaY / ch;
+  lastTouchPoint = [e.clientX, e.clientY];
+  wheelLines(lines);
+}
+
 function updateTouchMode() {
   const on = appTouch();
   scrollback.setHidden(on);
@@ -1791,19 +1797,17 @@ function updateTouchMode() {
   if (on === appTouchOn) return;
   appTouchOn = on;
   termWrap.classList.toggle('app-touch', on);
-  if (on) termWrap.addEventListener('touchmove', onAppTouchMove, { passive: true });
-  else { termWrap.removeEventListener('touchmove', onAppTouchMove); stopMomentum(); }
+  if (on) {
+    termWrap.addEventListener('touchmove', onAppTouchMove, { passive: true });
+    termWrap.addEventListener('wheel', onAppWheel, { passive: false });
+  } else {
+    termWrap.removeEventListener('touchmove', onAppTouchMove);
+    termWrap.removeEventListener('wheel', onAppWheel);
+    stopMomentum();
+  }
 }
 term.buffer.onBufferChange(updateTouchMode);
-term.onWriteParsed(() => { if (appTouch() !== appTouchOn) updateTouchMode(); updateMouseApp(); });
-// A program reading the mouse gets the desktop mouse; the selectable layer steps aside (CSS).
-function updateMouseApp() {
-  const on = term.modes.mouseTrackingMode !== 'none';
-  if (on === mouseApp) return;
-  mouseApp = on;
-  termWrap.classList.toggle('mouse-app', on);
-  if (!on) termWrap.classList.remove('link-mod');
-}
+term.onWriteParsed(() => { if (appTouch() !== appTouchOn) updateTouchMode(); });
 
 // Using the session on this device (the terminal, the bars around it, the keys) takes the
 // size. The sessions list does not: clicking there may be about another session.
@@ -2033,27 +2037,6 @@ for (const id of ['#history', '#live-text']) {
     if (openHistoryLink(e.target, e.clientX, e.clientY)) e.preventDefault();
   });
 }
-// When a program captures the mouse (#live-text has pointer-events: none), holding Ctrl (or
-// Cmd on Mac) surfaces #live-text so wrapped URLs, OSC 8 links, and file paths underline on
-// hover and open cleanly on click without forwarding stray mouse events to the program.
-const syncLinkMod = (on) => {
-  const active = !!(mouseApp && on);
-  if (termWrap.classList.contains('link-mod') === active) return;
-  termWrap.classList.toggle('link-mod', active);
-  if (!active) liveText.setHover(null);
-};
-window.addEventListener('keydown', (e) => { if (isMac ? e.key === 'Meta' : e.key === 'Control') syncLinkMod(true); }, true);
-window.addEventListener('keyup', (e) => { if (isMac ? e.key === 'Meta' : e.key === 'Control') syncLinkMod(false); }, true);
-window.addEventListener('blur', () => syncLinkMod(false));
-$('#term').addEventListener('mousedown', (e) => {
-  if (!mouseApp || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
-  if (liveText.linkAtPoint(e.clientX, e.clientY, { anyPath: true })) e.stopPropagation();
-}, true);
-$('#term').addEventListener('click', (e) => {
-  if (!mouseApp || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
-  if (!noSelection()) return;
-  if (openLiveLinkAt(e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); }
-}, true);
 
 // Desktop: a click on the terminal (that isn't a text selection) puts the caret back where
 // keys go: the inline field or the terminal. (The selectable layer over the live
@@ -2063,7 +2046,6 @@ const noSelection = () => !term.hasSelection() && (window.getSelection()?.isColl
 termWrap.addEventListener('mouseup', (e) => {
   if (performance.now() - lastTouchAt < 1000) return;
   if (e.button !== 0 || e.target.closest(OVER_TERM)) return;
-  if (mode === 'raw' && mouseApp && !e.target.closest('#history')) return; // xterm has the mouse
   if (noSelection()) setTimeout(() => { if (noSelection()) focusForMode(); }, 0);
 });
 
@@ -2071,23 +2053,6 @@ function onTerminalTap() {
   if (!ws && currentKey && !ended) reconnectNow();
   focusForMode();
 }
-
-// A program that reads the mouse gets drags on a desktop; say once how to select anyway.
-let mouseHintShown = false;
-termWrap.addEventListener('mousedown', (e) => {
-  if (!mouseApp || mouseHintShown || e.button !== 0 || performance.now() - lastTouchAt < 1000) return;
-  if (isMac ? e.altKey : e.shiftKey) return;
-  const x0 = e.clientX, y0 = e.clientY;
-  const move = (m) => {
-    if (Math.hypot(m.clientX - x0, m.clientY - y0) < 16) return;
-    done();
-    mouseHintShown = true;
-    toast(`This program uses the mouse. Hold ${isMac ? '⌥ Option' : 'Shift'} while dragging to select text.`, 5000);
-  };
-  const done = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', done, true); };
-  window.addEventListener('mousemove', move, true);
-  window.addEventListener('mouseup', done, true);
-}, true);
 
 // ---------------------------------------------------------------- select-text overlay
 

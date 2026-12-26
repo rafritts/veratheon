@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -57,6 +59,9 @@ func cmdStart(args []string) error {
 		fmt.Printf("Veratheon is already listening on http://127.0.0.1:%d.\n", *port)
 		return nil
 	}
+	if err := checkPortFree(*port); err != nil {
+		return fmt.Errorf("127.0.0.1:%d is already in use by another process (%w); stop it or pass --port", *port, err)
+	}
 
 	var tsOrigin string
 	if _, hasFixed := os.LookupEnv("VERATHEON_PEERS_FIXED"); !hasFixed {
@@ -65,7 +70,12 @@ func cmdStart(args []string) error {
 			return err
 		}
 		tsOrigin = origin
+		if err := checkPortFree(*port); err != nil {
+			return fmt.Errorf("127.0.0.1:%d became occupied after configuring Tailscale Serve (%w); check `tailscale serve status` or pass --port", *port, err)
+		}
 	}
+
+	logOffset := fileSize(logFile(*configDir))
 
 	// Prefer launchd/systemd only when using default configDir and default port (8372).
 	defaultDir := hostcfg.DefaultConfigDir()
@@ -73,10 +83,10 @@ func cmdStart(args []string) error {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {
-				if err := exec.Command("launchctl", "load", "-w", plist).Run(); err != nil {
+				if err := runQuick(5*time.Second, "launchctl", "load", "-w", plist); err != nil {
 					return fmt.Errorf("launchctl load failed: %w", err)
 				}
-				if err := waitReady(*port, nil); err != nil {
+				if err := waitReady(*port, *configDir, logOffset, nil, nil); err != nil {
 					return err
 				}
 				fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
@@ -86,10 +96,11 @@ func cmdStart(args []string) error {
 		if runtime.GOOS == "linux" && systemdUserActive() {
 			unit := systemdUnitPath()
 			if _, err := os.Stat(unit); err == nil {
-				if err := exec.Command("systemctl", "--user", "start", "veratheon.service").Run(); err != nil {
+				_ = runQuick(3*time.Second, "systemctl", "--user", "reset-failed", "veratheon.service")
+				if err := runQuick(5*time.Second, "systemctl", "--user", "start", "veratheon.service"); err != nil {
 					return fmt.Errorf("systemctl start failed: %w", err)
 				}
-				if err := waitReady(*port, nil); err != nil {
+				if err := waitReady(*port, *configDir, logOffset, nil, checkSystemdService); err != nil {
 					return err
 				}
 				fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
@@ -121,7 +132,7 @@ func cmdStart(args []string) error {
 		close(exited)
 	}()
 	_ = os.WriteFile(pidFile(*configDir), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
-	if err := waitReady(*port, exited); err != nil {
+	if err := waitReady(*port, *configDir, logOffset, exited, nil); err != nil {
 		_ = syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
 		_ = os.Remove(pidFile(*configDir))
 		return err
@@ -134,11 +145,92 @@ func cmdStart(args []string) error {
 	return nil
 }
 
+func runQuick(timeout time.Duration, name string, args ...string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second
+	return cmd.Run()
+}
+
 func systemdUserActive() bool {
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
 		return false
 	}
-	return exec.Command("systemctl", "--user", "show-environment").Run() == nil
+	return runQuick(2*time.Second, "systemctl", "--user", "show-environment") == nil
+}
+
+func checkPortFree(port int) error {
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return err
+	}
+	_ = ln.Close()
+	return nil
+}
+
+func checkSystemdService() error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "systemctl", "--user", "show", "-p", "ActiveState", "-p", "SubState", "-p", "NRestarts", "veratheon.service")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	var active, sub string
+	var restarts int
+	for _, line := range strings.Split(string(out), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "ActiveState":
+			active = v
+		case "SubState":
+			sub = v
+		case "NRestarts":
+			restarts, _ = strconv.Atoi(v)
+		}
+	}
+	if active == "failed" || restarts > 0 || sub == "auto-restart" {
+		return fmt.Errorf("systemd service failed to stay running (state=%s/%s restarts=%d)", active, sub, restarts)
+	}
+	return nil
+}
+
+func fileSize(p string) int64 {
+	if fi, err := os.Stat(p); err == nil {
+		return fi.Size()
+	}
+	return 0
+}
+
+func recentLogTail(configDir string, since int64) string {
+	f, err := os.Open(logFile(configDir))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err == nil && since > 0 && since < fi.Size() {
+		_, _ = f.Seek(since, 0)
+	}
+	buf := make([]byte, 4096)
+	n, _ := f.Read(buf)
+	if n <= 0 {
+		return ""
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(string(buf[:n])), "\n") {
+		if s := strings.TrimSpace(l); s != "" {
+			lines = append(lines, s)
+		}
+	}
+	if len(lines) > 4 {
+		lines = lines[len(lines)-4:]
+	}
+	return strings.Join(lines, " | ")
 }
 
 func readAgentPort(configDir string) int {
@@ -161,14 +253,21 @@ func probeRunning(port int) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-func waitReady(port int, exited <-chan struct{}) error {
+func waitReady(port int, configDir string, logOffset int64, exited <-chan struct{}, checkAlive func() error) error {
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/build", port)
-	client := &http.Client{Timeout: 500 * time.Millisecond}
-	for i := 0; i < 180; i++ {
+	client := &http.Client{Timeout: 400 * time.Millisecond}
+	deadline := time.Now().Add(12 * time.Second)
+	fail := func(base string) error {
+		if tail := recentLogTail(configDir, logOffset); tail != "" {
+			return fmt.Errorf("%s: %s", base, tail)
+		}
+		return fmt.Errorf("%s (see veratheon logs)", base)
+	}
+	for time.Now().Before(deadline) {
 		if exited != nil {
 			select {
 			case <-exited:
-				return fmt.Errorf("server exited immediately (see veratheon logs)")
+				return fail("server exited immediately")
 			default:
 			}
 		}
@@ -178,9 +277,14 @@ func waitReady(port int, exited <-chan struct{}) error {
 				return nil
 			}
 		}
-		time.Sleep(100 * time.Millisecond)
+		if checkAlive != nil {
+			if err := checkAlive(); err != nil {
+				return fail(err.Error())
+			}
+		}
+		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("server did not become ready on 127.0.0.1:%d (see veratheon logs)", port)
+	return fail(fmt.Sprintf("server did not become ready on 127.0.0.1:%d", port))
 }
 
 func cmdStop(args []string) error {
@@ -194,7 +298,7 @@ func cmdStop(args []string) error {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {
-				if err := exec.Command("launchctl", "unload", plist).Run(); err == nil {
+				if err := runQuick(5*time.Second, "launchctl", "unload", plist); err == nil {
 					stoppedService = true
 				}
 			}
@@ -202,7 +306,7 @@ func cmdStop(args []string) error {
 		if runtime.GOOS == "linux" {
 			unit := systemdUnitPath()
 			if _, err := os.Stat(unit); err == nil {
-				if err := exec.Command("systemctl", "--user", "stop", "veratheon.service").Run(); err == nil {
+				if err := runQuick(5*time.Second, "systemctl", "--user", "stop", "veratheon.service"); err == nil {
 					stoppedService = true
 				}
 			}

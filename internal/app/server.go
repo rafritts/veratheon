@@ -344,22 +344,35 @@ func (s *Server) RefreshLists() {
 // ListenAndServe binds 127.0.0.1:Port, verifies and configures Tailscale Serve,
 // starts background services, and serves until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context) error {
+	var tsOrigin string
+	var tsStatus *peers.TailscaleStatusData
+	if !s.cfg.SkipTailscaleCheck && !s.cfg.HasFixed && s.cfg.Port > 0 {
+		origin, st, tsErr := peers.EnsureTailscaleServe(s.tsBin, s.cfg.Port, 15*time.Second)
+		if tsErr != nil {
+			return tsErr
+		}
+		tsOrigin = origin
+		tsStatus = st
+	}
+
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.cfg.Port))
 	if err != nil {
 		return err
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
 
-	var tsOrigin string
-	if !s.cfg.SkipTailscaleCheck && !s.cfg.HasFixed {
+	if !s.cfg.SkipTailscaleCheck && !s.cfg.HasFixed && tsStatus == nil {
 		origin, st, tsErr := peers.EnsureTailscaleServe(s.tsBin, port, 15*time.Second)
 		if tsErr != nil {
 			_ = ln.Close()
 			return tsErr
 		}
 		tsOrigin = origin
-		s.observeTailscale(st)
-		s.hostNames.Observe(st)
+		tsStatus = st
+	}
+	if tsStatus != nil {
+		s.observeTailscale(tsStatus)
+		s.hostNames.Observe(tsStatus)
 	}
 
 	s.sessions.ReleaseStaleSizes(ctx)

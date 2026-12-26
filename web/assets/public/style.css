@@ -1309,12 +1309,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #live-text .link-hover > div { position: absolute; height: 0; border-top: 1px solid var(--term-fg); }
 #live-text ::selection { background: var(--select-bg); color: transparent; }
 #history ::selection { background: var(--select-bg); }
-/* A program that reads the mouse gets the mouse on a desktop (Shift-drag, or Option-drag on a
-   Mac, still selects). On touch, long-press keeps selecting. */
-@media (hover: hover) and (pointer: fine) {
-  .mouse-app #live-text { pointer-events: none; }
-  .mouse-app.link-mod #live-text { pointer-events: auto; }
-}
 
 #jump-btn {
   position: absolute;

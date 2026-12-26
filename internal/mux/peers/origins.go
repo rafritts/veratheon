@@ -299,7 +299,9 @@ func TailscaleStatus(bin string, timeout time.Duration) *TailscaleStatusData {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "status", "--json").Output()
+	cmd := exec.CommandContext(ctx, bin, "status", "--json")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
@@ -320,7 +322,9 @@ func TailscaleRawJSON(bin string, args []string, timeout time.Duration) map[stri
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, args...).Output()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}

@@ -105,6 +105,7 @@ func EnsureTailscaleServe(tsBin string, port int, timeout time.Duration) (string
 		fmt.Sprintf("--https=%d", port),
 		fmt.Sprintf("http://127.0.0.1:%d", port),
 	)
+	cmd.WaitDelay = time.Second
 	out, runErr := cmd.CombinedOutput()
 	if runErr != nil {
 		detail := strings.TrimSpace(string(out))
