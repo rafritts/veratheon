@@ -618,10 +618,6 @@ function drawTailscale(animate) {
 function drawServer() {
   const s = data.server;
   const now = hostNow();
-  const wsList = data.workspaces || [];
-  const wsVal = wsList.length
-    ? wsList.map((w) => w.slug).join(', ')
-    : codeSpans('None (veratheon workspace init <slug>)');
   const rows = [
     { k: 'Build', v: s.builtAt ? `${s.build} · built ${when(Date.parse(s.builtAt), now)}` : s.build, mono: true },
     { k: 'Running since', v: `${when(s.startedAt, now)} · up ${uptime(now - s.startedAt)}` },
@@ -630,8 +626,7 @@ function drawServer() {
     { k: 'System', v: s.os },
     { k: 'Runtime', v: s.go || 'unknown', mono: true },
     { k: 'tmux', v: s.tmux || 'unknown', mono: true },
-    { k: 'MCP', v: s.mcp?.mounted ? `${s.mcp.endpoint} · veratheon mcp` : 'Off', mono: true },
-    { k: 'Workspaces', v: wsVal, mono: wsList.length > 0 },
+    { k: 'MCP', v: s.mcp?.mounted ? `${s.mcp.endpoint} · veratheon\u00a0mcp` : 'Off', mono: true },
     { k: 'Settings folder', v: s.configDir, mono: true },
   ];
   lists.server.update(rows.map((m) => ({ key: m.k, model: m })), DRAW.kv);

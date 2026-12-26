@@ -71,6 +71,11 @@ function paint(theme) {
   root.dataset.theme = theme;
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', theme);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', token('--bg'));
+  try {
+    const choice = settings.get('theme');
+    if (choice === 'light' || choice === 'dark') localStorage.setItem('veratheon.theme', choice);
+    else localStorage.removeItem('veratheon.theme');
+  } catch {}
   for (const fn of listeners) {
     try { fn(theme); } catch (e) { console.error(e); }
   }

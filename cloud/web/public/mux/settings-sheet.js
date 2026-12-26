@@ -38,6 +38,7 @@ export function initSettingsSheet(opts) {
     for (const b of document.querySelectorAll('#settings-list .switch')) if (b.dataset.key === key) b.setAttribute('aria-checked', String(!!value));
   });
   $('#settings-done').addEventListener('click', () => closeSettings());
+  $('#settings-close')?.addEventListener('click', () => closeSettings());
   initSettingsNav();
   $('#settings-sheet').addEventListener('click', (e) => { if (e.target.id === 'settings-sheet' || e.target.classList.contains('sheet-scrim')) closeSettings(); });
 }

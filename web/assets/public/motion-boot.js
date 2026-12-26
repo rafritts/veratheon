@@ -14,8 +14,11 @@
   }
   root.setAttribute('data-motion', stop);
 
-  // Theme
-  var pick = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme : 'system';
+  // Theme (synced with veratheon.com's veratheon.theme when sharing origin)
+  var cloudTheme = null;
+  try { cloudTheme = localStorage.getItem('veratheon.theme'); } catch (e) {}
+  var pick = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme
+    : (settings.theme !== 'system' && (cloudTheme === 'light' || cloudTheme === 'dark')) ? cloudTheme : 'system';
   var theme = pick !== 'system' ? pick : mq('(prefers-color-scheme: light)') ? 'light' : 'dark';
   root.setAttribute('data-theme', theme);
   var bar = document.querySelector('meta[name="theme-color"]');

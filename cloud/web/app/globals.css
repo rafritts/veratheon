@@ -66,3 +66,16 @@
   box-sizing: content-box;
   flex-shrink: 0;
 }
+
+.theme-moon,
+:root[data-theme="light"] .theme-sun {
+  display: none;
+}
+:root[data-theme="light"] .theme-moon {
+  display: block;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent;
+}

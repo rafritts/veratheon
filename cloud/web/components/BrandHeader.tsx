@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
 export function BrandHeader({
@@ -11,19 +10,16 @@ export function BrandHeader({
   email?: string | null;
   active?: 'home' | 'app' | 'auth' | 'docs' | 'security';
 }) {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-
-  useEffect(() => {
-    const cur = document.documentElement.dataset.theme;
-    if (cur === 'light' || cur === 'dark') setTheme(cur);
-  }, []);
-
   function toggleTheme() {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
+    const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    const next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
     try {
       localStorage.setItem('veratheon.theme', next);
+      const raw = localStorage.getItem('veratheon.settings');
+      const s = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      s.theme = next;
+      localStorage.setItem('veratheon.settings', JSON.stringify(s));
     } catch {}
   }
 
@@ -52,9 +48,10 @@ export function BrandHeader({
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] bg-[var(--panel)] text-[var(--dim)] hover:text-[var(--text)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] bg-[var(--panel)] text-[var(--dim)] transition-colors hover:text-[var(--text)]"
           >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <Sun className="theme-sun h-4 w-4" aria-hidden="true" />
+            <Moon className="theme-moon h-4 w-4" aria-hidden="true" />
           </button>
 
           {email ? (

@@ -354,12 +354,13 @@ function fitBrand(brand) {
   const word = brand.querySelector('.name-word');
   if (!word || !word.isConnected) return;
   word.style.fontSize = '';
-  let room = brand.clientWidth;
+  const cs = getComputedStyle(brand);
+  let room = brand.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
   if (!room) return;
   const mark = brand.querySelector('.brand-mark');
   if (mark && mark.offsetWidth) {
-    const gap = parseFloat(getComputedStyle(brand).columnGap) || 7;
-    room -= mark.offsetWidth + gap + 4;
+    const gap = parseFloat(cs.columnGap) || 7;
+    room -= mark.offsetWidth + gap + 2;
   }
   if (room <= 0) return;
   const natural = word.getBoundingClientRect().width;
@@ -1540,6 +1541,15 @@ keybar.addEventListener('pointercancel', () => releaseHeld(false));
 keybar.addEventListener('pointerleave', () => releaseHeld(false));
 keybar.addEventListener('mousedown', (e) => e.preventDefault());
 keybar.addEventListener('contextmenu', (e) => e.preventDefault());
+// Fade the key bar's edges where more keys lie off-screen.
+function updateKeybarEdges() {
+  const more = keybar.scrollWidth > keybar.clientWidth + 1;
+  keybar.classList.toggle('more-start', more && keybar.scrollLeft > 1);
+  keybar.classList.toggle('more-end', more && keybar.scrollLeft + keybar.clientWidth < keybar.scrollWidth - 1);
+}
+keybar.addEventListener('scroll', updateKeybarEdges, { passive: true });
+new ResizeObserver(updateKeybarEdges).observe(keybar);
+requestAnimationFrame(updateKeybarEdges);
 
 // ---------------------------------------------------------------- keys with nothing focused
 

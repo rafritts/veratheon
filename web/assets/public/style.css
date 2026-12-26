@@ -496,14 +496,34 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
    rows hardly at all, key bar keys not at all. The surfaces: neutral buttons light up to
    the key bar's pressed colour, accent-filled ones darken. A disabled button dims and
    brightens again over the fast time. */
+/* Pressed vs hover transitions: presses answer in the same frame (no colour transition
+   on .pressed), while mouse hover shifts smoothly over --dur-fast. */
 :where(button, .sess, .choices label) {
-  transition: transform var(--dur-medium) var(--ease-spring), opacity var(--dur-fast) var(--ease-arrive);
+  transition: transform var(--dur-medium) var(--ease-spring), opacity var(--dur-fast) var(--ease-arrive),
+    background-color var(--dur-fast) var(--ease-arrive), border-color var(--dur-fast) var(--ease-arrive),
+    color var(--dur-fast) var(--ease-arrive);
 }
 :where(button, .sess, .choices label).pressed {
   transform: scale(var(--press-scale, var(--press-button)));
-  transition-duration: calc(var(--dur-fast) / 2), var(--dur-fast);
-  transition-timing-function: var(--ease-arrive), var(--ease-arrive);
+  transition-duration: calc(var(--dur-fast) / 2), var(--dur-fast), 0s, 0s, 0s;
+  transition-timing-function: var(--ease-arrive);
 }
+/* Unified thin scrollbars across every scrollable panel and dialog. */
+#session-list, .sheet-body, .files-body, .fdoc pre, .fdoc .md-table,
+.fedit, .srv-body, .srv-log, .text-body, .agent-card-copy {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+:is(#session-list, .sheet-body, .files-body, .fdoc pre, .fdoc .md-table,
+.fedit, .srv-body, .srv-log, .text-body, .agent-card-copy)::-webkit-scrollbar { width: 6px; height: 6px; }
+:is(#session-list, .sheet-body, .files-body, .fdoc pre, .fdoc .md-table,
+.fedit, .srv-body, .srv-log, .text-body, .agent-card-copy)::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb); border-radius: 3px;
+}
+:is(#session-list, .sheet-body, .files-body, .fdoc pre, .fdoc .md-table,
+.fedit, .srv-body, .srv-log, .text-body, .agent-card-copy)::-webkit-scrollbar-track,
+:is(#session-list, .sheet-body, .files-body, .fdoc pre, .fdoc .md-table,
+.fedit, .srv-body, .srv-log, .text-body, .agent-card-copy)::-webkit-scrollbar-corner { background: transparent; }
 /* At Off a press is colour only. */
 :root[data-motion="off"] .pressed { transform: none; }
 [hidden] { display: none !important; }
@@ -566,10 +586,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .name-word { display: inline-block; white-space: nowrap; }
 .side-head .brand { flex: 1 1 0; }
 .side-actions { display: flex; align-items: center; gap: 2px; }
-.new-group { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); margin-left: 2px; }
+.new-group { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); margin-left: 2px; overflow: hidden; }
 .new-btn { height: 36px; padding: 0 12px; display: grid; place-items: center; color: var(--text); border-radius: 8px 0 0 8px; }
 .new-opts { height: 36px; width: 37px; display: grid; place-items: center; color: var(--dim); border-left: 1px solid var(--line); border-radius: 0 8px 8px 0; }
-.new-btn:hover, .new-opts:hover { background: var(--hover-new); }
+@media (pointer: fine) { .new-opts { width: 28px; } }
+.new-btn:hover, .new-opts:hover { background: var(--hover-new); color: var(--text); }
 .new-btn.pressed, .new-opts.pressed { background: var(--press-surface); --press-scale: var(--press-small); }
 /* Toward the sidebar's narrowest the header's buttons draw in, in two steps, so they and
    the name stay inside it (the sizes are the header's content box). */
@@ -624,9 +645,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   position: absolute; left: 6px; right: 6px; top: 0;
   border-radius: 8px;
   background: var(--row-current);
-  box-shadow: inset 2px 0 0 var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-line) 55%, transparent);
   pointer-events: none;
   z-index: 0;
+}
+.sess-highlight::before, .sess.current::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--accent); pointer-events: none;
 }
 
 .sess {
@@ -639,7 +664,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 .sess + .sess { margin-top: 2px; }
 .sess:hover { background: var(--panel-2); }
-.sess.current { background: var(--row-current); box-shadow: inset 2px 0 0 var(--accent); }
+.sess.current { background: var(--row-current); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-line) 55%, transparent); }
+.keyed > .sess.current::before { display: none; }
 .keyed > .sess { z-index: 1; }
 /* Lifted while it travels past other rows in a reorder: an opaque card with a soft
    shadow, drawn over the rows it passes (the card fades in and out; it is not a motion). The
@@ -678,7 +704,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sess-icon.mono { background: var(--mono-icon-bg); color: var(--text); font: 700 11px var(--sans); }
 .sess-sub {
   display: flex; align-items: baseline; gap: 8px;
-  margin: 2px 0 0 36px;
+  margin: 2px 0 0 44px;
   min-width: 0;
   font-size: 12px;
   color: var(--dim);
@@ -691,7 +717,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* What the session is doing or last said (chosen on the host, preview.js): prose, so the UI
    font; each line one line, ellipsised. A row with nothing to say has no preview at all. */
 .sess-preview {
-  margin: 4px 0 0 36px;
+  margin: 4px 0 0 44px;
   font: 12px/1.4 var(--sans);
   color: var(--faint);
   white-space: nowrap;
@@ -729,7 +755,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sess-cog.pressed { --press-scale: var(--press-small); }
 .sess-cog.pressed::before { opacity: 1; background: var(--press-surface); transition: none; }
 .sess-cog.pressed svg { opacity: 1; transition: none; }
-@media (hover: none) { .sess-cog { opacity: .75; width: 44px; height: 44px; margin: -12px -8px -12px 0; } }
+@media (hover: none), (pointer: coarse) { .sess-cog { opacity: .75; width: 44px; height: 44px; margin: -12px -8px -12px 0; } }
 .sess-attn { flex: 0 1 auto; color: var(--warn); }
 /* A session hotkey's number (session-hotkeys.js), over the end of the title line while the
    modifier is held: a small key cap, laid over the row so nothing moves. */
@@ -935,41 +961,58 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   left: 0;
   top: 0;
   z-index: 45;
-  min-width: 200px;
-  padding: 6px;
+  min-width: 204px;
+  padding: 5px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: var(--shadow-pop);
 }
 /* Shrinking back into its cog: taps go through at once. */
 .popover[inert] { pointer-events: none; }
 .stepper { display: flex; align-items: center; gap: 4px; }
 .stepper button { width: 40px; height: 36px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); --press-scale: var(--press-small); }
+.stepper button:hover { background: var(--hover-btn); }
 .stepper button.pressed { background: var(--press-surface); }
 /* The number ticks (flip.js tick): the old one slides out the way the value went, the
    new one in behind it, inside a box that clips them. */
 .stepper-num { position: relative; display: inline-grid; min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; color: var(--dim); }
 .stepper-num.ticking { overflow: hidden; }
 .stepper-num > span { grid-area: 1 / 1; }
-.menu-item { display: block; width: 100%; text-align: left; height: 40px; padding: 0 10px; border-radius: 8px; --press-scale: var(--press-row); }
+.menu-item { display: block; width: 100%; text-align: left; height: 38px; padding: 0 11px; border-radius: 7px; --press-scale: var(--press-row); }
 .menu-item:hover { background: var(--hover-row); }
 .menu-item.pressed { background: var(--menu-press); }
 .menu-item.danger { color: var(--danger-text); }
-/* Close session, armed by a first press: the red surface and the words cross-fade in (the
-   item keeps its size), with a small shake of emphasis on the words. Disarmed, they fade back. */
-#menu-close { position: relative; display: grid; align-items: center; }
-#menu-close > span { grid-area: 1 / 1; }
+.menu-item.danger:not(.armed):hover { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.menu-sep { height: 1px; margin: 4px 6px; background: var(--line-soft); }
+/* Close session, armed by a first press: the red fill sweeps flush across the whole item
+   container on the spring while the words cross-fade with a small shake, and a subtle edge
+   bar drains over the 3-second arm window. Disarmed, it retreats cleanly. */
+#menu-close { position: relative; display: grid; align-items: center; overflow: hidden; isolation: isolate; }
+#menu-close > .mi-label { grid-area: 1 / 1; position: relative; z-index: 1; transition: opacity var(--dur-fast) var(--ease-arrive); }
 .mi-armed-fill {
-  position: absolute; inset: 0; border-radius: inherit; background: var(--danger-fill);
-  opacity: 0; transition: opacity var(--dur-fast) var(--ease-arrive);
+  position: absolute; inset: 0; z-index: 0; border-radius: inherit; background: var(--danger-fill);
+  opacity: 0; transform: scaleX(0.92); transform-origin: left center;
+  transition: opacity var(--dur-fast) var(--ease-arrive), transform var(--dur-fast) var(--ease-arrive),
+    background-color var(--dur-fast) var(--ease-arrive);
 }
-.mi-label { position: relative; transition: opacity var(--dur-fast) var(--ease-arrive); }
-.mi-armed-label { color: var(--on-danger); opacity: 0; }
-#menu-close.armed .mi-armed-fill, #menu-close.armed .mi-armed-label { opacity: 1; transition-duration: var(--dur-medium); transition-timing-function: var(--ease-arrive); }
+.mi-armed-fill::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--on-danger); opacity: .45;
+  transform-origin: left center; transform: scaleX(0); pointer-events: none;
+}
+.mi-armed-label { color: var(--on-danger); opacity: 0; font-weight: 600; }
+#menu-close.armed .mi-armed-fill {
+  opacity: 1; transform: scaleX(1);
+  transition: opacity var(--dur-fast) var(--ease-arrive), transform var(--dur-medium) var(--ease-spring),
+    background-color var(--dur-fast) var(--ease-arrive);
+}
+#menu-close.armed .mi-armed-fill::after { animation: armed-countdown 3000ms linear forwards; }
+#menu-close.armed .mi-armed-label { opacity: 1; transition-duration: var(--dur-medium); transition-timing-function: var(--ease-arrive); }
 /* The words going away go in half the time, so the two are hardly ever seen over each other. */
 #menu-close.armed .mi-label:not(.mi-armed-label), #menu-close:not(.armed) .mi-armed-label { opacity: 0; transition-duration: calc(var(--dur-fast) / 2); }
 #menu-close.armed .mi-armed-label { animation: armed-shake var(--dur-slow) var(--ease-arrive); }
+:root[data-motion="reduced"] .mi-armed-fill { transform: none; }
 :root[data-motion="reduced"] #menu-close.armed .mi-armed-label { animation: none; } /* a shake overshoots by nature */
 @keyframes armed-shake {
   0% { transform: translateX(0); }
@@ -978,7 +1021,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   70% { transform: translateX(-1.2px); }
   100% { transform: translateX(0); }
 }
-#menu-close.armed.pressed .mi-armed-fill { background: var(--danger-fill-press); }
+@keyframes armed-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+#menu-close.armed:hover .mi-armed-fill { background: color-mix(in srgb, var(--danger-fill) 88%, var(--on-danger)); }
+#menu-close.armed.pressed .mi-armed-fill { background: var(--danger-fill-press); transition-duration: 0s; }
 @media (pointer: coarse) { .menu-item { height: 44px; } }
 
 #term-wrap {
@@ -1297,8 +1345,16 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   scrollbar-width: none;
   touch-action: pan-x;
   overscroll-behavior-x: contain;
+  --fade: 24px;
+  --mask-on: currentColor;
 }
 #keybar::-webkit-scrollbar { display: none; }
+#keybar.more-start { -webkit-mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade)); mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade)); }
+#keybar.more-end { -webkit-mask-image: linear-gradient(to left, transparent, var(--mask-on) var(--fade)); mask-image: linear-gradient(to left, transparent, var(--mask-on) var(--fade)); }
+#keybar.more-start.more-end {
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade), var(--mask-on) calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade), var(--mask-on) calc(100% - var(--fade)), transparent);
+}
 .keys { display: flex; height: 100%; align-items: center; gap: 4px; padding: 0 6px; width: max-content; }
 .keys button {
   min-width: 44px;
@@ -1314,6 +1370,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .keys button svg { display: block; margin: 0 auto; }
 .keys button[data-key="up"], .keys button[data-key="down"],
 .keys button[data-key="left"], .keys button[data-key="right"] { font-size: 16px; }
+.keys button[data-key="enter"] { font-size: 15px; }
 /* Keys answer a press with colour only, and nothing more: they are pressed all day. app.js
    draws .pressed (a held, repeating key stays pressed while it repeats). Ctrl, armed, settles
    into its lit colour (a layer that cross-fades) and lets go of it when used. */
@@ -1396,6 +1453,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 .sheet-body {
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -1405,6 +1463,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   flex-direction: column;
   gap: 14px;
 }
+@media (min-width: 900px) { .sheet { overflow: hidden; } }
 .sheet-grab { display: none; }
 @media (max-width: 899px) {
   /* On a phone: on the bottom edge, full width (up to a comfortable column when turned),
@@ -1437,8 +1496,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   height: 42px;
   padding: 0 12px;
   outline: none;
+  transition: border-color var(--dur-fast) var(--ease-arrive), box-shadow var(--dur-fast) var(--ease-arrive);
 }
-.sheet input:focus { border-color: var(--focus-line); }
+.sheet input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
 .choices { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; flex-wrap: wrap; }
 .choices legend { color: var(--dim); font-size: 13px; margin-bottom: 6px; padding: 0; }
 .choices label { flex-direction: row; }
@@ -1454,6 +1517,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   color: var(--text);
   font: 14px var(--mono);
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-arrive), border-color var(--dur-fast) var(--ease-arrive), color var(--dur-fast) var(--ease-arrive);
 }
 .choices span { position: relative; isolation: isolate; }
 /* The lit pill is a layer that cross-fades: the old pill fades out as the new one fades in. */
@@ -1462,14 +1526,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   background: var(--accent-soft); border: 1px solid var(--accent);
   opacity: 0; transition: opacity var(--dur-fast) var(--ease-arrive);
 }
+.choices label:hover span { background: var(--hover-btn); border-color: var(--focus-line); }
 .choices input:checked + span { color: var(--accent); }
 .choices input:checked + span::before { opacity: 1; }
 .choices label { --press-scale: var(--press-button); }
-.choices label.pressed span { background: var(--choice-press); }
+.choices label.pressed span { background: var(--choice-press); transition-duration: 0s; }
 .choices label.pressed input:checked + span::before { background: var(--choice-on-press); }
 .choices input:focus-visible + span { outline: 2px solid var(--accent); }
 .error { margin: 0; color: var(--bad); font-size: 13px; }
-.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 
 /* ---------- Veratheon's own question (ask.js): renaming, discarding ---------- */
 /* Over everything, the files panel and Settings included: it is asked from inside them. */
@@ -1479,7 +1544,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ask-text { margin-top: -6px; }
 .ask-hint { margin-top: -8px; }
 .btn.danger { background: var(--danger-fill); color: var(--on-danger); border-color: transparent; font-weight: 600; }
-.btn.danger:hover { background: var(--danger-fill); }
+.btn.danger:hover { background: color-mix(in srgb, var(--danger-fill) 86%, var(--on-danger)); }
 .btn.danger.pressed { background: var(--danger-fill-press); }
 
 /* ---------- the draft sheet (draft-sheet.js) ---------- */
@@ -1488,8 +1553,20 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .draft-sheet { max-width: 640px; }
 .draft-sheet .sheet-body { gap: 10px; }
 .draft-head { display: flex; align-items: center; gap: 8px; flex: none; }
-.draft-head h2 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.draft-to { color: var(--dim); font-weight: 400; font-size: 14px; }
+.draft-head h2 { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draft-to {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  padding: 2px 7px; border-radius: 5px; background: var(--tag-bg);
+  color: var(--dim); font: 500 12px/1.3 var(--mono);
+}
+#draft-send { display: inline-flex; align-items: center; gap: 6px; }
+.btn-kbd {
+  display: none; padding: 1px 5px; border-radius: 4px;
+  font: 600 11px/1.2 var(--mono);
+  background: color-mix(in srgb, var(--accent-ink) 14%, transparent);
+  color: inherit; opacity: .82;
+}
+@media (hover: hover) and (pointer: fine) { .btn-kbd:not([hidden]) { display: inline-block; } }
 #draft-text {
   flex: 1 1 auto;
   width: 100%;
@@ -1504,8 +1581,12 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   border-radius: 8px;
   outline: none;
   resize: none;
+  transition: border-color var(--dur-fast) var(--ease-arrive), box-shadow var(--dur-fast) var(--ease-arrive);
 }
-#draft-text:focus { border-color: var(--focus-line); }
+#draft-text:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+}
 #draft-text::placeholder { color: var(--faint); }
 .draft-why { margin: 0; flex: none; color: var(--dim); font-size: 13px; line-height: 1.4; }
 /* A session with a draft: a quiet dot on what opens it. */
@@ -1587,16 +1668,18 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
    scrolling sheet, the list a row that scrolls sideways; on a wide screen the sheet is wider
    and they stay down its left side while the settings scroll beside them. */
 .settings-top { display: flex; flex-direction: column; gap: 8px; }
+.settings-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.settings-close { display: none; width: 34px; height: 34px; margin: -6px -6px -6px 0; }
 .settings-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .settings-nav { position: relative; display: flex; gap: 2px; }
 .set-nav-item {
   position: relative; flex: none; height: 36px; padding: 0 10px; border-radius: 8px;
   color: var(--dim); font-size: 13px; font-weight: 500; text-align: left; white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease-arrive); --press-scale: 1;
+  transition: color var(--dur-fast) var(--ease-arrive), background-color var(--dur-fast) var(--ease-arrive); --press-scale: 1;
 }
 .set-nav-item.on { color: var(--accent); }
-.set-nav-item.pressed { background: var(--press-surface); }
-@media (hover: hover) { .set-nav-item:hover:not(.on) { color: var(--text); } }
+.set-nav-item.pressed { background: var(--press-surface); transition-duration: 0s; }
+@media (hover: hover) { .set-nav-item:hover:not(.on) { color: var(--text); background: var(--hover-row); } }
 /* The mark on the section in view: a bar that slides (motion.glide), a 100 px box scaled. */
 .set-nav-bar {
   position: absolute; left: 0; top: 0; width: 100px; height: 2px; border-radius: 1px;
@@ -1609,24 +1692,37 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     background: var(--panel); border-bottom: 1px solid var(--line);
     border-radius: 14px 14px 0 0;
   }
+  .settings-close { display: grid; }
   #settings-sheet .sheet-grab { z-index: 3; }
   .settings-nav {
     margin: 0 -18px; padding: 0 12px; overflow-x: auto; overflow-y: hidden;
     scrollbar-width: none; overscroll-behavior-x: contain;
+    --fade: 24px; --mask-on: currentColor;
   }
   .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav.more-start { -webkit-mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade)); mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade)); }
+  .settings-nav.more-end { -webkit-mask-image: linear-gradient(to left, transparent, var(--mask-on) var(--fade)); mask-image: linear-gradient(to left, transparent, var(--mask-on) var(--fade)); }
+  .settings-nav.more-start.more-end {
+    -webkit-mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade), var(--mask-on) calc(100% - var(--fade)), transparent);
+    mask-image: linear-gradient(to right, transparent, var(--mask-on) var(--fade), var(--mask-on) calc(100% - var(--fade)), transparent);
+  }
   .set-nav-item { height: 40px; }
   .set-nav-bar { top: auto; bottom: 0; }
 }
 @media (min-width: 900px) {
-  #settings-sheet .sheet { max-width: 720px; }
+  #settings-sheet .sheet { max-width: 744px; }
   #settings-sheet .sheet-body {
-    display: grid; grid-template-columns: 148px minmax(0, 1fr); column-gap: 28px; row-gap: 14px;
-    align-items: start; padding: 22px 24px 20px;
+    display: grid; grid-template-columns: 164px minmax(0, 1fr); column-gap: 0; row-gap: 0;
+    align-items: start; padding: 0;
   }
-  .settings-top { grid-row: 1 / span 2; position: sticky; top: 0; gap: 14px; }
-  .settings-main, #settings-sheet .sheet-actions { grid-column: 2; }
-  .settings-nav { flex-direction: column; margin-left: -12px; }
+  .settings-top { grid-row: 1 / span 2; position: sticky; top: 0; gap: 14px; padding: 22px 14px 20px 22px; }
+  .settings-main { grid-column: 2; padding: 22px 24px 20px 24px; border-left: 1px solid var(--line-soft); }
+  #settings-sheet .sheet-actions {
+    grid-column: 2; position: sticky; bottom: 0; z-index: 2;
+    margin-top: 0; padding: 12px 24px 16px 24px;
+    background: var(--panel); border-left: 1px solid var(--line-soft); border-top: 1px solid var(--line-soft);
+  }
+  .settings-nav { flex-direction: column; margin-left: -10px; }
   .set-nav-item { padding: 0 12px; height: 34px; }
   .set-nav-bar { width: 2px; height: 100px; }
 }
@@ -1717,8 +1813,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .font-toggle {
   flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 60%;
   height: 34px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 8px;
-  color: var(--text); font-size: 13px;
+  color: var(--text); font-size: 13px; background: var(--panel-2);
 }
+.font-toggle:hover { background: var(--hover-btn); border-color: var(--focus-line); }
 .font-toggle.pressed { box-shadow: inset 0 0 0 100px var(--press-tint); }
 .font-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .font-chev { display: grid; place-items: center; color: var(--dim); transition: transform var(--dur-fast) var(--ease-spring); }
@@ -1737,6 +1834,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   text-align: left;
 }
+.font-choice:hover:not(.on) { background: var(--hover-btn); color: var(--text); }
 .font-choice.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); }
 .font-choice.pressed { box-shadow: inset 0 0 0 100px var(--press-tint); }
 .font-name { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1764,8 +1862,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
    stop just chosen; under a finger it follows with no motion of its own. */
 .stop-slider {
   position: relative;
-  margin: 2px 0 0;
-  padding: 0 13px;
+  margin: 2px -6px 0;
+  padding: 0 19px;
+  overflow: clip;
   outline: none;
   touch-action: pan-y;
   cursor: pointer;
@@ -1797,7 +1896,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   background: var(--slider-stop);
 }
 .stop-slider-rail {
-  position: absolute; left: 13px; right: 13px; top: 0; height: 44px; pointer-events: none;
+  position: absolute; left: 19px; right: 19px; top: 0; height: 44px; pointer-events: none;
   transform: translateX(calc(var(--t) * 100%));
   transition: transform var(--dur-slow) var(--ease-spring);
 }
@@ -2009,7 +2108,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   min-height: 48px;
 }
 .fspacer { flex: 1; }
-.fmeta { color: var(--dim); font-size: 12px; }
+.fmeta { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ffile-meta { padding-left: 4px; }
 .fmeta.warn { color: var(--warn); }
 .fbtn { height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 500; white-space: nowrap; }
 .fbtn:hover { background: var(--hover-btn); }
@@ -2067,7 +2167,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .files-xfade.files-body { background: transparent; }
 
 /* Browse: a lazy tree */
-.ftree-head { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg-term); z-index: 1; }
+.ftree-head { display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 2px 4px 2px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg-term); z-index: 1; }
+@media (pointer: fine) { .ftree-head .ficon { width: 32px; height: 32px; } }
 .ftree-path { flex: 1; min-width: 0; font: 12px var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .fbranch { font: 11px var(--mono); color: var(--dim); background: var(--branch-bg); border-radius: 5px; padding: 2px 6px; white-space: nowrap; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .ftree-list, .fchanges { list-style: none; margin: 0; padding: 0; }
@@ -2080,12 +2181,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .fsub.moving .fcut, .fsub.moving .fcut ~ li { visibility: hidden; }
 .fsub-old { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
 .frow-btn, .fchange {
-  width: 100%;
-  min-height: 34px;
+  width: calc(100% - 12px);
+  margin: 0 6px;
+  border-radius: 6px;
+  min-height: 32px;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 12px 0 calc(8px + var(--depth, 0) * 16px);
+  padding: 0 8px 0 calc(6px + var(--depth, 0) * 16px);
   text-align: left;
 }
 .frow-btn:hover, .fchange:hover { background: var(--panel-2); }
@@ -2312,6 +2415,9 @@ button.host-reload.pressed { color: var(--link-press); }
 .host-row-actions { flex-basis: 100%; padding-left: 18px; flex-wrap: wrap; }
 .host-tag { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--tag-bg); color: var(--dim); font-size: 11px; font-weight: 400; }
 .btn.small { height: 30px; padding: 0 10px; font-size: 12px; flex: none; }
+.host-color-wrap { position: relative; display: inline-flex; align-items: center; flex: none; }
+.btn.small.host-color { appearance: none; -webkit-appearance: none; padding: 0 26px 0 10px; cursor: pointer; font-family: inherit; color: var(--text); }
+.host-color-chev { position: absolute; right: 8px; top: 50%; margin-top: -6px; z-index: 1; pointer-events: none; color: var(--dim); }
 .host-add { display: flex; gap: 8px; }
 .sheet .host-add input { flex: 1; min-width: 0; height: 36px; } /* 16px type: iOS zooms into smaller */
 .host-add .btn.small { height: 36px; }
@@ -2473,11 +2579,27 @@ button.host-reload.pressed { color: var(--link-press); }
    tab strip, so it scrolls away with the tabs (app.js placeBarBrand). */
 .bar-brand { display: none; }
 :root:is([data-sessions="top"], [data-sessions="bottom"]) .bar-brand { display: flex; flex: 0 1 auto; padding: 0 6px 0 2px; }
+@media (min-width: 900px) { :root:is([data-sessions="top"], [data-sessions="bottom"]) #topbar > .bar-brand { flex: 0 0 auto; } }
 :root[data-sessions="top"] #topbar > .bar-brand { margin-top: var(--sat); }
 :root[data-tabs="collapsed"] #topbar.title-is-name > .bar-brand { display: none; }
-#tabs-scroll > .bar-brand { flex: none; padding: 0 8px 0 4px; }
+#tabs-scroll > .bar-brand { flex: none; padding: 0 6px 0 4px; }
+@media (max-width: 899px) { #tabs-scroll > .bar-brand .name-word { display: none; } }
 .tabs-actions { flex: none; align-items: center; }
 .tabs-actions .side-actions { gap: 2px; }
+@media (min-width: 900px) {
+  .tabs-actions { position: relative; padding-left: 8px; }
+  .tabs-actions::before {
+    content: ""; position: absolute; left: 2px; top: 50%; width: 1px; height: 20px; margin-top: -10px;
+    background: var(--line); pointer-events: none;
+  }
+  :root:is([data-sessions="top"], [data-sessions="bottom"]):not([data-tabs="collapsed"]) .top-actions:has(> :not([hidden])) {
+    position: relative; padding-left: 8px;
+  }
+  :root:is([data-sessions="top"], [data-sessions="bottom"]):not([data-tabs="collapsed"]) .top-actions:has(> :not([hidden]))::before {
+    content: ""; position: absolute; left: 2px; top: 50%; width: 1px; height: 20px; margin-top: -10px;
+    background: var(--line); pointer-events: none;
+  }
+}
 
 /* At the bottom: the bar under the terminal (and over the key bar, which stays by the
    keyboard), and nothing over the terminal but the safe area. */
@@ -2530,22 +2652,38 @@ button.host-reload.pressed { color: var(--link-press); }
 /* As wide as its tabs would like (--n of them, tabs.js), giving way down to their least. */
 .tabs {
   --tab-basis: 210px;
-  position: relative; flex: 0 1 calc(var(--n, 1) * (var(--tab-basis) + 2px) + 4px); align-self: stretch;
+  position: relative; isolation: isolate; flex: 0 1 calc(var(--n, 1) * (var(--tab-basis) + 2px) + 4px); align-self: stretch;
   display: flex; align-items: center; gap: 2px; padding: 0 2px;
 }
 .tab {
-  position: relative; flex: 0 1 var(--tab-basis); min-width: 148px; max-width: 240px; height: 34px;
+  position: relative; z-index: 1; flex: 0 1 var(--tab-basis); min-width: 148px; max-width: 240px; height: 34px;
   display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px;
   border-radius: 8px; color: var(--dim); font-weight: 500; white-space: nowrap;
   cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  transition: background-color var(--dur-fast) var(--ease-arrive), color var(--dur-fast) var(--ease-arrive);
+  transition: background-color var(--dur-fast) var(--ease-arrive), color var(--dur-fast) var(--ease-arrive),
+    box-shadow var(--dur-fast) var(--ease-arrive);
   --press-scale: var(--press-button);
 }
+.tab.xf-ghost { z-index: 0; }
+.tab:not(.current):not(.xf-ghost)::after {
+  content: ""; position: absolute; right: -1.5px; top: 9px; bottom: 9px; width: 1px;
+  background: var(--line-soft); pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-arrive);
+}
+.tab:last-of-type::after,
+.tab:hover::after,
+.tab.menu-open::after,
+.tab:has(+ .tab.current)::after,
+.tab:has(+ .tab:hover)::after,
+.tab:has(+ .tab.menu-open)::after { opacity: 0; }
 .tab:hover { background: var(--panel-2); color: var(--text); }
-.tab.pressed { background: var(--press-row-surface); }
+.tab.pressed { background: var(--press-row-surface); transition-duration: 0s; }
 /* The session on screen: raised, its title at full strength, and underlined in the accent
    on the edge that meets the terminal (.tab-line, which glides from tab to tab). */
-.tab.current, .tab.current:hover { background: var(--row-current); color: var(--text-strong); font-weight: 600; }
+.tab.current, .tab.current:hover {
+  background: var(--row-current); color: var(--text-strong); font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-line) 65%, transparent);
+}
 /* It keeps room for its title (and its ⋯) when the others have given theirs away. */
 .tab.current { min-width: 200px; }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -2625,8 +2763,8 @@ button.host-reload.pressed { color: var(--link-press); }
 /* A tab's card on hover (with a mouse): its row from the list, preview and all. */
 .tab-card {
   position: fixed; left: 0; top: 0; z-index: 44;
-  width: 340px; max-width: calc(100vw - 16px); padding: 4px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  width: 340px; max-width: calc(100vw - 16px); padding: 5px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   box-shadow: var(--shadow-pop); pointer-events: none;
 }
 .tab-card-list { list-style: none; margin: 0; padding: 0; }
@@ -2722,6 +2860,7 @@ button.host-reload.pressed { color: var(--link-press); }
 .srv-num .tick-num.xf-ghost { position: absolute; left: 0; right: 0; top: 0; }
 .srv-stat-label { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srv-stat .srv-num { transition: color var(--dur-medium) var(--ease-arrive); }
+.srv-stat.hot { border-color: var(--warn-line); background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
 .srv-stat.hot .srv-num { color: var(--warn); }
 .srv-stat:not(.hot)[data-stat="waiting"] .srv-num { color: var(--faint); }
 .srv-reach { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; padding-left: 18px; font-size: 13px; min-height: 19px; }
@@ -2767,6 +2906,7 @@ button.host-reload.pressed { color: var(--link-press); }
    the devices that have it open. */
 .srv-sess { padding: 10px 0; }
 .srv-sess .state { margin: 0 2px; }
+.srv-sess .srv-sub, .srv-sess .srv-viewers { margin-left: 48px; }
 .srv-pill { flex: none; max-width: 45%; padding: 0 7px; border-radius: 9px; background: var(--warn-halo); color: var(--warn); font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .srv-pill[hidden] { display: none; }
 .srv-x {

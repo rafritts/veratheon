@@ -32,7 +32,11 @@ export const SETTINGS = [
   {
     // System follows the device, live; the sidebar's sun or moon sets Light or Dark.
     // motion-boot.js applies it before the first paint, theme.js after.
-    group: 'appearance', key: 'theme', type: 'choice', default: 'system',
+    group: 'appearance', key: 'theme', type: 'choice',
+    default: () => {
+      try { const t = localStorage.getItem('veratheon.theme'); if (t === 'light' || t === 'dark') return t; } catch {}
+      return 'system';
+    },
     options: [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']],
     label: 'Theme',
     hint: 'System follows this device.',

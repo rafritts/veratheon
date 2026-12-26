@@ -60,6 +60,8 @@ export function initDrafts(opts) {
     requestClose: closeDraft,
   });
   $('#draft-btn').title = `Draft a message (${SHORTCUT})`;
+  const kbd = $('#draft-kbd');
+  if (kbd) { kbd.textContent = isMac ? '⌘↵' : '⌃⇧↵'; kbd.hidden = false; }
   $('#draft-btn').addEventListener('click', () => openDraft({ from: $('#draft-btn') }));
   $('#draft-close').addEventListener('click', () => closeDraft());
   sendBtn.addEventListener('click', () => send());
@@ -97,7 +99,10 @@ export function openDraft({ from } = {}) {
   if (!sheet.open) { ctx.noteFocus(); openedAt = performance.now(); }
   key = k;
   ta.value = store.get(k);
-  $('#draft-to').textContent = ctx.sessionName(k) ? ` to ${ctx.sessionName(k)}` : '';
+  const to = $('#draft-to');
+  const sname = ctx.sessionName(k);
+  to.textContent = sname || '';
+  to.hidden = !sname;
   place();
   sheet.show({ from });
   focusText({ end: true });

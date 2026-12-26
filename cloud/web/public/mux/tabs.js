@@ -198,11 +198,13 @@ export function createTabs({ list, hosts, scroller, wrap, on }) {
     hosts.hidden = !list2.length;
   }
 
-  // The underline under the selected tab.
+  // The underline under the selected tab, inset from its rounded corners so it aligns cleanly.
   function placeLine(animate) {
     const t = items.get(currentKey);
     if (!t || !t.offsetWidth) { line.hidden = true; linePlaced = false; return; }
-    const to = { x: t.offsetLeft, sx: t.offsetWidth / 100 };
+    const inset = Math.min(10, Math.floor(t.offsetWidth * 0.12));
+    const w = Math.max(16, t.offsetWidth - inset * 2);
+    const to = { x: t.offsetLeft + inset, sx: w / 100 };
     const fresh = line.hidden || !linePlaced;
     line.hidden = false;
     glide(line, to, animate && !fresh ? {} : { arrive: null });
@@ -270,7 +272,7 @@ export function createTabs({ list, hosts, scroller, wrap, on }) {
     scroller.scrollTo({ left: Math.max(0, to), behavior: duration('medium') > 0 ? 'smooth' : 'instant' });
   }
   scroller.addEventListener('scroll', () => { edges(); hideCard(true); }, { passive: true });
-  new ResizeObserver(() => { placeLine(false); edges(); }).observe(scroller);
+  new ResizeObserver(() => { keepInView(false); placeLine(false); edges(); }).observe(scroller);
   new ResizeObserver(() => { placeLine(false); edges(); }).observe(list);
 
   // A mouse wheel turned up and down scrolls the strip sideways.

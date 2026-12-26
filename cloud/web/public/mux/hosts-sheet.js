@@ -3,6 +3,7 @@
 // door); hide, unhide, add and remove change the serving host's peer list.
 
 import { $, el, setText } from './ui.js';
+import { icon } from './icon.js';
 import { ask } from './ask.js';
 import { show, hide } from './motion.js';
 import { KeyedList, crossfade, enter, leave } from './flip.js';
@@ -77,6 +78,7 @@ const ACTIONS = {
 
 // The colour: a small menu of the colours, with the host's own chosen.
 function colorEl(id, current) {
+  const wrap = el('span', 'host-color-wrap');
   const s = el('select', 'btn small host-color');
   s.setAttribute('aria-label', 'Colour');
   s.title = 'Colour, shown on every device';
@@ -91,7 +93,8 @@ function colorEl(id, current) {
     s.disabled = true;
     try { await ACTIONS.color(id, s.value); } catch (e) { showError(e.message); s.value = current || ''; } finally { s.disabled = false; }
   });
-  return s;
+  wrap.append(s, icon('more-options', { size: 12, cls: 'host-color-chev' }));
+  return wrap;
 }
 
 function actionsEl(actions) {

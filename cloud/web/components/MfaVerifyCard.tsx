@@ -118,6 +118,7 @@ export function MfaVerifyCard({
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
+            aria-label="6-digit authenticator code"
             pattern="[0-9]*"
             maxLength={6}
             autoFocus
@@ -162,6 +163,7 @@ export function MfaVerifyCard({
 
           <input
             type="text"
+            aria-label="Backup recovery code"
             autoFocus
             autoCapitalize="characters"
             autoCorrect="off"

@@ -93,7 +93,13 @@ export function initSettingsNav() {
   // shape changes (a phone turned, a window resized).
   const agents = $('#agents-section');
   if (agents) new MutationObserver(() => renderNav()).observe(agents, { attributes: true, attributeFilter: ['hidden'] });
-  new ResizeObserver(() => { if (active) place(false); }).observe(nav);
+  const navEdges = () => {
+    const more = nav.scrollWidth > nav.clientWidth + 1;
+    nav.classList.toggle('more-start', more && nav.scrollLeft > 1);
+    nav.classList.toggle('more-end', more && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1);
+  };
+  nav.addEventListener('scroll', navEdges, { passive: true });
+  new ResizeObserver(() => { if (active) place(false); navEdges(); }).observe(nav);
 }
 
 function jumpDone() {

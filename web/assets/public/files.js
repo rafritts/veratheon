@@ -816,6 +816,10 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       const seg = h('div', { class: 'fseg' });
       for (const [m, label] of modes) seg.append(btn(label, () => { if (f.mode !== m) { f.mode = m; drawFile(); } }, 'fseg-b' + (f.mode === m ? ' on' : '')));
       parts.push(seg);
+    } else if (d.kind === 'text' && typeof d.text === 'string') {
+      const n = d.text ? (d.text.endsWith('\n') ? d.text.slice(0, -1).split('\n').length : d.text.split('\n').length) : 0;
+      const meta = [`${n} ${n === 1 ? 'line' : 'lines'}`, d.size != null ? fmtSize(d.size) : ''].filter(Boolean).join(' · ');
+      if (meta) parts.push(h('span', { class: 'fmeta ffile-meta' }, meta));
     }
     if (d.kind === 'text') parts.push(d.writable === false ? h('span', { class: 'fmeta' }, 'Read-only') : btn('Edit', () => startEdit(), 'fbtn primary'));
     const sig = `${modes.map((m) => m[1]).join('|')}/${parts.at(-1)?.textContent || ''}`;
@@ -824,7 +828,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       tools.dataset.sig = sig;
       tools.hidden = !parts.length;
       if (!parts.length) return;
-      if (parts[0].classList.contains('fseg')) tools.append(parts[0], h('span', { class: 'fspacer' }), ...parts.slice(1));
+      if (parts[0].classList.contains('fseg') || parts[0].classList.contains('ffile-meta')) tools.append(parts[0], h('span', { class: 'fspacer' }), ...parts.slice(1));
       else tools.append(h('span', { class: 'fspacer' }), ...parts);
       const seg = tools.querySelector('.fseg');
       if (seg) segmented(seg, { from: was });
