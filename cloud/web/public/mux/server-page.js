@@ -56,7 +56,7 @@ export function initServerPage(h) {
   hooks = h;
   view = createSurfaceView($('#server-view'), $('#server-content'));
   $('#server-done').addEventListener('click', () => closeServerPage());
-  $('#server-btn').addEventListener('click', () => openServerPage());
+  $('#server-btn').addEventListener('click', () => openServerPage(hooks.defaultHost?.() || localHost()));
   // Escape closes it, before the terminal (which may still have the focus) takes the key.
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !view.open || document.querySelector('.sheet-wrap:not([hidden])')) return;
@@ -338,7 +338,7 @@ function drawHero(animate) {
   const color = data?.host?.color ?? host.color;
   if (color) name.dataset.color = color; else delete name.dataset.color;
   const tag = $('#srv-tag');
-  setText(tag, host.local ? 'this host' : host.via ? `via ${host.via}` : '');
+  setText(tag, host.local && !remoteHostMode() ? 'this host' : host.via ? `via ${host.via}` : '');
   tag.hidden = !tag.textContent;
   const gone = fails >= FAILS_GONE || otherVersion;
   $('#srv-dot').dataset.state = !data && !gone ? 'connecting' : gone ? 'closed' : 'open';
@@ -646,14 +646,14 @@ function drawHosts() {
   // peer list for hosts this page has not met.
   const all = hostList();
   const items = [];
-  const STATE = { connected: 'connected', connecting: 'connecting…', update: 'needs update', reload: 'reload to connect' };
+  const STATE = { connected: 'connected', connecting: 'connecting…', unlinked: 'not linked', update: 'needs update', reload: 'reload to connect' };
   for (const h of all) {
     if (h === host) continue;
     items.push({
       key: h.id,
       model: {
         id: h.id, name: h.name, color: h.color || '',
-        dot: { connected: 'open', connecting: 'connecting', unreachable: 'closed' }[h.state] || 'idle',
+        dot: { connected: 'open', connecting: 'connecting', unlinked: 'warn', unreachable: 'closed' }[h.state] || 'idle',
         state: h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE[h.state] || 'unreachable',
         build: h.build ? `build ${h.build}` : '',
         count: h.state === 'connected' || h.sessions.length ? `${h.sessions.length} session${h.sessions.length === 1 ? '' : 's'}` : '',

@@ -10,6 +10,7 @@ function hostStateText(h, ago) {
   switch (h.state) {
     case 'connected': return h.via ? `via ${h.via}` : 'connected';
     case 'connecting': return 'connecting…';
+    case 'unlinked': return h.tailnetReachable === false ? 'not linked · offline' : 'not linked';
     case 'update': return 'needs update';
     case 'reload': return 'reload to connect';
     default: return h.lastSeen ? `unreachable · seen ${ago(h.lastSeen)}` : 'unreachable';
@@ -17,12 +18,13 @@ function hostStateText(h, ago) {
 }
 
 // The state dot's colour for a host state.
-const HOST_DOT = { connected: 'open', connecting: 'connecting', unreachable: 'closed' };
+const HOST_DOT = { connected: 'open', connecting: 'connecting', unlinked: 'warn', unreachable: 'closed' };
 
 function headModel(h, ago) {
   const words = hostStateText(h, ago);
   let slot;
-  if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'This host appeared after the page was loaded. Reload to connect to it.' };
+  if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'Reload to connect directly to this host.' };
+  else if (h.state === 'unlinked') slot = { kind: 'words', text: words, title: `${h.name} was found on your tailnet but is not linked to your Veratheon account yet.` };
   else if (h.state === 'update') slot = { kind: 'words', text: words, title: `${h.name} speaks another version of Veratheon${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.` };
   else slot = { kind: 'words', text: words, title: '' };
   return {
@@ -32,7 +34,7 @@ function headModel(h, ago) {
     dot: HOST_DOT[h.state] || 'idle',
     name: h.name,
     color: h.color || '',
-    nameTitle: h.local ? `${h.name} (this page came from here)` : h.via ? `${h.origin}, reached through ${h.via}` : h.origin,
+    nameTitle: h.local && !h.cloudManaged ? `${h.name} (this page came from here)` : h.via ? `${h.origin}, reached through ${h.via}` : h.origin,
     slot,
     plusLabel: `New session on ${h.name}`,
     plusDisabled: !h.usable || h.state === 'unreachable',

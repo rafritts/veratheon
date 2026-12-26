@@ -51,7 +51,7 @@ import { createPlaces, isStrip, panelSide, filesSide, placeNow } from './places.
 import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, createSurfaceView } from './edges.js';
 import { crossfade } from './flip.js';
 import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from './settings-sheet.js';
-import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, peerAction, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
+import { initHosts, sessionRef, localHost, hostList, connectedCount, startPeerRefresh, refreshPeers, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
 import { ask } from './ask.js';
 import { createAgentChannel } from './agent.js';
 import { initHostsSheet } from './hosts-sheet.js';
@@ -2273,6 +2273,9 @@ initAgentsSheet();
 // The server page: from the sessions' header, Settings' hosts and /server.
 initServerPage({
   ready: loadedBuild,
+  defaultHost: () => sessionRef(currentKey)?.host ||
+    (localHost()?.state === 'connected' ? localHost() : hostList().find((h) => h.state === 'connected')) ||
+    localHost(),
   beforeOpen: () => { closeMenu(); if (!app.classList.contains('drawer-open')) noteFocus(); closeDrawer(); if (settingsOpen()) closeSettings(); },
   afterClose: () => restoreFocus(),
   openSettings: (section) => {
@@ -2378,19 +2381,29 @@ document.addEventListener('visibilitychange', () => {
   if (asked) store.set('last', asked);
   applyMode();
   resizeSoon(0);
-  // The serving host's list and its peers first (both from the same origin, so quick); the
-  // peers' own lists arrive as each answers, and never hold up the page.
+  // On veratheon.com, poll every linked host directly in parallel so an offline machine
+  // never blocks or breaks another linked machine. Self-hosted mode polls local + peers.
   await loadedBuild;
-  await Promise.all([refreshSessions(localHost().id), refreshPeers()]).catch((e) => console.error(e));
-  // Opened from veratheon.com/app's one-click "Link machine" button for a discovered Tailscale peer.
   const linkTargetId = new URLSearchParams(location.search).get('link')?.trim() || '';
+  let cloudPolls = null;
+  if (remoteHostMode()) {
+    cloudPolls = hostList().map((h) => refreshSessions(h.id));
+    const peerBoot = refreshPeers().catch((e) => console.error(e));
+    const lastHost = sessionRef(store.get('last', null))?.host;
+    const primary = lastHost || localHost();
+    if (primary) await refreshSessions(primary.id).catch((e) => console.error(e));
+    if (linkTargetId) await peerBoot;
+  } else {
+    await Promise.all([refreshSessions(localHost().id), refreshPeers()]).catch((e) => console.error(e));
+  }
+  // Opened from veratheon.com/app's one-click "Link machine" button for a discovered Tailscale peer.
   if (linkTargetId) {
     const clean = new URL(location.href);
     clean.searchParams.delete('link');
     history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
     let target = getHost(linkTargetId);
     if (!target) {
-      await peerAction('refresh').catch(() => {});
+      await refreshPeers({ force: true }).catch(() => {});
       target = getHost(linkTargetId);
     }
     if (target) {
@@ -2420,36 +2433,43 @@ document.addEventListener('visibilitychange', () => {
   if (!pick && hostList().length > 1) {
     // Nothing here to open: wait for the other hosts' first answers (each bounded by its
     // own timeout) before saying there are no sessions, and open one of theirs if there is.
-    await Promise.all(hostList().filter((h) => !h.local).map((h) => refreshSessions(h.id))).catch((e) => console.error(e));
+    const wait = cloudPolls || hostList().filter((h) => !h.local).map((h) => refreshSessions(h.id));
+    await Promise.all(wait).catch((e) => console.error(e));
     if (currentKey) return; // the owner picked or started one meanwhile
     pick = sessionToResume();
   }
   const backUrl = cloudBackUrl();
   if (pick) {
     selectSession(pick, { explicit: false });
-  } else if (remoteHostMode() && localHost()?.state !== 'connected') {
+  } else if (remoteHostMode() && connectedCount() === 0) {
     setConn('closed', 'unreachable');
     const h = localHost();
+    const unreachableMsg = hostList().length > 1
+      ? 'Could not reach any linked machine. Make sure Tailscale is connected on this device and Veratheon is running.'
+      : `Could not reach ${h.name} (${h.origin}). Make sure Tailscale is connected on this device and Veratheon is running.`;
     const retryConnect = async () => {
       setConn('connecting', 'reconnecting…');
       hideNotice();
-      await Promise.all([refreshSessions(h.id), refreshPeers()]).catch(() => {});
+      await Promise.all([
+        ...hostList().filter((x) => x.pollable).map((x) => refreshSessions(x.id)),
+        refreshPeers(),
+      ]).catch(() => {});
       const p = sessionToResume();
       if (p) { selectSession(p, { explicit: false }); return; }
-      if (h.state === 'connected') {
+      if (connectedCount() > 0) {
         setConn('idle', '');
         if (!getSessions().length) showNotice('No sessions yet.', ['New session', quickNew], ['Options…', openNewSheet]);
       } else {
         setConn('closed', 'unreachable');
         showNotice(
-          `Could not reach ${h.name} (${h.origin}). Make sure Tailscale is connected on this device and Veratheon is running.`,
+          unreachableMsg,
           ['Retry', retryConnect],
           backUrl ? ['All machines', () => { location.href = backUrl; }] : null,
         );
       }
     };
     showNotice(
-      `Could not reach ${h.name} (${h.origin}). Make sure Tailscale is connected on this device and Veratheon is running.`,
+      unreachableMsg,
       ['Retry', retryConnect],
       backUrl ? ['All machines', () => { location.href = backUrl; }] : null,
     );

@@ -128,10 +128,10 @@ Look for \`Reach: serve (https://<your-host>.<tailnet>.ts.net:8372)\`.
 
 When you open \`https://veratheon.com/app/ryans-mac-mini\`:
 
-1. \`veratheon.com\` checks your signed-in session and looks up \`ryans-mac-mini\` scoped strictly to your account via Postgres RLS.
-2. \`veratheon.com\` serves the static multiplexer shell (\`/mux/*\`) with a strict \`Content-Security-Policy\` locked to \`'self'\` plus your host's HTTPS/WSS origin, along with your host's private per-host \`browser_token\`.
-3. Your browser opens \`fetch\` and \`wss://\` connections **directly** to \`https://ryans-mac-mini.<tailnet>.ts.net:8372\`, presenting \`X-Veratheon-Token\` (or \`?token=\` on WebSockets).
-4. Your host validates the \`Origin\` and constant-time compares the token against \`~/.veratheon/cloud.json\`. No terminal bytes, files, or keystrokes ever pass through Vercel or Supabase.
+1. \`veratheon.com\` checks your signed-in session and looks up your linked machines scoped strictly to your account via Postgres RLS.
+2. \`veratheon.com\` serves the static multiplexer shell (\`/mux/*\`) with a strict \`Content-Security-Policy\` locked to \`'self'\` plus your linked hosts' HTTPS/WSS origins, along with each host's private \`browser_token\`.
+3. Your browser opens \`fetch\` and \`wss://\` connections **directly** to each linked host (never relaying one machine's sessions through another), presenting each host's \`X-Veratheon-Token\` (or \`?token=\` on WebSockets).
+4. Each host validates the \`Origin\` and constant-time compares its token against \`~/.veratheon/cloud.json\`. No terminal bytes, files, or keystrokes ever pass through Vercel or Supabase.
 
 ## Chrome's "Local Network Access" prompt
 
@@ -143,7 +143,7 @@ This happens because \`veratheon.com\` is a public IP while your Tailscale host 
 
 ## Multi-host peering
 
-When multiple machines on your tailnet run Veratheon on the same port (\`8372\`), they discover each other automatically. You can view and switch sessions across all your machines from one tab — or link, add, or hide peers in **Settings → Hosts**.`,
+Every machine you link via \`veratheon link\` connects directly and independently from your browser on \`veratheon.com\`, so one machine going offline never affects another. Unlinked machines running Veratheon on your tailnet are still discovered automatically and flagged with a one-click **Link** button so you can add them to your account.`,
   },
   {
     slug: 'mcp',

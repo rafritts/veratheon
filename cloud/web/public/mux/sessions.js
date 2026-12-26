@@ -34,7 +34,7 @@ import { sidebarOnScreen, showSidebar } from './sidebar.js';
 import { panelSide } from './places.js';
 import {
   hostList, getHost, localHost, sessionKey, sessionRef, multiHost, onHostsChange, afterPoll, ago, fetchList,
-  needsCloudLink, startHostLink,
+  needsCloudLink, startHostLink, remoteHostMode,
 } from './hosts.js';
 
 let sessions = [];
@@ -307,17 +307,28 @@ export async function promptLinkHost(hostId, btn = null) {
     if (btn) { btn.disabled = false; btn.textContent = prevLabel || 'Link'; }
   }
   if (res.alreadyLinked) {
-    toast(`${h.name} is already linked.`);
+    if (res.needsReload) {
+      toast(`${h.name} is linked — connecting directly…`);
+      setTimeout(() => freshReload(), 800);
+    } else {
+      toast(`${h.name} is already linked.`);
+    }
     return;
   }
   // Keep the host's code visible so the owner can verify it matches on veratheon.com/link;
   // close automatically once the peer reports cloudLinked=true.
   const unwatch = onHostsChange(() => {
-    if (getHost(hostId)?.cloudLinked === true) {
+    const updated = getHost(hostId);
+    if (updated?.cloudLinked === true) {
       unwatch();
       res.stopWatch?.();
       closeAsk();
-      toast(`${h.name} linked to Veratheon.`);
+      if (remoteHostMode() && !updated.cloudManaged) {
+        toast(`${h.name} linked — connecting directly…`);
+        setTimeout(() => freshReload(), 1500);
+      } else {
+        toast(`${h.name} linked to Veratheon.`);
+      }
     }
   });
   await ask({
@@ -858,7 +869,8 @@ export function initSessions(opts) {
 // gone), so a slow host does not hold up the page.
 export function sessionToResume() {
   const last = store.get('last', null);
-  if (findSession(last)) return last;
+  const lastS = findSession(last);
+  if (lastS && !staleHost(lastS)) return last;
   const ref = sessionRef(last);
   if (ref && ref.host.usable && ref.host.state === 'connecting') return last;
   return sessions.find((s) => !staleHost(s))?.key || null;

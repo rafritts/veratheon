@@ -132,15 +132,14 @@ export async function GET(
   }
 
   const admin = createAdminClient();
-  const [{ data: host }, { data: allHosts }] = await Promise.all([
-    admin
-      .from('hosts')
-      .select('host_id, slug, name, origin, reach_state, port, browser_token')
-      .eq('user_id', user.id)
-      .eq('slug', slug)
-      .maybeSingle(),
-    admin.from('hosts').select('host_id').eq('user_id', user.id),
-  ]);
+  const { data: allHosts } = await admin
+    .from('hosts')
+    .select('host_id, slug, name, color, origin, reach_state, build, port, browser_token, last_seen_at')
+    .eq('user_id', user.id)
+    .order('last_seen_at', { ascending: false });
+
+  const hostsList = allHosts || [];
+  const host = hostsList.find((h) => h.slug === slug) || null;
 
   if (!host) {
     return htmlResponse(
@@ -193,11 +192,45 @@ export async function GET(
     );
   }
 
-  const wsOrigin = `wss://${origin.slice('https://'.length)}`;
+  // Every linked host with a valid Tailscale origin and browser token connects directly
+  // from the browser — never relayed through another machine.
+  const cloudHosts: Array<{
+    id: string;
+    name: string;
+    color: string;
+    origin: string;
+    token: string;
+    build: string;
+    lastSeen: number | null;
+    local: boolean;
+  }> = [];
+  const seenHostIds = new Set<string>();
+  const orderedHosts = [host, ...hostsList.filter((h) => h.host_id !== host.host_id)];
+  for (const h of orderedHosts) {
+    if (!h.host_id || seenHostIds.has(h.host_id)) continue;
+    const hOrigin = validateTailscaleOrigin(h.origin || '') || '';
+    const hToken = h.browser_token && validateBrowserToken(h.browser_token) ? h.browser_token : '';
+    if (!hOrigin || !hToken) continue;
+    seenHostIds.add(h.host_id);
+    const seenMs = h.last_seen_at ? Date.parse(h.last_seen_at) : NaN;
+    cloudHosts.push({
+      id: h.host_id,
+      name: h.name || h.host_id,
+      color: h.color || '',
+      origin: hOrigin,
+      token: hToken,
+      build: h.build || '',
+      lastSeen: Number.isFinite(seenMs) ? seenMs : null,
+      local: h.host_id === host.host_id,
+    });
+  }
+
+  const allowedOrigins = [...new Set(cloudHosts.map((h) => h.origin))];
+  const wsOrigins = allowedOrigins.map((o) => `wss://${o.slice('https://'.length)}`);
   const csp = [
     "default-src 'self'",
-    `connect-src 'self' ${origin} ${wsOrigin}`,
-    `img-src 'self' data: blob: ${origin}`,
+    `connect-src 'self' ${allowedOrigins.join(' ')} ${wsOrigins.join(' ')}`,
+    `img-src 'self' data: blob: ${allowedOrigins.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     "script-src 'self'",
     "font-src 'self' data:",
@@ -207,18 +240,18 @@ export async function GET(
     "frame-ancestors 'none'",
   ].join('; ');
 
-  const linkedHostIds = (allHosts || [])
+  const linkedHostIds = hostsList
     .map((h) => (typeof h.host_id === 'string' ? h.host_id.trim() : ''))
     .filter(Boolean);
 
   const metaTags = [
     `<meta name="veratheon-host-origin" content="${escHtml(origin)}">`,
-    `<meta name="veratheon-host-token" content="${escHtml(host.browser_token)}">`,
     `<meta name="veratheon-host-id" content="${escHtml(host.host_id)}">`,
     `<meta name="veratheon-host-name" content="${escHtml(host.name)}">`,
+    `<meta name="veratheon-cloud-hosts" content="${escHtml(JSON.stringify(cloudHosts))}">`,
     `<meta name="veratheon-cloud-back" content="/app">`,
     `<meta name="veratheon-linked-hosts" content="${escHtml(linkedHostIds.join(' '))}">`,
-    `<meta name="veratheon-peer-origins" content="">`,
+    `<meta name="veratheon-peer-origins" content="${escHtml(allowedOrigins.join(' '))}">`,
   ].join('\n');
 
   const html = MUX_SHELL_HTML

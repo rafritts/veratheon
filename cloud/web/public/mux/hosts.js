@@ -120,11 +120,11 @@ function isLoopbackPage(loc) {
   return !!loc && loc.protocol === 'http:' && /^(127(\.\d{1,3}){3}|localhost|\[::1\])$/.test(loc.hostname);
 }
 
-// The ways to try a host's list in, as `relay` flags: the serving host only directly; a
-// relay-only host (loopback page) only through the relay; any other peer the way that
-// worked last, then the other.
+// The ways to try a host's list in, as `relay` flags: the serving host and any direct-only
+// host (cloud-linked hosts and HTTPS peers) only directly; a relay-only host (loopback
+// HTTP page) only through the relay; any other peer the way that worked last, then the other.
 function routeOrder(h) {
-  if (h.local) return [false];
+  if (h.local || h.directOnly) return [false];
   if (h.relayOnly) return [true];
   return h.relay ? [true, false] : [false, true];
 }
@@ -158,31 +158,42 @@ export class Host {
     this.committedAt = 0;     // when the commit it runs was made (0: not reported)
     this.color = '';          // the owner's colour for it, or none
     this.interface = INTERFACE_VERSION;
-    this.cloudLinked = null;  // true/false when reported by the host, null on older builds
+    this.cloudLinked = null;      // true/false when reported by the host, null on older builds
+    this.cloudManaged = false;    // loaded directly from veratheon.com (Supabase) with its own token
+    this.directOnly = false;      // never fall back to relaying through another host
+    this.relayHost = null;        // gateway host used for relay (e.g. one-click link of unlinked peer)
+    this.tailnetReachable = true; // whether a discovered unlinked peer answered its discovering host
     this.status = 'connecting';
     this.fails = 0;
     this.lastSeen = null;
-    this.forced = null;       // a status the peer list imposes (update, reload, unreachable)
-    this.sessions = [];       // last known list, kept while unreachable
-    this.now = 0;             // the host's clock at that list
-    this.relay = false;       // reached through the serving host's relay (BUG-0013)
-    this.relayOnly = false;   // never directly (the page's origin is loopback)
-    this.directTriedAt = 0;   // when the direct way was last tried while relayed
+    this.forced = null;           // a status imposed outside polls (update, reload, unlinked, unreachable)
+    this.sessions = [];           // last known list, kept while unreachable
+    this.now = 0;                 // the host's clock at that list
+    this.relay = false;           // reached through another host's relay (loopback HTTP only)
+    this.relayOnly = false;       // never directly (the page's origin is loopback HTTP)
+    this.directTriedAt = 0;       // when the direct way was last tried while relayed
   }
 
   // The name of the host this one is reached through, or null when reached directly.
-  get via() { return this.relay && local && local !== this ? local.name : null; }
+  get via() {
+    if (!this.relay) return null;
+    const gw = this.relayHost || local;
+    return gw && gw !== this ? gw.name : null;
+  }
 
-  // What to show and whether to contact it: the peer list's word, else the polls'.
+  // What to show and whether to contact it: the imposed status, else the polls'.
   get state() { return this.forced || this.status; }
-  // May be contacted at all (an unreachable host is still tried: it may have woken).
-  get usable() { return this.state !== 'update' && this.state !== 'reload'; }
-  // Polled for its sessions: not when the peer list says it is out of reach for this page
-  // (another version, outside the page policy, or not trusted by the host that listed it).
+  // May be contacted for sessions / server page (an unreachable host is still tried: it may have woken).
+  get usable() { return this.state !== 'update' && this.state !== 'reload' && this.state !== 'unlinked'; }
+  // Polled for its sessions: not when a forced status says not to (update, reload, unlinked, untrusted).
   get pollable() { return !this.forced; }
 
   authToken(relay = this.relay) {
-    return relay && !this.local ? (local?.token || '') : this.token;
+    if (relay && !this.local) {
+      const gw = this.relayHost || local;
+      return gw?.token || '';
+    }
+    return this.token;
   }
 
   authHeaders(extra = {}, relay = this.relay) {
@@ -191,14 +202,18 @@ export class Host {
   }
 
   url(path, relay = this.relay) {
-    if (relay && !this.local) return `${local ? local.origin : ''}/peer/${encodeURIComponent(this.id)}${path}`;
+    if (relay && !this.local) {
+      const gw = this.relayHost || local;
+      return `${gw ? gw.origin : ''}/peer/${encodeURIComponent(this.id)}${path}`;
+    }
     return this.origin + path;
   }
 
   wsUrl(path) {
+    const gw = this.relayHost || local;
     let full;
     if (this.origin && !this.relay) full = this.origin.replace(/^http/, 'ws') + path;
-    else if (this.relay && !this.local && local?.origin) full = local.origin.replace(/^http/, 'ws') + `/peer/${encodeURIComponent(this.id)}${path}`;
+    else if (this.relay && !this.local && gw?.origin) full = gw.origin.replace(/^http/, 'ws') + `/peer/${encodeURIComponent(this.id)}${path}`;
     else full = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${this.url(path)}`;
     const tok = this.authToken(this.relay);
     if (tok) full += (full.includes('?') ? '&' : '?') + `token=${encodeURIComponent(tok)}`;
@@ -302,11 +317,13 @@ export const remoteHostMode = () => !!remoteOrigin;
 export const cloudBackUrl = () => metaContent('veratheon-cloud-back');
 export const localHost = () => local;
 
-// Whether a connected peer is missing from Veratheon Cloud while the owner is using Cloud.
+// Whether a peer is missing from Veratheon Cloud while the owner is using Cloud.
 // Offline self-hosted setups (never linked to veratheon.com) stay completely quiet.
 export function needsCloudLink(h) {
   const cloudActive = !!remoteOrigin || local?.cloudLinked === true;
-  if (!cloudActive || !h || h.state !== 'connected' || !h.usable) return false;
+  if (!cloudActive || !h) return false;
+  if (h.state === 'unlinked') return h.tailnetReachable !== false;
+  if (h.state !== 'connected' || !h.usable) return false;
   if (h.cloudLinked === true) return false;
   if (h.cloudLinked === false) return true;
   return !!linkedHostIds && !linkedHostIds.has(h.id);
@@ -341,7 +358,7 @@ function watchHostLinked(hostId) {
     ticks++;
     if (ticks > 45) { stop(); return; }
     if (document.visibilityState === 'visible') {
-      await peerAction('refresh').catch(() => {});
+      await refreshPeers({ force: true }).catch(() => {});
       if (stopped) return;
       const h = byId.get(hostId);
       if (h?.cloudLinked === true) {
@@ -358,9 +375,17 @@ function watchHostLinked(hostId) {
   return stop;
 }
 
-// Start a Veratheon Cloud device-code link flow directly on `host` (works over Tailscale relay too).
+// Start a Veratheon Cloud device-code link flow directly on `host`. For an unlinked peer
+// discovered on veratheon.com (which has no cloud browser token yet), only this handshake
+// goes through the linked tailnet host that discovered it; once approved, the page reloads
+// and talks to the newly linked host directly.
 export async function startHostLink(host) {
-  const r = await host.api('/api/host/cloud/link', { json: {}, timeout: 15000 });
+  const gw = remoteHostMode() && !host.cloudManaged
+    ? (host.relayHost?.state === 'connected' ? host.relayHost : hostList().find((h) => h.cloudManaged && h.state === 'connected') || host.relayHost || local)
+    : null;
+  const r = gw
+    ? await gw.api(`/peer/${encodeURIComponent(host.id)}/api/host/cloud/link`, { json: {}, timeout: 15000 })
+    : await host.api('/api/host/cloud/link', { json: {}, timeout: 15000 });
   if (r.status === 404) {
     const err = new Error(`Update Veratheon on ${host.name} or run "veratheon link" on that machine.`);
     err.code = 'OLD_BUILD';
@@ -371,8 +396,10 @@ export async function startHostLink(host) {
   if (data.alreadyLinked) {
     host.cloudLinked = true;
     if (linkedHostIds) linkedHostIds.add(host.id);
+    const needsReload = remoteHostMode() && !host.cloudManaged;
+    if (needsReload) host.forced = 'reload';
     hostsChanged();
-    return { alreadyLinked: true };
+    return { alreadyLinked: true, needsReload };
   }
   const verifyUrl = safeVerifyUrl(data.verification_uri_complete);
   if (!verifyUrl) throw new Error('Host returned an unexpected verification address');
@@ -398,15 +425,85 @@ export function sessionRef(key) {
   return host ? { host, sid: k.sid } : null;
 }
 
-// The serving host's identity, before anything else (its id is half of every local key).
-// When it cannot be asked, a placeholder id keeps the page working on its own origin.
+// The serving host's identity (or, on veratheon.com, all linked hosts from the user's
+// account), before anything else. On veratheon.com every linked host gets its own origin
+// and browser token and connects directly without ever relying on another machine.
 export async function initHosts() {
   remoteOrigin = metaContent('veratheon-host-origin').replace(/\/+$/, '');
+  const cloudMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="veratheon-cloud-hosts"]') : null;
+  const cloudRaw = (cloudMeta?.getAttribute('content') || '').trim();
+  cloudMeta?.remove();
   const tokenMeta = typeof document !== 'undefined' ? document.querySelector('meta[name="veratheon-host-token"]') : null;
   const remoteToken = (tokenMeta?.getAttribute('content') || '').trim();
   tokenMeta?.remove();
   const fallbackId = metaContent('veratheon-host-id') || 'local';
   const fallbackName = metaContent('veratheon-host-name') || 'this host';
+  loopbackPage = isLoopbackPage(location);
+  linkedHostIds = linkedFromMeta();
+  allowedOrigins = allowedFromMeta(document.querySelector('meta[name="veratheon-peer-origins"]')?.getAttribute('content'));
+
+  const bindCspListener = () => {
+    // A connect-src refusal means a host the page was not allowed to reach. The page avoids it,
+    // but a peer that appeared between page load and the peer list can slip through.
+    document.addEventListener('securitypolicyviolation', (e) => {
+      let origin = '';
+      try { origin = new URL(e.blockedURI).origin.replace(/^ws/, 'http'); } catch { return; }
+      for (const h of byId.values()) {
+        if (h.origin && h.origin === origin && h.forced !== 'reload') { h.forced = 'reload'; hostsChanged(); }
+      }
+    });
+  };
+
+  let cloudEntries = [];
+  if (cloudRaw) {
+    try {
+      const parsed = JSON.parse(cloudRaw);
+      if (Array.isArray(parsed)) cloudEntries = parsed;
+    } catch {}
+  }
+
+  if (cloudEntries.length) {
+    for (const e of cloudEntries) {
+      if (!e || typeof e.id !== 'string' || typeof e.origin !== 'string' || typeof e.token !== 'string') continue;
+      const origin = e.origin.replace(/\/+$/, '');
+      if (!/^https:\/\/[^\s/]+$/.test(origin) || !e.token) continue;
+      const isPrimary = e.local === true || (!local && e.id === fallbackId);
+      const h = new Host({ id: e.id, name: e.name || e.id, origin, token: e.token, local: isPrimary });
+      h.cloudManaged = true;
+      h.directOnly = true;
+      h.cloudLinked = true;
+      h.color = typeof e.color === 'string' ? e.color : '';
+      h.build = typeof e.build === 'string' ? e.build : '';
+      if (Number.isFinite(e.lastSeen)) h.lastSeen = e.lastSeen;
+      byId.set(h.id, h);
+      if (isPrimary) local = h;
+    }
+    if (!local && byId.size) {
+      local = byId.values().next().value;
+      local.local = true;
+    }
+    if (local) {
+      if (!remoteOrigin) remoteOrigin = local.origin;
+      bindCspListener();
+      // Refresh each linked host's build/name/color directly in parallel without blocking
+      // startup if one machine is offline or asleep.
+      for (const h of byId.values()) {
+        h.api('/api/build', { timeout: POLL_TIMEOUT_MS })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((info) => {
+            if (!info) return;
+            if (info.host?.name) h.name = info.host.name;
+            if (info.host) h.color = info.host.color || '';
+            if (info.id) h.build = info.id;
+            if (Number.isFinite(info.committedAt)) h.committedAt = info.committedAt;
+            if (typeof info.host?.cloudLinked === 'boolean') h.cloudLinked = info.host.cloudLinked;
+            hostsChanged();
+          })
+          .catch(() => {});
+      }
+      return { id: local.build, host: { id: local.id, name: local.name, color: local.color, cloudLinked: true } };
+    }
+  }
 
   const probe = new Host({ id: fallbackId, name: fallbackName, origin: remoteOrigin, token: remoteToken, local: true });
   let info = null;
@@ -416,54 +513,67 @@ export async function initHosts() {
   } catch {}
   const id = typeof info?.host?.id === 'string' ? info.host.id : fallbackId;
   local = new Host({ id, name: info?.host?.name || fallbackName, origin: remoteOrigin, token: remoteToken, local: true });
-  loopbackPage = isLoopbackPage(location) || !!remoteOrigin;
+  if (remoteOrigin) {
+    local.cloudManaged = true;
+    local.directOnly = true;
+  }
   local.build = info?.id || '';
   local.committedAt = Number.isFinite(info?.committedAt) ? info.committedAt : 0;
   local.color = info?.host?.color || '';
   local.cloudLinked = typeof info?.host?.cloudLinked === 'boolean' ? info.host.cloudLinked : (remoteOrigin ? true : null);
-  linkedHostIds = linkedFromMeta();
   byId.set(id, local);
-  allowedOrigins = allowedFromMeta(document.querySelector('meta[name="veratheon-peer-origins"]')?.getAttribute('content'));
-  // A connect-src refusal means a host the page was not allowed to reach. The page avoids it,
-  // but a peer that appeared between page load and the peer list can slip through.
-  document.addEventListener('securitypolicyviolation', (e) => {
-    let origin = '';
-    try { origin = new URL(e.blockedURI).origin.replace(/^ws/, 'http'); } catch { return; }
-    for (const h of byId.values()) {
-      if (h.origin && h.origin === origin && h.forced !== 'reload') { h.forced = 'reload'; hostsChanged(); }
-    }
-  });
+  bindCspListener();
   return info;
 }
 
-// Read the serving host's peer list and bring the set of hosts in line with it. When the
-// serving host cannot be reached (it may be asleep while its peers work on), the hosts
-// already known are kept, and any peer that answers is asked for its own list instead, to
-// learn of changes (GAP-0009).
-export async function refreshPeers() {
-  const reply = await readPeers(local);
+// Read peer lists.
+// - On veratheon.com: linked hosts connect directly from Supabase and never depend on peer
+//   discovery; we ask every linked host for /api/peers solely to refresh its own metadata
+//   and flag any UNLINKED tailnet machines (or newly linked machines that need a reload).
+// - On a host's own URL: read the serving host's peer list (or another connected host's
+//   when the serving host is unreachable: GAP-0009).
+export async function refreshPeers({ force = false } = {}) {
+  if (remoteHostMode()) {
+    const allCloud = hostList().filter((h) => h.cloudManaged);
+    const active = allCloud.filter((h) => force || h.state !== 'unreachable');
+    const targets = active.length ? active : allCloud;
+    const replies = (await Promise.all(
+      targets.map(async (gw) => {
+        const reply = await readPeers(gw, force);
+        return reply ? { host: gw, reply } : null;
+      }),
+    )).filter(Boolean);
+    if (!replies.length) return false;
+    applyCloudPeers(replies);
+    return true;
+  }
+  const reply = await readPeers(local, force);
   if (reply) { applyPeers(reply); return true; }
   for (const h of hostList()) {
     if (h.local || h.state !== 'connected' || !h.usable) continue;
-    const r = await readPeers(h);
+    const r = await readPeers(h, force);
     if (r && r.self?.id === h.id) { applyOtherPeers(r, h); return true; }
   }
   return false;
 }
 
-async function readPeers(h) {
+async function readPeers(h, force = false) {
   try {
-    const r = await h.api('/api/peers', { timeout: POLL_TIMEOUT_MS });
+    const r = force
+      ? await h.api('/api/peers/refresh', { json: {}, timeout: 15000 })
+      : await h.api('/api/peers', { timeout: POLL_TIMEOUT_MS });
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
 
-// Bring a host in line with a peer entry (peersFromReply / peersFromOtherHost).
+// Bring a host in line with a peer entry (non-cloud mode).
 function updateHost(p) {
   let h = byId.get(p.id);
+  if (h?.cloudManaged) return;
   if (!h) {
     h = new Host({ id: p.id, name: p.name, origin: p.origin });
     if (loopbackPage) h.relay = h.relayOnly = true;
+    else h.directOnly = true;
     byId.set(p.id, h);
   }
   if (h.origin !== p.origin) { h.origin = p.origin; h.status = 'connecting'; h.fails = 0; }
@@ -475,6 +585,69 @@ function updateHost(p) {
   Object.assign(h, { name: p.name, color: p.color, build: p.build, committedAt: p.committedAt, interface: p.interface, cloudLinked: p.cloudLinked, forced });
   if (p.cloudLinked === true && linkedHostIds) linkedHostIds.add(h.id);
   if (!p.reachable && p.lastSeen && (!h.lastSeen || p.lastSeen > h.lastSeen)) h.lastSeen = p.lastSeen;
+}
+
+// Cloud mode peer discovery: never overwrite or remove cloud-linked hosts; surface only
+// unlinked tailnet peers (flagged to link, never relayed for terminals) or newly linked
+// peers that require a reload to receive their own token and connect directly.
+function applyCloudPeers(replies) {
+  const primaryReply = replies.find((x) => x.host === local)?.reply || replies[0].reply;
+  peerReply = primaryReply;
+  for (const { host: gw, reply } of replies) {
+    if (reply.self?.name) gw.name = reply.self.name;
+    if (reply.self) gw.color = reply.self.color || '';
+    if (reply.self?.build) gw.build = reply.self.build;
+    if (Number.isFinite(reply.self?.committedAt)) gw.committedAt = reply.self.committedAt;
+    if (typeof reply.self?.cloudLinked === 'boolean') gw.cloudLinked = reply.self.cloudLinked;
+  }
+
+  const discovered = new Map();
+  for (const { host: gw, reply } of replies) {
+    for (const p of reply?.peers || []) {
+      if (!p || p.hidden || typeof p.id !== 'string' || typeof p.origin !== 'string' || !/^https?:\/\/[^\s/]+$/.test(p.origin)) continue;
+      if (byId.get(p.id)?.cloudManaged) continue;
+      if (!p.trusted) continue;
+      const prev = discovered.get(p.id);
+      const better = !prev || (!prev.p.reachable && p.reachable) || (prev.gw.state !== 'connected' && gw.state === 'connected');
+      if (better) discovered.set(p.id, { p, gw });
+    }
+  }
+
+  for (const [id, h] of [...byId.entries()]) {
+    if (!h.cloudManaged && !discovered.has(id)) byId.delete(id);
+  }
+
+  for (const [id, { p, gw }] of discovered) {
+    let h = byId.get(id);
+    if (!h) {
+      h = new Host({ id, name: String(p.name || id), origin: p.origin });
+      h.directOnly = true;
+      byId.set(id, h);
+    }
+    const isLinked = p.cloudLinked === true || (p.cloudLinked == null && !!linkedHostIds?.has(id));
+    let forced;
+    if (p.interface !== INTERFACE_VERSION) forced = 'update';
+    else if (isLinked) forced = 'reload';
+    else forced = 'unlinked';
+    Object.assign(h, {
+      name: String(p.name || id),
+      color: typeof p.color === 'string' ? p.color : '',
+      origin: p.origin,
+      build: p.build || '',
+      committedAt: Number.isFinite(p.committedAt) ? p.committedAt : 0,
+      interface: p.interface,
+      cloudLinked: isLinked,
+      tailnetReachable: !!p.reachable,
+      relayHost: gw,
+      relay: false,
+      relayOnly: false,
+      directOnly: true,
+      forced,
+    });
+    if (isLinked && linkedHostIds) linkedHostIds.add(id);
+    if (p.lastSeen && (!h.lastSeen || p.lastSeen > h.lastSeen)) h.lastSeen = p.lastSeen;
+  }
+  hostsChanged();
 }
 
 export function applyPeers(reply) {
@@ -489,7 +662,7 @@ export function applyPeers(reply) {
   if (!allowedOrigins) allowedOrigins = new Set((reply.peers || []).filter((p) => !p.hidden).map((p) => p.origin));
   const wanted = peersFromReply(reply, allowedOrigins);
   const ids = new Set(wanted.map((p) => p.id));
-  for (const id of [...byId.keys()]) if (id !== local.id && !ids.has(id)) byId.delete(id);
+  for (const [id, h] of [...byId.entries()]) if (id !== local.id && !h.cloudManaged && !ids.has(id)) byId.delete(id);
   for (const p of wanted) updateHost(p);
   hostsChanged();
 }
@@ -515,8 +688,21 @@ export function startPeerRefresh() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
 }
 
-// A change asked of the serving host's peer list (refresh, add, remove, hide, unhide).
+// A change asked of the peer list (refresh, add, remove, hide, unhide).
 export async function peerAction(op, body = {}) {
+  if (remoteHostMode()) {
+    if (op === 'refresh') {
+      await refreshPeers({ force: true });
+      return peerReply;
+    }
+    const target = (op === 'hide' && body.id && byId.get(body.id)?.relayHost) ||
+      (local?.state === 'connected' ? local : hostList().find((h) => h.cloudManaged && h.state === 'connected') || local);
+    const r = await target.api(`/api/peers/${op}`, { json: body, timeout: 15000 });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'The host refused that');
+    await refreshPeers();
+    return data;
+  }
   const r = await local.api(`/api/peers/${op}`, { json: body, timeout: 15000 });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'The host refused that');

@@ -10,7 +10,7 @@ import { KeyedList, crossfade, enter, leave } from './flip.js';
 import { same } from './keyed.js';
 import { openServerPage } from './server-page.js';
 import { promptLinkHost } from './sessions.js';
-import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, needsCloudLink, ago } from './hosts.js';
+import { hostList, lastPeerReply, onHostsChange, peerAction, refreshPeers, renameHost, setHostLook, needsCloudLink, remoteHostMode, ago } from './hosts.js';
 
 // The colours a host can have (hostcfg.HostColors on the server), in the order offered.
 const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
@@ -18,6 +18,7 @@ const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple
 const STATE_WORDS = {
   connected: 'connected',
   connecting: 'connecting…',
+  unlinked: 'not linked',
   update: 'needs update',
   reload: 'reload to connect',
 };
@@ -138,13 +139,14 @@ const draw = {
   },
 };
 
-const DOT = { connected: 'open', connecting: 'connecting', unreachable: 'closed' };
+const DOT = { connected: 'open', connecting: 'connecting', unlinked: 'warn', unreachable: 'closed' };
 
 // The rows, as plain data.
 function hostRows(hosts, reply, stateWordsOf = stateWords) {
   const rows = [];
   const manual = new Set((reply?.manual || []).map((m) => m.origin));
   const shown = new Set();
+  const cloud = remoteHostMode();
   for (const h of hosts) {
     shown.add(h.origin);
     const unlinked = needsCloudLink(h);
@@ -152,22 +154,27 @@ function hostRows(hosts, reply, stateWordsOf = stateWords) {
     if (unlinked) actions.push(['Link', 'link', h.id, 'Save this machine to your veratheon.com account']);
     if (h.usable) actions.push(['Server', 'server', h.id, 'Its sessions, devices, Tailscale and log']);
     if (h.usable && h.state !== 'unreachable') actions.push(['Rename', 'rename', h.id], ['Colour', 'color', h.id, h.color || '']);
-    if (!h.local && manual.has(h.origin)) actions.push(['Remove', 'remove', h.origin, 'Take this address off the list']);
-    else if (!h.local) actions.push(['Hide', 'hide', h.id, 'Stop showing this host here']);
-    const tag = h.local ? 'this host' : unlinked ? 'not linked' : '';
-    rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag, state: h.local ? (h.state === 'connected' ? 'serving this page' : stateWordsOf(h)) : `${stateWordsOf(h)} · ${h.origin}`, actions } });
+    if (!h.local && !h.cloudManaged && manual.has(h.origin)) actions.push(['Remove', 'remove', h.origin, 'Take this address off the list']);
+    else if (!h.local && !h.cloudManaged) actions.push(['Hide', 'hide', h.id, 'Stop showing this host here']);
+    const tag = h.local && !h.cloudManaged ? 'this host' : (unlinked || h.state === 'unlinked') ? 'not linked' : '';
+    const state = h.local && !h.cloudManaged
+      ? (h.state === 'connected' ? 'serving this page' : stateWordsOf(h))
+      : `${stateWordsOf(h)} · ${h.origin}`;
+    rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag, state, actions } });
   }
-  // Hidden hosts, so they can be brought back.
-  for (const p of reply?.peers || []) {
-    if (!p.hidden || shown.has(p.origin)) continue;
-    shown.add(p.origin);
-    rows.push({ key: `o:${p.origin}`, model: { dot: 'idle', name: p.name, tag: 'hidden', state: p.origin, actions: [['Unhide', 'unhide', p.id]] } });
-  }
-  // Addresses added by hand that have not answered as Veratheon yet.
-  for (const m of reply?.manual || []) {
-    if (shown.has(m.origin)) continue;
-    shown.add(m.origin);
-    rows.push({ key: `o:${m.origin}`, model: { dot: 'closed', name: m.origin, tag: 'added', state: m.error ? `not answering (${m.error})` : 'not answering', actions: [['Remove', 'remove', m.origin]] } });
+  if (!cloud) {
+    // Hidden hosts, so they can be brought back.
+    for (const p of reply?.peers || []) {
+      if (!p.hidden || shown.has(p.origin)) continue;
+      shown.add(p.origin);
+      rows.push({ key: `o:${p.origin}`, model: { dot: 'idle', name: p.name, tag: 'hidden', state: p.origin, actions: [['Unhide', 'unhide', p.id]] } });
+    }
+    // Addresses added by hand that have not answered as Veratheon yet.
+    for (const m of reply?.manual || []) {
+      if (shown.has(m.origin)) continue;
+      shown.add(m.origin);
+      rows.push({ key: `o:${m.origin}`, model: { dot: 'closed', name: m.origin, tag: 'added', state: m.error ? `not answering (${m.error})` : 'not answering', actions: [['Remove', 'remove', m.origin]] } });
+    }
   }
   return rows;
 }
@@ -176,6 +183,7 @@ let list = null;
 let wasOpen = false;
 function render() {
   if (!open()) { wasOpen = false; return; }
+  $('#host-add').hidden = remoteHostMode();
   // Moves only while the sheet stays open: opening it shows the rows as they are.
   const animate = wasOpen;
   wasOpen = true;
@@ -191,7 +199,7 @@ export function initHostsSheet() {
   $('#hosts-refresh').addEventListener('click', async () => {
     const b = $('#hosts-refresh');
     b.disabled = true;
-    try { await peerAction('refresh'); } catch (e) { showError(e.message); } finally { b.disabled = false; }
+    try { await refreshPeers({ force: true }); } catch (e) { showError(e.message); } finally { b.disabled = false; }
   });
   $('#host-add').addEventListener('submit', async (e) => {
     e.preventDefault();
