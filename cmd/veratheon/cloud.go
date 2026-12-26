@@ -29,13 +29,13 @@ func cmdLink(args []string) error {
 		return err
 	}
 
-	port := envInt("VERATHEON_PORT", 8372)
+	port, servePort := defaultPorts()
 	if os.Getenv("VERATHEON_PORT") == "" {
 		if ap := readAgentPort(*configDir); ap > 0 {
 			port = ap
 		}
 	}
-	tsOrigin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), port, 15*time.Second)
+	tsOrigin, _, err := peers.EnsureTailscaleServeProxy(peers.FindTailscale(), servePort, port, 15*time.Second)
 	if err != nil {
 		return err
 	}

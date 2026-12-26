@@ -73,11 +73,20 @@ func CheckTailscale(tsBin string, timeout time.Duration) (string, *TailscaleStat
 }
 
 // EnsureTailscaleServe verifies system Tailscale is running and automatically
-// publishes http://127.0.0.1:<port> over Tailscale HTTPS if it is not already
-// served. Returns the reachable HTTPS origin (e.g. https://host.tail.ts.net:8372).
+// publishes http://127.0.0.1:<port> over Tailscale HTTPS on the same port.
 func EnsureTailscaleServe(tsBin string, port int, timeout time.Duration) (string, *TailscaleStatusData, error) {
-	if port <= 0 || port > 65535 {
-		return "", nil, obs.Ef(obs.BadRequest, nil, "invalid port %d", port)
+	return EnsureTailscaleServeProxy(tsBin, port, port, timeout)
+}
+
+// EnsureTailscaleServeProxy verifies system Tailscale is running and automatically
+// publishes http://127.0.0.1:<targetPort> at https://<host>:<httpsPort> if it is not
+// already served. Returns the reachable HTTPS origin (e.g. https://host.tail.ts.net:8372).
+func EnsureTailscaleServeProxy(tsBin string, httpsPort, targetPort int, timeout time.Duration) (string, *TailscaleStatusData, error) {
+	if httpsPort <= 0 || httpsPort > 65535 {
+		return "", nil, obs.Ef(obs.BadRequest, nil, "invalid https port %d", httpsPort)
+	}
+	if targetPort <= 0 || targetPort > 65535 {
+		return "", nil, obs.Ef(obs.BadRequest, nil, "invalid target port %d", targetPort)
 	}
 	if timeout <= 0 {
 		timeout = 15 * time.Second
@@ -88,9 +97,9 @@ func EnsureTailscaleServe(tsBin string, port int, timeout time.Duration) (string
 	}
 
 	serveCfg := TailscaleRawJSON(tsBin, []string{"serve", "status", "--json"}, minDuration(timeout, 5*time.Second))
-	if served, addr := ServedAt(serveCfg, port, selfDNS); served {
+	if served, addr := ServedAt(serveCfg, targetPort, selfDNS); served {
 		if addr == "" {
-			addr = defaultHTTPSOrigin(selfDNS, port)
+			addr = defaultHTTPSOrigin(selfDNS, httpsPort)
 		}
 		return addr, st, nil
 	}
@@ -102,8 +111,8 @@ func EnsureTailscaleServe(tsBin string, port int, timeout time.Duration) (string
 		tsBin,
 		"serve",
 		"--bg",
-		fmt.Sprintf("--https=%d", port),
-		fmt.Sprintf("http://127.0.0.1:%d", port),
+		fmt.Sprintf("--https=%d", httpsPort),
+		fmt.Sprintf("http://127.0.0.1:%d", targetPort),
 	)
 	cmd.WaitDelay = time.Second
 	out, runErr := cmd.CombinedOutput()
@@ -114,7 +123,7 @@ func EnsureTailscaleServe(tsBin string, port int, timeout time.Duration) (string
 				obs.TailscaleUnavailable,
 				runErr,
 				"failed to run `%s`: %s",
-				ServeCommand(port),
+				ServeCommandFor(httpsPort, targetPort),
 				detail,
 			)
 		}
@@ -122,16 +131,16 @@ func EnsureTailscaleServe(tsBin string, port int, timeout time.Duration) (string
 			obs.TailscaleUnavailable,
 			runErr,
 			"failed to run `%s`: %v",
-			ServeCommand(port),
+			ServeCommandFor(httpsPort, targetPort),
 			runErr,
 		)
 	}
 
 	serveCfg = TailscaleRawJSON(tsBin, []string{"serve", "status", "--json"}, minDuration(timeout, 5*time.Second))
-	if served, addr := ServedAt(serveCfg, port, selfDNS); served && addr != "" {
+	if served, addr := ServedAt(serveCfg, targetPort, selfDNS); served && addr != "" {
 		return addr, st, nil
 	}
-	return defaultHTTPSOrigin(selfDNS, port), st, nil
+	return defaultHTTPSOrigin(selfDNS, httpsPort), st, nil
 }
 
 func defaultHTTPSOrigin(dns string, port int) string {

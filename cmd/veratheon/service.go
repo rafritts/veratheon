@@ -43,7 +43,8 @@ func pidAlive(pid int) bool {
 
 func cmdStart(args []string) error {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
-	port := fs.Int("port", envInt("VERATHEON_PORT", 8372), "Loopback port")
+	defListen, defServe := defaultPorts()
+	port := fs.Int("port", defListen, "Loopback port")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -63,9 +64,10 @@ func cmdStart(args []string) error {
 		return fmt.Errorf("127.0.0.1:%d is already in use by another process (%w); stop it or pass --port", *port, err)
 	}
 
+	servePort := resolveServePort(*port, defServe)
 	var tsOrigin string
 	if _, hasFixed := os.LookupEnv("VERATHEON_PEERS_FIXED"); !hasFixed {
-		origin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), *port, 15*time.Second)
+		origin, _, err := peers.EnsureTailscaleServeProxy(peers.FindTailscale(), servePort, *port, 15*time.Second)
 		if err != nil {
 			return err
 		}
@@ -77,9 +79,9 @@ func cmdStart(args []string) error {
 
 	logOffset := fileSize(logFile(*configDir))
 
-	// Prefer launchd/systemd only when using default configDir and default port (8372).
+	// Prefer launchd/systemd only when using default configDir and default listen port.
 	defaultDir := hostcfg.DefaultConfigDir()
-	if *configDir == defaultDir && *port == 8372 {
+	if *configDir == defaultDir && *port == defListen {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {
@@ -97,7 +99,7 @@ func cmdStart(args []string) error {
 			unit := systemdUnitPath()
 			if _, err := os.Stat(unit); err == nil {
 				_ = runQuick(3*time.Second, "systemctl", "--user", "reset-failed", "veratheon.service")
-				if err := runQuick(5*time.Second, "systemctl", "--user", "start", "veratheon.service"); err != nil {
+				if err := runQuick(5*time.Second, "systemctl", "--user", "restart", "veratheon.service"); err != nil {
 					return fmt.Errorf("systemctl start failed: %w", err)
 				}
 				if err := waitReady(*port, *configDir, logOffset, nil, checkSystemdService); err != nil {
@@ -319,7 +321,7 @@ func cmdStop(args []string) error {
 			// launchctl unload returns asynchronously while the server finishes Close().
 			port := readAgentPort(*configDir)
 			if port <= 0 {
-				port = envInt("VERATHEON_PORT", 8372)
+				port, _ = defaultPorts()
 			}
 			for i := 0; i < 40 && probeRunning(port); i++ {
 				time.Sleep(100 * time.Millisecond)
@@ -347,7 +349,8 @@ func cmdStop(args []string) error {
 
 func cmdRestart(args []string) error {
 	fs := flag.NewFlagSet("restart", flag.ContinueOnError)
-	port := fs.Int("port", envInt("VERATHEON_PORT", 8372), "Loopback port")
+	defListen, _ := defaultPorts()
+	port := fs.Int("port", defListen, "Loopback port")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -365,7 +368,7 @@ func cmdStatus(args []string) error {
 		return err
 	}
 	cred, err := unified.ReadAgentFile(*configDir)
-	port := envInt("VERATHEON_PORT", 8372)
+	port, _ := defaultPorts()
 	if err == nil && cred.Port > 0 {
 		port = cred.Port
 	}

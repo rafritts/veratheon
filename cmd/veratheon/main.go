@@ -16,6 +16,7 @@ import (
 	"github.com/rafritts/veratheon/internal/app"
 	"github.com/rafritts/veratheon/internal/mcp/unified"
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
 var (
@@ -89,9 +90,9 @@ Usage:
 
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	defaultPort := envInt("VERATHEON_PORT", 8372)
-	port := fs.Int("port", defaultPort, "Loopback TCP port to listen on (0 for ephemeral)")
-	peerPort := fs.Int("peer-port", envInt("VERATHEON_PEER_PORT", 8372), "Port peers publish on")
+	defListen, defServe := defaultPorts()
+	port := fs.Int("port", defListen, "Loopback TCP port to listen on (0 for ephemeral)")
+	peerPort := fs.Int("peer-port", defServe, "Port peers publish on")
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config and data directory")
 	tmuxSocket := fs.String("tmux-socket", os.Getenv("VERATHEON_TMUX_SOCKET"), "Private tmux server socket (-L)")
 	tag := fs.String("tag", os.Getenv("VERATHEON_TAG"), "Session ownership tag (default: main)")
@@ -117,9 +118,11 @@ func cmdServe(args []string) error {
 		}
 	}
 
+	servePort := resolveServePort(*port, *peerPort)
 	srv, err := app.New(app.Config{
 		ConfigDir:     *configDir,
 		Port:          *port,
+		ServePort:     servePort,
 		PeerPort:      *peerPort,
 		TmuxSocket:    *tmuxSocket,
 		Tag:           *tag,
@@ -190,6 +193,26 @@ func fullBuildID() string {
 		return v + "+" + g
 	}
 	return v
+}
+
+func defaultPorts() (listenPort, servePort int) {
+	servePort = envInt("VERATHEON_PEER_PORT", 8372)
+	if strings.TrimSpace(os.Getenv("VERATHEON_PORT")) != "" {
+		listenPort = envInt("VERATHEON_PORT", 8372)
+		if strings.TrimSpace(os.Getenv("VERATHEON_PEER_PORT")) == "" && !peers.IsWindowsTailscale(peers.FindTailscale()) {
+			servePort = listenPort
+		}
+		return listenPort, servePort
+	}
+	listenPort = peers.DefaultListenPort(peers.FindTailscale(), servePort)
+	return listenPort, servePort
+}
+
+func resolveServePort(listenPort, peerPort int) int {
+	if peers.IsWindowsTailscale(peers.FindTailscale()) && peerPort > 0 {
+		return peerPort
+	}
+	return listenPort
 }
 
 func envInt(key string, def int) int {

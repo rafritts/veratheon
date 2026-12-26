@@ -162,7 +162,12 @@ type ReachWords struct {
 
 // ServeCommand returns the tailscale serve command for port.
 func ServeCommand(port int) string {
-	return fmt.Sprintf("tailscale serve --bg --https=%d http://127.0.0.1:%d", port, port)
+	return ServeCommandFor(port, port)
+}
+
+// ServeCommandFor returns the tailscale serve command publishing httpsPort -> 127.0.0.1:targetPort.
+func ServeCommandFor(httpsPort, targetPort int) string {
+	return fmt.Sprintf("tailscale serve --bg --https=%d http://127.0.0.1:%d", httpsPort, targetPort)
 }
 
 // DecideReach computes ReachState from system Tailscale status and serve snapshots.

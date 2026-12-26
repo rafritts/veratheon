@@ -240,6 +240,26 @@ func TailscaleSelfNames(st *TailscaleStatusData) []string {
 	return names
 }
 
+// IsWindowsTailscale reports whether bin points to Windows tailscale.exe (WSL interop).
+func IsWindowsTailscale(bin string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(bin)), ".exe")
+}
+
+// DefaultListenPort returns the local loopback port Veratheon should bind.
+// On macOS and native Linux this matches externalPort (8372). On WSL2 using Windows
+// tailscale.exe, Tailscale Serve binds externalPort on the Windows host, which collides
+// with binding the same port inside WSL2 mirrored networking; binding externalPort+1
+// locally while keeping --https=externalPort avoids the collision with zero config.
+func DefaultListenPort(tsBin string, externalPort int) int {
+	if externalPort <= 0 {
+		return externalPort
+	}
+	if IsWindowsTailscale(tsBin) && externalPort < 65535 {
+		return externalPort + 1
+	}
+	return externalPort
+}
+
 // FindTailscale locates the machine's tailscale binary (including Windows
 // tailscale.exe via WSL interop when no Linux binary is present), or "" if absent.
 func FindTailscale() string {

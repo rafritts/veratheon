@@ -203,4 +203,46 @@ func TestFindTailscaleWSLInterop(t *testing.T) {
 	if got := findTailscaleIn(dir, nil, nil); got != native {
 		t.Fatalf("expected native tailscale %q to beat tailscale.exe, got %q", native, got)
 	}
+	if !IsWindowsTailscale(winExe) || IsWindowsTailscale(native) {
+		t.Fatalf("IsWindowsTailscale mismatch")
+	}
+	if got := DefaultListenPort(winExe, 8372); got != 8373 {
+		t.Fatalf("DefaultListenPort(winExe, 8372) = %d, want 8373", got)
+	}
+	if got := DefaultListenPort(native, 8372); got != 8372 {
+		t.Fatalf("DefaultListenPort(native, 8372) = %d, want 8372", got)
+	}
+
+	// EnsureTailscaleServeProxy publishes --https=8372 -> http://127.0.0.1:8373.
+	stateFile := filepath.Join(t.TempDir(), "served-proxy")
+	proxyBin := writeFakeTailscale(t, `
+if [ "$1" = "status" ]; then
+  echo '{"BackendState":"Running","Self":{"HostName":"win","DNSName":"win.tail1.ts.net."}}'
+  exit 0
+fi
+if [ "$1" = "serve" ] && [ "$2" = "status" ]; then
+  if [ -f "`+stateFile+`" ]; then
+    echo '{"Web":{"win.tail1.ts.net:8372":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8373"}}}}}'
+  else
+    echo '{"Web":{"win.tail1.ts.net:8372":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8372"}}}}}'
+  fi
+  exit 0
+fi
+if [ "$1" = "serve" ] && [ "$2" = "--bg" ]; then
+  echo "$*" > "`+stateFile+`"
+  exit 0
+fi
+exit 1
+`)
+	origin, _, err := EnsureTailscaleServeProxy(proxyBin, 8372, 8373, 5*time.Second)
+	if err != nil {
+		t.Fatalf("EnsureTailscaleServeProxy failed: %v", err)
+	}
+	if origin != "https://win.tail1.ts.net:8372" {
+		t.Fatalf("unexpected origin %q", origin)
+	}
+	recorded, err := os.ReadFile(stateFile)
+	if err != nil || !strings.Contains(string(recorded), "--https=8372 http://127.0.0.1:8373") {
+		t.Fatalf("expected serve proxy 8372->8373, got %q err=%v", string(recorded), err)
+	}
 }

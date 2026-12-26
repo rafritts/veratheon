@@ -42,6 +42,7 @@ type BuildInfo struct {
 type Config struct {
 	ConfigDir          string
 	Port               int
+	ServePort          int
 	PeerPort           int
 	TmuxBin            string
 	TmuxSocket         string
@@ -344,10 +345,14 @@ func (s *Server) RefreshLists() {
 // ListenAndServe binds 127.0.0.1:Port, verifies and configures Tailscale Serve,
 // starts background services, and serves until ctx is cancelled.
 func (s *Server) ListenAndServe(ctx context.Context) error {
+	servePort := s.cfg.ServePort
+	if servePort <= 0 {
+		servePort = s.cfg.Port
+	}
 	var tsOrigin string
 	var tsStatus *peers.TailscaleStatusData
 	if !s.cfg.SkipTailscaleCheck && !s.cfg.HasFixed && s.cfg.Port > 0 {
-		origin, st, tsErr := peers.EnsureTailscaleServe(s.tsBin, s.cfg.Port, 15*time.Second)
+		origin, st, tsErr := peers.EnsureTailscaleServeProxy(s.tsBin, servePort, s.cfg.Port, 15*time.Second)
 		if tsErr != nil {
 			return tsErr
 		}
@@ -360,9 +365,12 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		return err
 	}
 	port := ln.Addr().(*net.TCPAddr).Port
+	if servePort <= 0 {
+		servePort = port
+	}
 
 	if !s.cfg.SkipTailscaleCheck && !s.cfg.HasFixed && tsStatus == nil {
-		origin, st, tsErr := peers.EnsureTailscaleServe(s.tsBin, port, 15*time.Second)
+		origin, st, tsErr := peers.EnsureTailscaleServeProxy(s.tsBin, servePort, port, 15*time.Second)
 		if tsErr != nil {
 			_ = ln.Close()
 			return tsErr
