@@ -263,10 +263,14 @@ func (tf *TitleFilter) Push(buf []byte) []byte {
 				i, start = len(buf), len(buf)
 				break
 			}
-			i = e + 2
 			if buf[e+1] == '\\' {
 				tf.inK = false
+				i = e + 2
 				start = i
+			} else if buf[e+1] == 0x1b {
+				i = e + 1
+			} else {
+				i = e + 2
 			}
 			continue
 		}

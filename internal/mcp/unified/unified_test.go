@@ -131,7 +131,7 @@ func TestMultiplexerOnlyModeAndGrants(t *testing.T) {
 	if isErr {
 		t.Fatalf("enter briefing failed: %s", txt)
 	}
-	for _, needle := range []string{"── Veratheon", "terminals:", "no write Grant on terminal/*", "workspace: none"} {
+	for _, needle := range []string{"── Veratheon", "terminals:", "no write Grant on terminal/*"} {
 		if !strings.Contains(txt, needle) {
 			t.Errorf("briefing missing %q:\n%s", needle, txt)
 		}
@@ -159,74 +159,10 @@ func TestMultiplexerOnlyModeAndGrants(t *testing.T) {
 	}
 }
 
-func TestWorkspaceAttachedModeAndStdioBridge(t *testing.T) {
+func TestStdioBridgeEndToEnd(t *testing.T) {
 	srv, _, tok := setupUnified(t)
 	ctx := context.Background()
-	if _, err := srv.Engine().Init(ctx, "demo-ws", "Demo Workspace"); err != nil {
-		t.Fatalf("Engine.Init: %v", err)
-	}
 
-	// Attached workspace exposes 7 core + 12 workspace verbs (no desk/staff).
-	listResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-	got := toolNames(t, listResp)
-	if len(got) != 19 {
-		t.Fatalf("expected 19 verbs (7 core + 12 workspace), got %d: %v", len(got), got)
-	}
-	for _, removed := range []string{"desk", "staff"} {
-		for _, n := range got {
-			if n == removed {
-				t.Fatalf("removed verb %q still exposed in tools/list: %v", removed, got)
-			}
-		}
-	}
-
-	// Write and read a note through the unified MCP door.
-	writeResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
-		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "write", "path": "general/plan.md", "title": "Plan", "body": "Ship veratheon."}},
-	})
-	if txt, isErr := callText(t, writeResp); isErr {
-		t.Fatalf("note write failed: %s", txt)
-	}
-
-	readResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
-		"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "read", "path": "general/plan.md"}},
-	})
-	txt, isErr := callText(t, readResp)
-	if isErr || !strings.Contains(txt, "Ship veratheon.") {
-		t.Fatalf("note read unexpected: isErr=%v txt=%s", isErr, txt)
-	}
-
-	// Unknown workspace argument is refused with a fix hint (via server.BuildCall).
-	badResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
-		"jsonrpc": "2.0", "id": 31, "method": "tools/call",
-		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "read", "pth": "general/plan.md"}},
-	})
-	if txt, isErr := callText(t, badResp); !isErr || !strings.Contains(txt, "does not take") {
-		t.Fatalf("expected unknown arg refusal, got isErr=%v txt=%s", isErr, txt)
-	}
-
-	// op=help about=<op> returns full help for that op.
-	helpResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
-		"jsonrpc": "2.0", "id": 32, "method": "tools/call",
-		"params": map[string]any{"name": "note", "arguments": map[string]any{"op": "help", "about": "write"}},
-	})
-	if txt, isErr := callText(t, helpResp); isErr || !strings.Contains(txt, "op=write") {
-		t.Fatalf("expected note help about=write, got isErr=%v txt=%s", isErr, txt)
-	}
-
-	// enter op=briefing includes workspace: demo-ws (attached).
-	briefResp := mcpRPC(t, srv, tok, "demo-ws", map[string]any{
-		"jsonrpc": "2.0", "id": 4, "method": "tools/call",
-		"params": map[string]any{"name": "enter", "arguments": map[string]any{"op": "briefing"}},
-	})
-	txt, isErr = callText(t, briefResp)
-	if isErr || !strings.Contains(txt, "workspace: demo-ws (attached)") {
-		t.Fatalf("workspace briefing unexpected: isErr=%v txt=%s", isErr, txt)
-	}
-
-	// Exercise RunStdio bridge end-to-end!
 	inLines := strings.Join([]string{
 		`{"jsonrpc":"2.0","id":10,"method":"initialize","params":{"protocolVersion":"2025-03-26","clientInfo":{"name":"claude-code","version":"1.0"},"capabilities":{}}}`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,

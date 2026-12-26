@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"time"
 
 	"github.com/rafritts/veratheon/internal/app"
-	"github.com/rafritts/veratheon/internal/localws"
 	"github.com/rafritts/veratheon/internal/mcp/unified"
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon/internal/mux/peers"
@@ -60,32 +58,44 @@ func cmdStart(args []string) error {
 		return nil
 	}
 
-	tsOrigin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), *port, 15*time.Second)
-	if err != nil {
-		return err
+	var tsOrigin string
+	if os.Getenv("VERATHEON_PEERS_FIXED") == "" {
+		origin, _, err := peers.EnsureTailscaleServe(peers.FindTailscale(), *port, 15*time.Second)
+		if err != nil {
+			return err
+		}
+		tsOrigin = origin
 	}
 
-	// Prefer launchd/systemd if installed as a user service.
-	if runtime.GOOS == "darwin" {
-		plist := launchdPlistPath()
-		if _, err := os.Stat(plist); err == nil {
-			_ = exec.Command("launchctl", "load", "-w", plist).Run()
-			if err := waitReady(*port, 0); err != nil {
-				return err
+	// Prefer launchd/systemd only when using default configDir and port.
+	defaultDir := hostcfg.DefaultConfigDir()
+	defaultPort := envInt("VERATHEON_PORT", 8372)
+	if *configDir == defaultDir && *port == defaultPort {
+		if runtime.GOOS == "darwin" {
+			plist := launchdPlistPath()
+			if _, err := os.Stat(plist); err == nil {
+				if err := exec.Command("launchctl", "load", "-w", plist).Run(); err != nil {
+					return fmt.Errorf("launchctl load failed: %w", err)
+				}
+				if err := waitReady(*port, 0); err != nil {
+					return err
+				}
+				fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
+				return nil
 			}
-			fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
-			return nil
 		}
-	}
-	if runtime.GOOS == "linux" {
-		unit := systemdUnitPath()
-		if _, err := os.Stat(unit); err == nil {
-			_ = exec.Command("systemctl", "--user", "start", "veratheon.service").Run()
-			if err := waitReady(*port, 0); err != nil {
-				return err
+		if runtime.GOOS == "linux" {
+			unit := systemdUnitPath()
+			if _, err := os.Stat(unit); err == nil {
+				if err := exec.Command("systemctl", "--user", "start", "veratheon.service").Run(); err != nil {
+					return fmt.Errorf("systemctl start failed: %w", err)
+				}
+				if err := waitReady(*port, 0); err != nil {
+					return err
+				}
+				fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
+				return nil
 			}
-			fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
-			return nil
 		}
 	}
 
@@ -108,10 +118,15 @@ func cmdStart(args []string) error {
 	_ = lf.Close()
 	_ = os.WriteFile(pidFile(*configDir), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o600)
 	if err := waitReady(*port, cmd.Process.Pid); err != nil {
+		_ = syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
 		_ = os.Remove(pidFile(*configDir))
 		return err
 	}
-	fmt.Printf("Started Veratheon (pid %d) on %s (local: http://127.0.0.1:%d)\n", cmd.Process.Pid, tsOrigin, *port)
+	if tsOrigin != "" {
+		fmt.Printf("Started Veratheon (pid %d) on %s (local: http://127.0.0.1:%d)\n", cmd.Process.Pid, tsOrigin, *port)
+	} else {
+		fmt.Printf("Started Veratheon (pid %d) on http://127.0.0.1:%d\n", cmd.Process.Pid, *port)
+	}
 	return nil
 }
 
@@ -131,7 +146,7 @@ func probeRunning(port int) bool {
 func waitReady(port, pid int) error {
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/build", port)
 	client := &http.Client{Timeout: 500 * time.Millisecond}
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 180; i++ {
 		if pid > 0 && !pidAlive(pid) {
 			return fmt.Errorf("server exited immediately (see veratheon logs)")
 		}
@@ -152,21 +167,32 @@ func cmdStop(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if runtime.GOOS == "darwin" {
-		plist := launchdPlistPath()
-		if _, err := os.Stat(plist); err == nil {
-			_ = exec.Command("launchctl", "unload", plist).Run()
+	stoppedService := false
+	if *configDir == hostcfg.DefaultConfigDir() {
+		if runtime.GOOS == "darwin" {
+			plist := launchdPlistPath()
+			if _, err := os.Stat(plist); err == nil {
+				if err := exec.Command("launchctl", "unload", plist).Run(); err == nil {
+					stoppedService = true
+				}
+			}
 		}
-	}
-	if runtime.GOOS == "linux" {
-		unit := systemdUnitPath()
-		if _, err := os.Stat(unit); err == nil {
-			_ = exec.Command("systemctl", "--user", "stop", "veratheon.service").Run()
+		if runtime.GOOS == "linux" {
+			unit := systemdUnitPath()
+			if _, err := os.Stat(unit); err == nil {
+				if err := exec.Command("systemctl", "--user", "stop", "veratheon.service").Run(); err == nil {
+					stoppedService = true
+				}
+			}
 		}
 	}
 	pid := readPID(*configDir)
 	if !pidAlive(pid) {
 		_ = os.Remove(pidFile(*configDir))
+		if stoppedService {
+			fmt.Println("Stopped Veratheon service.")
+			return nil
+		}
 		fmt.Println("Veratheon is not running.")
 		return nil
 	}
@@ -176,6 +202,9 @@ func cmdStop(args []string) error {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+	if pidAlive(pid) {
+		return fmt.Errorf("Veratheon (pid %d) did not stop within 3s", pid)
 	}
 	_ = os.Remove(pidFile(*configDir))
 	fmt.Printf("Stopped Veratheon (pid %d).\n", pid)
@@ -209,13 +238,19 @@ func cmdStatus(args []string) error {
 	if err != nil {
 		fmt.Printf("Server:     stopped (port %d)\n", port)
 		fmt.Printf("Config dir: %s\n", *configDir)
-		printWorkspacesSummary(*configDir)
+		printCloudSummary(*configDir)
 		printTraySummary()
 		return nil
 	}
 	defer resp.Body.Close()
 	var ov map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&ov)
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&ov) != nil || ov["host"] == nil {
+		fmt.Printf("Server:     stopped (port %d returned HTTP %d)\n", port, resp.StatusCode)
+		fmt.Printf("Config dir: %s\n", *configDir)
+		printCloudSummary(*configDir)
+		printTraySummary()
+		return nil
+	}
 	host, _ := ov["host"].(map[string]any)
 	sessList, _ := ov["sessions"].([]any)
 	reach, _ := ov["reach"].(map[string]any)
@@ -236,7 +271,6 @@ func cmdStatus(args []string) error {
 	}
 	fmt.Printf("Config dir: %s\n", *configDir)
 	printCloudSummary(*configDir)
-	printWorkspacesSummary(*configDir)
 	printTraySummary()
 	return nil
 }
@@ -267,24 +301,6 @@ func printTraySummary() {
 	if line != "" {
 		fmt.Printf("Tray:       %s\n", line)
 	}
-}
-
-func printWorkspacesSummary(configDir string) {
-	eng, err := localws.Open(configDir)
-	if err != nil {
-		return
-	}
-	defer eng.Close(context.Background())
-	list, err := eng.List()
-	if err != nil || len(list) == 0 {
-		fmt.Println("Workspaces: none (run: veratheon workspace init <slug>)")
-		return
-	}
-	var slugs []string
-	for _, m := range list {
-		slugs = append(slugs, m.Slug)
-	}
-	fmt.Printf("Workspaces: %s\n", strings.Join(slugs, ", "))
 }
 
 func cmdLogs(args []string) error {

@@ -159,8 +159,20 @@ func (sc *SizeCoordinator) Leave(sid string, c *SizeClient) {
 	if next == nil && len(followers) == 1 {
 		next = followers[0]
 	}
+	st.owner = next
+	peers := make([]*SizeClient, 0, len(st.clients))
+	for x := range st.clients {
+		peers = append(peers, x)
+	}
 	sc.mu.Unlock()
-	sc.SetOwner(sid, next)
+	for _, x := range peers {
+		if x.ReportOwner != nil {
+			x.ReportOwner()
+		}
+	}
+	if next != nil && next.ResizeWindow != nil {
+		next.ResizeWindow()
+	}
 }
 
 // ReleaseAll unsets window-size on every window pinned by this process.

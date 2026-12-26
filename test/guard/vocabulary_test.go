@@ -39,8 +39,6 @@ var vocabularyAllowed = map[[2]string]string{
 	{"internal/app/cloud.go", "Access-Control"}:       "standard HTTP CORS header names (Access-Control-*)",
 	{"internal/app/routes.go", "Access-Control"}:      "standard HTTP CORS header names (Access-Control-*)",
 	{"internal/app/static.go", "Policy"}:              "standard HTTP header name (Content-Security-Policy)",
-	{"internal/blobs/fsblobs/fsblobs.go", "Policy"}:   "standard HTTP header name (Content-Security-Policy)",
-	{"internal/storage/fsstore/fsstore.go", "Policy"}: "standard HTTP header name (Content-Security-Policy)",
 	{"internal/mux/files/http.go", "Policy"}:          "standard HTTP header name (Content-Security-Policy)",
 	{"internal/mux/peers/relay.go", "Policy"}:         "standard HTTP header names (Content-Security-Policy, Referrer-Policy)",
 	{"internal/mux/peers/relay.go", "policy"}:         "standard lowercase HTTP header names (content-security-policy, referrer-policy)",
@@ -78,8 +76,8 @@ func TestVocabulary(t *testing.T) {
 			return true
 		})
 	}
-	// Text files embedded in what bots read: guides, MCP descriptions.
-	for _, dir := range []string{"internal/guide", "internal/mcp"} {
+	// Text files embedded in what bots read: MCP descriptions.
+	for _, dir := range []string{"internal/mcp"} {
 		_ = filepath.WalkDir(filepath.Join(r, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || strings.HasSuffix(path, ".go") {
 				return nil

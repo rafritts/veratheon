@@ -16,7 +16,7 @@ export async function resolveHostSlug(
     .select('host_id, slug')
     .eq('user_id', userId);
 
-  const taken = new Set<string>();
+  const taken = new Set<string>(['security']);
   for (const row of rows || []) {
     if (row.host_id === hostId && row.slug) {
       return row.slug;

@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        record load  1,500 rows into fin_dst from file <ADDRESS> (csv)
-  where:      area finance
-  changed:    fin_dst: 1,500 added (e.g. added (id=1, name="name, \"quoted\" 1", amount=1.5, raw=NULL, note="line one⏎line two"))
-  checked:    rows: 1,500 read, all added; the file fills id, name, amount, raw, note · Rules: none on fin_dst
-  undo:       record op=undo change=c3
-  next:       record op=status table=fin_dst since=2026-11-26T09:00:00.000Z · record op=history table=fin_dst
-────────────────────────────────────────────────

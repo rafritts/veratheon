@@ -39,7 +39,7 @@ Install \`veratheon\`, \`veratheon-tray\`, and \`vthlog\`:
 curl -fsSL https://veratheon.com/install | sh
 \`\`\`
 
-Or build directly from source (requires Go 1.24+):
+Or build directly from source (requires Go 1.27+):
 
 \`\`\`sh
 git clone https://github.com/rafritts/veratheon.git

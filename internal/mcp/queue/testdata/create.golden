@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        queue create  research
-  where:      queue research · area queues
-  changed:    queue research made
-  checked:    lease: 30 minutes, the queue's lease and the most one call may ask for (no lease_max set) · attempts: 3 before the stuck pile · Rules: a Rule on queues/research/ or area queues applies to every item added
-  undo:       a queue is removed with queue op=change queue=research remove=true while nothing in it is open
-  fill in:    queue op=add queue=research payload=… key=… · queue op=take queue=research request_id=<new> · library op=rule action=add on=queues/research/ kind=…  (replace each … or <…> first)
-────────────────────────────────────────────────

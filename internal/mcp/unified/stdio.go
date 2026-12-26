@@ -50,6 +50,7 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 		if line == "" {
 			continue
 		}
+		isBatch := strings.HasPrefix(line, "[")
 		var env struct {
 			JSONRPC string          `json:"jsonrpc"`
 			ID      json.RawMessage `json:"id"`
@@ -60,11 +61,13 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 				} `json:"clientInfo"`
 			} `json:"params"`
 		}
-		_ = json.Unmarshal([]byte(line), &env)
-		if env.Method == "initialize" && env.Params.ClientInfo.Name != "" {
-			clientName = env.Params.ClientInfo.Name
+		if !isBatch {
+			_ = json.Unmarshal([]byte(line), &env)
+			if env.Method == "initialize" && env.Params.ClientInfo.Name != "" {
+				clientName = env.Params.ClientInfo.Name
+			}
 		}
-		isNotification := len(env.ID) == 0 || string(env.ID) == "null"
+		isNotification := !isBatch && (len(env.ID) == 0 || string(env.ID) == "null")
 
 		endpoint, token, err := resolveBridgeTarget(opts)
 		if err != nil {
@@ -95,9 +98,6 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 		}
 		if clientName != "" {
 			req.Header.Set("X-Veratheon-Client", clientName)
-		}
-		if v := os.Getenv("VERATHEON_WORKSPACE"); v != "" {
-			req.Header.Set("X-Veratheon-Workspace", v)
 		}
 
 		resp, err := client.Do(req)
@@ -139,6 +139,9 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 func resolveBridgeTarget(opts StdioOptions) (string, string, error) {
 	if opts.Endpoint != "" {
 		return opts.Endpoint, opts.Token, nil
+	}
+	if ep := strings.TrimSpace(os.Getenv("VERATHEON_MCP_ENDPOINT")); ep != "" {
+		return ep, strings.TrimSpace(os.Getenv("VERATHEON_MCP_TOKEN")), nil
 	}
 	cred, err := ReadAgentFile(opts.ConfigDir)
 	if err != nil {

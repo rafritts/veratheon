@@ -121,7 +121,7 @@ func (a *Attachment) finishSeed(r []cmdResult) {
 		"historyLoaded": histLoaded,
 	})
 	a.tellColours(true)
-	_ = a.ws.SendBinary(buf.Bytes())
+	a.sendSeedBinary(buf.Bytes())
 
 	if next != "" {
 		a.seed(next, nil)
@@ -133,6 +133,9 @@ func (a *Attachment) finishSeed(r []cmdResult) {
 func (a *Attachment) scheduleReseed() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if !a.alive {
+		return
+	}
 	if a.reseedTimer != nil {
 		a.reseedTimer.Stop()
 	}

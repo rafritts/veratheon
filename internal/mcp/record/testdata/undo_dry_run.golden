@@ -1,7 +1,0 @@
-dry run: nothing was changed. Taking back change c2 (INSERT INTO fin_leads (id, name, status) VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?) by you, 2 minutes ago) would:
-  fin_leads id=3: removed again: it was added by that change
-  fin_leads id=1: removed again: it was added by that change
-left alone, 1 row:
-  fin_leads id=2: changed since by human 1 minute ago (c3) · see record op=history table=fin_leads row=2
-
-next:   record op=undo change=c2 request_id=… · record op=history table=fin_leads row=2

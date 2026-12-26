@@ -1,9 +1,0 @@
-refused (rule_broken): Passing i1 on would break a Rule on queue writing. Nothing was finished: i1 is still yours.
-  missing: Rule 1 on folder queues/writing/ (title)
-  fix:     queue op=finish id=1 result="Acme summarised" pass=writing declare="<why this must break the Rule>"  (replace each … or <…> first)
-
-Rule 1 · on folder queues/writing/ · set by human
-  says:        "Every item for the writers has a title."
-  wrong:       the item has no title.
-  to satisfy:  give it a title.
-to break it on purpose: queue op=finish id=1 result="Acme summarised" pass=writing declare="<why this must break the Rule>" (your reason is recorded in the audit trail)

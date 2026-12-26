@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        record sql  ALTER TABLE fin_leads DROP COLUMN stage
-  where:      area finance
-  changed:    drops a column of fin_leads: now (id INTEGER key, name TEXT)
-  checked:    Rules: none apply: no rows changed · marked copy: kept just before this change
-  undo:       undo takes back rows and a created table, not a change of shape (alter table fin_leads); the human can restore the marked copy kept just before this change
-  next:       record op=describe table=fin_leads · record op=status table=fin_leads since=2026-11-26T09:00:00.000Z
-────────────────────────────────────────────────

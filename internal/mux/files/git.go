@@ -228,10 +228,14 @@ func (s *Service) Changes(ctx context.Context, cwd string) (map[string]any, erro
 	if truncated {
 		all = all[:changesCap]
 	}
+	relBase := cwd
+	if resolved, rerr := filepath.EvalSymlinks(cwd); rerr == nil {
+		relBase = resolved
+	}
 	items := make([]map[string]any, len(all))
 	for i, e := range all {
 		abs := filepath.Join(root, e.rel)
-		rel, err := filepath.Rel(cwd, abs)
+		rel, err := filepath.Rel(relBase, abs)
 		if err != nil || rel == "" {
 			rel = filepath.Base(abs)
 		}
@@ -254,11 +258,16 @@ func (s *Service) Changes(ctx context.Context, cwd string) (map[string]any, erro
 
 // Diff returns the unified diff of abs against HEAD (or /dev/null if untracked).
 func (s *Service) Diff(ctx context.Context, abs string) (map[string]any, error) {
-	root := repoRoot(ctx, filepath.Dir(abs))
+	dir := filepath.Dir(abs)
+	root := repoRoot(ctx, dir)
 	if root == "" {
 		return nil, httpErr(http.StatusNotFound, "Not in a git repository", nil)
 	}
-	rel, err := filepath.Rel(root, abs)
+	canonAbs := abs
+	if resolvedDir, rerr := filepath.EvalSymlinks(dir); rerr == nil {
+		canonAbs = filepath.Join(resolvedDir, filepath.Base(abs))
+	}
+	rel, err := filepath.Rel(root, canonAbs)
 	if err != nil {
 		return nil, httpErr(http.StatusBadRequest, "Bad path", nil)
 	}

@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        doc remove  general/cv.pdf  (version 2)
-  where:      area general
-  changed:    removed · hidden from reads and lists; every version and its bytes are kept
-  checked:    Rules: none checked: a removal stores nothing new · sources: none declared
-  undo:       doc op=undo path=general/cv.pdf
-  next:       look at=general/
-────────────────────────────────────────────────

@@ -189,7 +189,21 @@ export function DocMarkdown({ markdown }: { markdown: string }) {
       continue;
     }
 
-    // Blockquote / callout
+    if (trimmed.startsWith('#### ')) {
+      const text = trimmed.slice(5).trim();
+      const id = slugifyHeading(text);
+      blocks.push(
+        <h4
+          key={`h4-${key++}`}
+          id={id}
+          className="mt-5 mb-1.5 scroll-mt-20 text-sm font-semibold text-[var(--text-strong)]"
+        >
+          {renderInline(text)}
+        </h4>,
+      );
+      i++;
+      continue;
+    }
     if (trimmed.startsWith('> ')) {
       const quoteLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith('> ')) {
@@ -303,12 +317,13 @@ export function DocMarkdown({ markdown }: { markdown: string }) {
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !lines[i].trim().startsWith('#') &&
-      !lines[i].trim().startsWith('```') &&
-      !lines[i].trim().startsWith('> ') &&
-      !lines[i].trim().startsWith('|') &&
-      !/^[-*]\s+/.test(lines[i].trim()) &&
-      !/^\d+\.\s+/.test(lines[i].trim())
+      (para.length === 0 ||
+        (!lines[i].trim().startsWith('#') &&
+          !lines[i].trim().startsWith('```') &&
+          !lines[i].trim().startsWith('> ') &&
+          !lines[i].trim().startsWith('|') &&
+          !/^[-*]\s+/.test(lines[i].trim()) &&
+          !/^\d+\.\s+/.test(lines[i].trim())))
     ) {
       para.push(lines[i].trim());
       i++;

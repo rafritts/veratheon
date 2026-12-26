@@ -129,7 +129,14 @@ func Attach(ctx context.Context, ws Socket, cfg AttachConfig) (*Attachment, erro
 		lastClientSize: fmt.Sprintf("%dx%d", cfg.Cols, cfg.Rows),
 		inCh:           make(chan func(), 256),
 	}
-	a.tf = NewTitleFilter(func(h []byte) { _ = a.ws.SendBinary(h) })
+	a.tf = NewTitleFilter(func(h []byte) {
+		a.mu.Lock()
+		alive := a.alive
+		a.mu.Unlock()
+		if alive {
+			a.queueOutput(h)
+		}
+	})
 	a.me = &SizeClient{
 		Follow:       cfg.Sizing != "never",
 		ReportOwner:  a.reportOwner,
@@ -404,36 +411,46 @@ func (a *Attachment) onOutput(pane string, data []byte) {
 }
 
 func (a *Attachment) queueOutput(data []byte) {
-	var immediate []byte
 	a.outMu.Lock()
+	defer a.outMu.Unlock()
 	a.outBuf = append(a.outBuf, data...)
 	if len(a.outBuf) >= outCoalesceMaxBytes {
 		if a.outTimer != nil {
 			a.outTimer.Stop()
 			a.outTimer = nil
 		}
-		immediate = a.outBuf
+		buf := a.outBuf
 		a.outBuf = nil
+		_ = a.ws.SendBinary(buf)
 	} else if a.outTimer == nil {
 		a.outTimer = time.AfterFunc(outCoalesceWindow, a.flushOutput)
-	}
-	a.outMu.Unlock()
-	if len(immediate) > 0 {
-		_ = a.ws.SendBinary(immediate)
 	}
 }
 
 func (a *Attachment) flushOutput() {
 	a.outMu.Lock()
+	defer a.outMu.Unlock()
 	if a.outTimer != nil {
 		a.outTimer.Stop()
 		a.outTimer = nil
 	}
 	buf := a.outBuf
 	a.outBuf = nil
-	a.outMu.Unlock()
 	if len(buf) > 0 {
 		_ = a.ws.SendBinary(buf)
+	}
+}
+
+func (a *Attachment) sendSeedBinary(data []byte) {
+	a.outMu.Lock()
+	defer a.outMu.Unlock()
+	if a.outTimer != nil {
+		a.outTimer.Stop()
+		a.outTimer = nil
+	}
+	a.outBuf = nil
+	if len(data) > 0 {
+		_ = a.ws.SendBinary(data)
 	}
 }
 

@@ -33,6 +33,10 @@ func TestParseLayoutAndTitleFilter(t *testing.T) {
 	if string(got) != "beforeafter" {
 		t.Fatalf("title filter = %q", got)
 	}
+	got2 := tf.Push([]byte("x\x1bkmy\x1b\x1b\\y"))
+	if string(got2) != "xy" {
+		t.Fatalf("title filter double-esc = %q", got2)
+	}
 	if XColour("#101010") != "rgb:1010/1010/1010" {
 		t.Fatalf("xcolour = %q", XColour("#101010"))
 	}

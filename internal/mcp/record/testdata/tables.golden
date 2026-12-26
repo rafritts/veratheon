@@ -1,7 +1,0 @@
-3 tables
-  fin_leads · 2 rows · 3 columns · area finance · Sales leads, one row per company.
-  hr_bands · 2 rows · 2 columns · area hr
-  hr_pay · 2 rows · 2 columns · area hr
-new tables: a table belongs to the area whose prefix starts its name (fin_…, hr_…, general_…, e.g. CREATE TABLE fin_leads …); an area is not a schema
-
-next:   record op=describe table=fin_leads · record op=describe table=hr_bands · record op=describe table=hr_pay · record op=sql sql="SELECT * FROM fin_leads"

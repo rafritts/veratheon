@@ -16,7 +16,7 @@ const notifyHelp = `notify — non-blocking signals to the owner.
 Ops:
   attention — flag the session row & tab title (text, clear?=false, session?)
   toast     — show a brief banner on the owner's device (text, session?, device?)
-  link      — offer a tap-to-open http(s) url, tap-to-copy text, or workspace #ref (url? | copy? | ref?, label?, session?, device?)`
+  link      — offer a tap-to-open http(s) url or tap-to-copy text (url? | copy?, label?, session?, device?)`
 
 const askHelp = `ask — blocking tap questions answered by the owner on their device.
 Ops:
@@ -134,7 +134,6 @@ func (s *Server) handleNotify(ctx context.Context, c Caller, op string, args map
 		}
 		rawURL := strArg(args, "url")
 		rawCopy := strArg(args, "copy")
-		rawRef := strings.TrimSpace(strArg(args, "ref"))
 		count := 0
 		if rawURL != "" {
 			count++
@@ -142,11 +141,8 @@ func (s *Server) handleNotify(ctx context.Context, c Caller, op string, args map
 		if rawCopy != "" {
 			count++
 		}
-		if rawRef != "" {
-			count++
-		}
 		if count != 1 {
-			return "", false, obs.E(obs.BadRequest, `notify op=link needs exactly one of url=, copy=, or ref=. Example: notify op=link url=https://example.com/pr/12 label="The pull request"`, nil)
+			return "", false, obs.E(obs.BadRequest, `notify op=link needs exactly one of url= or copy=. Example: notify op=link url=https://example.com/pr/12 label="The pull request"`, nil)
 		}
 		if rawURL != "" {
 			u, host, ok := cleanURL(rawURL)
@@ -158,27 +154,6 @@ func (s *Server) handleNotify(ctx context.Context, c Caller, op string, args map
 			}
 			s.app.Hub().Note(who, sessName, fmt.Sprintf("offered a link to %s on %s", host, v.Name))
 			return s.withFreshStatus(ctx, fmt.Sprintf("Offered the link on %s; it opens only if the owner taps it.", v.Name), own, sess, c), true, nil
-		}
-		if rawRef != "" {
-			if !c.HasWorkspace() || s.app.Engine() == nil {
-				return "", false, obs.E(obs.NotFound, "No Veratheon workspace is attached to this session. Set VERATHEON_WORKSPACE=<slug> first.", nil)
-			}
-			previewTxt, err := s.resolveWorkspaceRef(ctx, c, rawRef)
-			if err != nil {
-				return "", false, err
-			}
-			previewTxt = trunc(previewTxt, 4000)
-			if cleaned, ok := agenthub.CleanText(previewTxt, 4000, true); ok && cleaned != "" {
-				previewTxt = cleaned
-			}
-			if label == "" {
-				label = trunc(rawRef, 80)
-			}
-			if _, err := s.onDevice(ctx, v, "link", map[string]any{"copy": previewTxt, "label": label}, byMap(who, "offers "+rawRef)); err != nil {
-				return "", false, err
-			}
-			s.app.Hub().Note(who, sessName, fmt.Sprintf("offered workspace ref %s on %s", rawRef, v.Name))
-			return s.withFreshStatus(ctx, fmt.Sprintf("Offered workspace ref %s on %s; it is copied only if the owner taps Copy.", rawRef, v.Name), own, sess, c), true, nil
 		}
 		copyTxt, ok := agenthub.CleanText(rawCopy, 4000, true)
 		if !ok || copyTxt == "" {

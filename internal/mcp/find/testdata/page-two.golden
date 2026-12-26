@@ -1,9 +1,0 @@
-find "revenue" · 6 hits · showing 3–4
-words: revenue 6
- 3. #fin_ledger · table
-    L1: Every [revenue] line, by month.
- 4. finance/q3-summary · 1 open thread
-    L2: [Revenue] rose 12% on renewals.
-all hits by kind note 2 · row 2 · pointer 1 · table 1 | area finance 4 · general 2 | folder #fin_ledger 1 · #fin_secret 1 · finance/ 1 · general/ 1
-
-next:   look at=#fin_ledger · look at=finance/q3-summary · find q=revenue limit=2 from=5 · find q=revenue kind=note limit=2

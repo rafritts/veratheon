@@ -46,7 +46,7 @@ func setSecHeaders(h http.Header, peerOrigins []string) {
 	}
 }
 
-// ServeHTTP routes HTTP, WebSocket, peer relay, local workspace storage, and MCP requests.
+// ServeHTTP routes HTTP, WebSocket, peer relay, and MCP requests.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if status, msg := s.hostRefusal(r.Host); status != 0 {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -95,15 +95,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.ServeHTTP(w, r)
-		return
-	}
-
-	// Local Veratheon workspace storage/blobs signed endpoints.
-	if s.engine != nil && (strings.HasPrefix(r.URL.Path, "/fsstore/") || strings.HasPrefix(r.URL.Path, "/fsblobs/")) {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-		w.Header().Set("Cache-Control", "no-store")
-		setSecHeaders(w.Header(), nil)
-		s.engine.Handler().ServeHTTP(w, r)
 		return
 	}
 

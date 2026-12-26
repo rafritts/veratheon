@@ -79,14 +79,14 @@ func runVeratheon(command []string, args ...string) (string, int, error) {
 	err := c.Run()
 	code := 0
 	if err != nil {
+		if ctx.Err() != nil {
+			return out.String(), -1, fmt.Errorf("took longer than %s", timeout)
+		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
 			code = ee.ExitCode()
 		} else {
-			code = -1
-		}
-		if ctx.Err() != nil {
-			return out.String(), -1, fmt.Errorf("took longer than %s", timeout)
+			return out.String(), -1, err
 		}
 	}
 	return out.String(), code, nil

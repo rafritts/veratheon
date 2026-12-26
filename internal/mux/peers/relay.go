@@ -80,23 +80,32 @@ func ParseRelayPath(rawURL, kind string) *RelayRoute {
 		return nil
 	}
 	rest := m[2]
-	if !asciiPathRe.MatchString(rest) || strings.Contains(rest, `\`) || strings.Contains(rest, "//") {
+	if !asciiPathRe.MatchString(rest) {
 		return nil
 	}
 	pathOnly := rest
 	if i := strings.IndexByte(rest, '?'); i >= 0 {
 		pathOnly = rest[:i]
 	}
-	if dotSegRe.MatchString(pathOnly) || strings.Contains(strings.ToLower(pathOnly), "%2e") {
+	if strings.Contains(pathOnly, `\`) || strings.Contains(pathOnly, "//") {
 		return nil
 	}
-	if kind == "http" && !strings.HasPrefix(pathOnly, "/api/") {
+	decoded, err := url.PathUnescape(pathOnly)
+	if err != nil {
 		return nil
 	}
-	if agentAPIRe.MatchString(pathOnly) {
+	if strings.Contains(decoded, `\`) || strings.Contains(decoded, "//") ||
+		dotSegRe.MatchString(pathOnly) || dotSegRe.MatchString(decoded) ||
+		strings.Contains(strings.ToLower(pathOnly), "%2e") {
 		return nil
 	}
-	if kind == "ws" && pathOnly != "/ws" {
+	if kind == "http" && (!strings.HasPrefix(pathOnly, "/api/") || !strings.HasPrefix(decoded, "/api/")) {
+		return nil
+	}
+	if agentAPIRe.MatchString(pathOnly) || agentAPIRe.MatchString(decoded) {
+		return nil
+	}
+	if kind == "ws" && (pathOnly != "/ws" || decoded != "/ws") {
 		return nil
 	}
 	return &RelayRoute{ID: m[1], Rest: rest}
@@ -116,6 +125,9 @@ func RelayHTTP(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest, o
 		return
 	}
 	upReq.Host = targetURL.Host
+	if r.ContentLength >= 0 {
+		upReq.ContentLength = r.ContentLength
+	}
 	for _, k := range relayReqHeaders {
 		if v := r.Header.Get(k); v != "" {
 			upReq.Header.Set(k, v)

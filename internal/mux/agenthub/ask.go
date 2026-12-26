@@ -93,6 +93,28 @@ func (h *Hub) onAnswer(key any, id string, choice int) {
 	a.closeWaiters()
 }
 
+func cloneAskLocked(a *Ask) *Ask {
+	if a == nil {
+		return nil
+	}
+	cp := &Ask{
+		ID:       a.ID,
+		SID:      a.SID,
+		Question: a.Question,
+		Options:  append([]string(nil), a.Options...),
+		Kind:     a.Kind,
+		By:       a.By,
+		Danger:   a.Danger,
+		Created:  a.Created,
+		Result:   a.Result,
+	}
+	if a.Answer != nil {
+		ans := *a.Answer
+		cp.Answer = &ans
+	}
+	return cp
+}
+
 // AwaitAnswer waits up to wait for an answer to id. Consumes the answer once read.
 func (h *Hub) AwaitAnswer(ctx context.Context, id string, wait time.Duration) *Ask {
 	h.pruneAsks()
@@ -106,8 +128,9 @@ func (h *Hub) AwaitAnswer(ctx context.Context, id string, wait time.Duration) *A
 		if a.Answer != nil {
 			delete(h.asks, id)
 		}
+		out := cloneAskLocked(a)
 		h.mu.Unlock()
-		return a
+		return out
 	}
 	ch := make(chan struct{})
 	a.mu.Lock()
@@ -120,14 +143,28 @@ func (h *Hub) AwaitAnswer(ctx context.Context, id string, wait time.Duration) *A
 	select {
 	case <-ch:
 	case <-t.C:
+		a.removeWaiter(ch)
 	case <-ctx.Done():
+		a.removeWaiter(ch)
 	}
 	h.mu.Lock()
 	if a.Answer != nil {
 		delete(h.asks, id)
 	}
+	out := cloneAskLocked(a)
 	h.mu.Unlock()
-	return a
+	return out
+}
+
+func (a *Ask) removeWaiter(ch chan struct{}) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, w := range a.waiters {
+		if w == ch {
+			a.waiters = append(a.waiters[:i], a.waiters[i+1:]...)
+			return
+		}
+	}
 }
 
 // GetAsk returns the ask record for id, or nil.
@@ -135,7 +172,7 @@ func (h *Hub) GetAsk(id string) *Ask {
 	h.pruneAsks()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.asks[id]
+	return cloneAskLocked(h.asks[id])
 }
 
 // OpenAsks returns all unanswered questions on sid.
@@ -146,7 +183,7 @@ func (h *Hub) OpenAsks(sid string) []*Ask {
 	var out []*Ask
 	for _, a := range h.asks {
 		if a.SID == sid && a.Answer == nil {
-			out = append(out, a)
+			out = append(out, cloneAskLocked(a))
 		}
 	}
 	return out

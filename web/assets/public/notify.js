@@ -39,7 +39,8 @@ let refresh = () => {};
 let hosts = { list: () => [], local: () => null };
 
 const b64 = (s) => {
-  const raw = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  const norm = s.replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(norm + '='.repeat((4 - (norm.length % 4)) % 4));
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 const sameKey = (sub, key) => {

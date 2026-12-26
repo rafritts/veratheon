@@ -1,3 +1,0 @@
-refused (lease_lost): Your lease on i1 lapsed, and human took the item just now (attempt 2 of 2). Your result was not recorded. Nothing was changed.
-  you have: nothing on i1; human holds it until 10:10:00 UTC, in 30 min
-  fix:     comment op=add on=@human body="I had finished i1: …"  (replace each … or <…> first)

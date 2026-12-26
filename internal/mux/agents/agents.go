@@ -125,7 +125,7 @@ func ProcessTable(ctx context.Context) *Table {
 	t := &Table{Procs: map[int]Proc{}, Kids: map[int][]int{}}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, psBin(), "-axo", "pid=,ppid=,args=").Output()
+	out, err := exec.CommandContext(ctx, psBin(), "-awwxo", "pid=,ppid=,args=").Output()
 	if err != nil {
 		return t
 	}

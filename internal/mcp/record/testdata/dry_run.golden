@@ -1,7 +1,0 @@
-dry run: nothing was changed. This is what the call would do.
-fin_leads: 2 updated (of 4 rows)
-  id=1: status "won" → "lost"
-  id=2: status "open" → "lost"
-marked copy: not needed, nothing would be dropped
-
-next:   record op=sql sql="UPDATE fin_leads SET status = 'lost' WHERE id IN (1, 2)" request_id=…

@@ -16,7 +16,7 @@ if ! command -v tailscale >/dev/null 2>&1 && [ ! -x "/Applications/Tailscale.app
   exit 1
 fi
 if ! command -v go >/dev/null 2>&1; then
-  echo "veratheon: Go 1.24+ is required to build from source (https://go.dev/dl)." >&2
+  echo "veratheon: Go 1.27+ is required to build from source (https://go.dev/dl)." >&2
   exit 1
 fi
 if ! command -v git >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then

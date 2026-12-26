@@ -1,9 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        queue add research  i1, i2, i3
-  where:      queue research · area queues
-  changed:    3 items added · 3 now waiting in research
-  checked:    Rules: none apply here · keys already there: 0
-  undo:       queue op=drop items=[1, 2, 3] why=…
-  next:       queue op=list · queue op=end queue=research
-  fill in:    queue op=take queue=research request_id=<new>  (replace each … or <…> first)
-────────────────────────────────────────────────

@@ -529,25 +529,23 @@ function connect() {
   if (!seeded && retry > 0) startSwitchLoader('Reconnecting…', { immediate: true });
   // If a socket hangs before delivering the initial seed (e.g. half-open mobile Tailscale
   // connection), close it so the normal reconnect loop recovers cleanly.
+  let gotSeed = false;
   seedWatchdog = setTimeout(() => {
-    if (gen === wsGen && ws === sock && !seeded) {
+    if (gen === wsGen && ws === sock && !gotSeed) {
       try { sock.close(); } catch {}
     }
   }, SEED_TIMEOUT_MS);
-  let opened = false;
 
   sock.onopen = () => {
     if (gen !== wsGen) return;
-    opened = true;
     flowPaused = false;
     // Text typed into the inline field while there was no connection is kept and sent once
     // the session's screen comes (the session is listening by then); otherwise tracking
     // starts on a fresh line.
     flushOnSeed = normalizeTerminalPunctuation(inlineInput.value.replace(/\n/g, '')) !== inlineShadow;
     if (!flushOnSeed) inlineReset();
-    // Stay in 'connecting' until the seed arrives so the bar never shows green while the
-    // previous session's pixels are still on screen.
-    if (seeded) setConn('open');
+    // Stay in 'connecting' until the fresh seed arrives so the bar never flashes green
+    // while stale pixels or a half-open reconnect are still in flight.
     reportView();
     agent.connected();
   };
@@ -557,6 +555,7 @@ function connect() {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.t === 'seed') {
+      gotSeed = true;
       retry = 0;
       clearSeedWatchdog();
       hideSwitchLoader();
@@ -618,7 +617,8 @@ function connect() {
       showNotice('This view was disconnected from the session.', ['Reconnect', () => connect()], ['Sessions', openDrawerOrFocusList], { delay: NOTICE_DELAY });
       return;
     }
-    scheduleReconnect(seeded);
+    seeded = false;
+    scheduleReconnect(gotSeed);
   };
 }
 
@@ -634,6 +634,7 @@ function scheduleReconnect(wasOpen) {
 
 function disconnect() {
   wsGen++;
+  seeded = false;
   clearTimeout(retryTimer);
   clearSeedWatchdog();
   if (ws) { try { ws.close(); } catch {} }
@@ -1520,7 +1521,7 @@ keybar.addEventListener('pointerdown', (e) => {
   e.preventDefault(); // keep focus (and the on-screen keyboard) where it is
   releaseHeld(false);
   haptic();
-  held = { btn, name: btn.dataset.key, repeated: false, timer: 0, interval: 0 };
+  held = { btn, name: btn.dataset.key, repeated: false, timer: 0, interval: 0, x: e.clientX, y: e.clientY };
   btn.classList.add('pressed');
   if (btn.hasAttribute('data-repeat')) {
     const h = held;
@@ -1530,6 +1531,9 @@ keybar.addEventListener('pointerdown', (e) => {
       h.interval = setInterval(() => pressKey(h.name), 70);
     }, 380);
   }
+});
+keybar.addEventListener('pointermove', (e) => {
+  if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) releaseHeld(false);
 });
 keybar.addEventListener('pointerup', (e) => { if (held) { e.preventDefault(); releaseHeld(true); } });
 keybar.addEventListener('pointercancel', () => releaseHeld(false));

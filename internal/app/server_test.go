@@ -17,12 +17,11 @@ import (
 func newTestServer(t *testing.T) *Server {
 	t.Helper()
 	s, err := New(Config{
-		ConfigDir:      t.TempDir(),
-		Port:           8372,
-		HasFixed:       true,
-		DisableLocalWS: true,
-		Build:          BuildInfo{ID: "test-build-1"},
-		Logf:           func(string, ...any) {},
+		ConfigDir: t.TempDir(),
+		Port:      8372,
+		HasFixed:  true,
+		Build:     BuildInfo{ID: "test-build-1"},
+		Logf:      func(string, ...any) {},
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -163,7 +162,7 @@ func TestSecurityGuardsAndHostAPI(t *testing.T) {
 		}
 	}
 
-	// Overview payload shape: structured log entries, MCP info, workspaces.
+	// Overview payload shape: structured log entries and MCP info.
 	s.logf("test server started on 8372")
 	ovRec := doReq(s, http.MethodGet, "/api/host/overview", "127.0.0.1:8372", "", nil)
 	var ov map[string]any

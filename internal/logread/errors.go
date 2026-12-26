@@ -14,7 +14,7 @@ func (o *Options) Errors(ctx context.Context) error {
 	var lines, calls int
 	var services, codes set
 	st, err := o.scan(ctx, since, nil, func(l *Line) bool {
-		if !l.IsProblem() {
+		if !l.IsProblem() || !o.match(l) {
 			return true
 		}
 		services.add(l.Service())

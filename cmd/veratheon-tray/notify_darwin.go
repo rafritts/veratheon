@@ -17,8 +17,10 @@ static void veratheonAccessory(void) {
 import "C"
 
 import (
+	"context"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 func setAccessory() { C.veratheonAccessory() }
@@ -26,8 +28,10 @@ func setAccessory() { C.veratheonAccessory() }
 const notifySupported = true
 
 func notify(title, body string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	q := func(s string) string {
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 	}
-	return exec.Command("osascript", "-e", "display notification "+q(body)+" with title "+q(title)).Run()
+	return exec.CommandContext(ctx, "osascript", "-e", "display notification "+q(body)+" with title "+q(title)).Run()
 }

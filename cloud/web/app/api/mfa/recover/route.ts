@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
-  countUnusedRecoveryCodes,
+  deleteAllRecoveryCodes,
   getMfaStatus,
   hashRecoveryCode,
   normalizeRecoveryCode,
@@ -83,13 +83,19 @@ export async function POST(req: NextRequest) {
 
   for (const factor of listed?.factors ?? []) {
     if (factor.factor_type === 'totp') {
-      await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: user.id });
+      const { error: delErr } = await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: user.id });
+      if (delErr) {
+        return NextResponse.json(
+          { error: 'Recovery code accepted, but could not remove authenticator factor. Please try again or contact support.' },
+          { status: 500, headers: NO_STORE },
+        );
+      }
     }
   }
 
-  // Prompt them to pair their new authenticator right away.
+  // Invalidate remaining recovery codes since all TOTP factors were reset, and prompt re-enrollment.
+  await deleteAllRecoveryCodes(user.id);
   await setMfaPromptDismissed(user, false);
-  const remaining = await countUnusedRecoveryCodes(user.id);
 
-  return NextResponse.json({ ok: true, remaining }, { headers: NO_STORE });
+  return NextResponse.json({ ok: true, remaining: 0 }, { headers: NO_STORE });
 }

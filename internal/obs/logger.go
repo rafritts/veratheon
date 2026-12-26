@@ -98,6 +98,9 @@ func Event(ctx context.Context, name string, args ...any) {
 // does this for the call's own error; use Fail for failures that do not end
 // a call, such as a background job.
 func Fail(ctx context.Context, what string, err error) {
+	if err == nil {
+		return
+	}
 	Log(ctx).Error("error",
 		"what", what,
 		"code", string(CodeOf(err)),

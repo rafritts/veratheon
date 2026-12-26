@@ -77,9 +77,16 @@ export function MfaSecurityPanel({
         return;
       }
       await supabase.auth.refreshSession();
-      await fetch('/api/mfa/recovery-codes', { method: 'DELETE' });
-      setFactors((prev) => prev.filter((f) => f.id !== factor.id));
-      setRemainingCodes(0);
+      const remaining = factors.filter((f) => f.id !== factor.id);
+      if (remaining.length === 0) {
+        const delRes = await fetch('/api/mfa/recovery-codes', { method: 'DELETE' });
+        if (!delRes.ok) {
+          setError('Authenticator removed, but backup recovery codes could not be cleared.');
+        } else {
+          setRemainingCodes(0);
+        }
+      }
+      setFactors(remaining);
       setFreshCodes(null);
       router.refresh();
     } catch (err) {
@@ -120,7 +127,6 @@ export function MfaSecurityPanel({
             email={email}
             onComplete={() => {
               setEnrolling(false);
-              router.refresh();
               window.location.reload();
             }}
             onCancel={() => setEnrolling(false)}
@@ -159,7 +165,7 @@ export function MfaSecurityPanel({
                     <div>
                       <p className="text-xs font-medium text-[var(--text-strong)]">{f.friendlyName}</p>
                       <p className="text-[11px] text-[var(--faint)]">
-                        Added {new Date(f.createdAt).toLocaleDateString()}
+                        Added {f.createdAt.slice(0, 10)}
                       </p>
                     </div>
                   </div>

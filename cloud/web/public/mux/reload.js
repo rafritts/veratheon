@@ -27,7 +27,7 @@ export function freshReload(build = '') {
 // The files this page loaded from its own origin, asked for again past every cache, so the
 // next load finds them new.
 async function refetchOwnFiles() {
-  const urls = new Set([new URL('/', location.href).href]);
+  const urls = new Set([new URL(location.pathname || '/', location.href).href]);
   for (const e of performance.getEntriesByType?.('resource') || []) {
     try {
       const u = new URL(e.name);

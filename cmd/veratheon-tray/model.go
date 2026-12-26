@@ -204,7 +204,11 @@ func BuildModel(in Inputs) Model {
 		if s.Waiting {
 			label = "● " + label + " — " + waitWhy(s)
 		}
-		g1 = append(g1, Item{Key: fmt.Sprintf("session%d", shown), Label: label, Tip: "Opens Veratheon", Enabled: true, Action: ActOpen, Arg: in.Base + "/"})
+		target := in.Base + "/"
+		if s.ID != "" {
+			target = in.Base + "/?s=" + url.QueryEscape(s.ID)
+		}
+		g1 = append(g1, Item{Key: fmt.Sprintf("session%d", shown), Label: label, Tip: "Opens Veratheon", Enabled: true, Action: ActOpen, Arg: target})
 		shown++
 	}
 	if rest := len(snap.Sessions) - shown; rest > 0 {

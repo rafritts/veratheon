@@ -82,4 +82,14 @@ func TestBuildModelIconsAndCopy(t *testing.T) {
 	if running.Title != "1" {
 		t.Fatalf("mac waiting title = %q, want 1", running.Title)
 	}
+	if got := running.Groups[0][1].Arg; got != "http://127.0.0.1:8372/?s=%241" {
+		t.Fatalf("session deep-link = %q, want http://127.0.0.1:8372/?s=%%241", got)
+	}
+}
+
+func TestRunVeratheonExecError(t *testing.T) {
+	_, code, err := runVeratheon([]string{"/nonexistent-veratheon-binary-xyz"}, "start")
+	if err == nil || code != -1 {
+		t.Fatalf("expected non-nil exec error and code -1, got code=%d err=%v", code, err)
+	}
 }

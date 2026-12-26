@@ -74,18 +74,30 @@ func findBin() string {
 
 func cleanEnv(environ []string) []string {
 	out := make([]string, 0, len(environ)+1)
-	hasUTF8 := false
+	var lcAll, lcCtype, lang string
 	for _, kv := range environ {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok || k == "TMUX" || k == "TMUX_PANE" {
 			continue
 		}
-		if (k == "LC_ALL" || k == "LC_CTYPE" || k == "LANG") && strings.Contains(strings.ToLower(v), "utf") {
-			hasUTF8 = true
+		switch k {
+		case "LC_ALL":
+			lcAll = v
+		case "LC_CTYPE":
+			lcCtype = v
+		case "LANG":
+			lang = v
 		}
 		out = append(out, kv)
 	}
-	if !hasUTF8 {
+	effective := lang
+	if lcCtype != "" {
+		effective = lcCtype
+	}
+	if lcAll != "" {
+		effective = lcAll
+	}
+	if !strings.Contains(strings.ToLower(effective), "utf") {
 		filtered := out[:0]
 		for _, kv := range out {
 			k, _, _ := strings.Cut(kv, "=")

@@ -36,3 +36,19 @@ func TestParseOutputAndUnescape(t *testing.T) {
 		t.Fatalf("extended output = %+v %v", f2, ok)
 	}
 }
+
+func TestCleanEnvLocalePrecedence(t *testing.T) {
+	got := cleanEnv([]string{"LANG=en_US.UTF-8", "LC_ALL=C", "TMUX=/tmp/sock,1,0", "HOME=/tmp"})
+	hasUTF := false
+	for _, kv := range got {
+		if kv == "LC_ALL=C" || kv == "TMUX=/tmp/sock,1,0" {
+			t.Fatalf("unexpected env var retained: %q", kv)
+		}
+		if kv == "LANG=en_US.UTF-8" {
+			hasUTF = true
+		}
+	}
+	if !hasUTF {
+		t.Fatalf("expected UTF-8 LANG fallback, got %v", got)
+	}
+}

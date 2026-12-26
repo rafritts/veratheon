@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Veratheon — Terminal Multiplexer & Unified MCP Server',
+  title: 'Veratheon — Terminal Multiplexer & MCP Server',
   description:
-    'Self-hosted pure-Go terminal multiplexer, local SQLite workspace engine, and unified MCP server. Bring your own machines and subscriptions.',
+    'Self-hosted pure-Go terminal multiplexer and MCP server. Bring your own machines and subscriptions.',
   icons: { icon: '/mark.svg', apple: '/icon-512.png' },
 };
 

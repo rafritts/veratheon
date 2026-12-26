@@ -13,9 +13,10 @@ import (
 const strMax = 4096
 
 var (
-	conEmuNumRe = regexp.MustCompile(`^\d+(;|$)`)
-	osc99MetaRe = regexp.MustCompile(`(^|:)(p=\?|e=1)`)
-	spaceRe     = regexp.MustCompile(`\s+`)
+	conEmuNumRe   = regexp.MustCompile(`^\d+(;|$)`)
+	osc99IgnoreRe = regexp.MustCompile(`(^|:)(p=\?|p=close|d=0)(:|$)`)
+	osc99Base64Re = regexp.MustCompile(`(^|:)e=1(:|$)`)
+	spaceRe       = regexp.MustCompile(`\s+`)
 )
 
 // Event is a terminal attention trigger parsed from raw pane output.
@@ -71,7 +72,10 @@ func OSCNotification(payload string) (Event, bool) {
 		return Event{Kind: "notify", Text: text}, true
 	case "99":
 		meta, body, _ := strings.Cut(rest, ";")
-		if osc99MetaRe.MatchString(meta) {
+		if osc99IgnoreRe.MatchString(meta) {
+			return Event{}, false
+		}
+		if osc99Base64Re.MatchString(meta) {
 			return Event{Kind: "notify"}, true
 		}
 		return Event{Kind: "notify", Text: cleanOSC(body)}, true
@@ -170,7 +174,9 @@ func (s *Scanner) Push(data []byte) {
 				s.emitStr()
 			} else if c == 0x1b {
 				s.keep(0x1b)
-				s.st = 4
+				if s.dcs {
+					s.st = 4
+				}
 			} else {
 				s.keep(0x1b)
 				s.keep(c)

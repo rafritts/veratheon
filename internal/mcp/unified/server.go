@@ -3,42 +3,28 @@ package unified
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/rafritts/veratheon/internal/app"
-	vmcp "github.com/rafritts/veratheon/internal/mcp"
-	"github.com/rafritts/veratheon/internal/mcp/answer"
-	"github.com/rafritts/veratheon/internal/mcp/doc"
-	"github.com/rafritts/veratheon/internal/mcp/library"
-	mcpserver "github.com/rafritts/veratheon/internal/mcp/server"
-	"github.com/rafritts/veratheon/internal/mcp/verb"
-	"github.com/rafritts/veratheon/internal/obs"
-	"github.com/rafritts/veratheon/internal/workspace"
 )
 
 type callerCtxKey struct{}
 
-// Server is the unified Streamable HTTP MCP server for Veratheon.
-// Callers without an attached workspace see only the 6 core multiplexer verbs;
-// callers with an attached workspace see all 6 core verbs plus the Veratheon
-// workspace verbs seamlessly in one MCP session.
+// Server is the Streamable HTTP MCP server for the Veratheon terminal multiplexer,
+// exposing the 7 core multiplexer verbs.
 type Server struct {
 	app            *app.Server
 	hostToken      string
 	version        string
 	feedbackURL    string
 	feedbackClient *http.Client
-	wsVerbs        map[string]verb.Verb
 	coreServer     *mcp.Server
-	fullServer     *mcp.Server
 	httpHand       http.Handler
 }
 
-// Config configures the unified MCP Server.
+// Config configures the multiplexer MCP Server.
 type Config struct {
 	App            *app.Server
 	HostToken      string
@@ -47,8 +33,7 @@ type Config struct {
 	FeedbackClient *http.Client
 }
 
-// New constructs the unified MCP server and wires both the 6 core multiplexer
-// verbs and (when localws is enabled) all Veratheon workspace verbs.
+// New constructs the MCP server wired with the 7 core multiplexer verbs.
 func New(cfg Config) *Server {
 	ver := cfg.Version
 	if ver == "" {
@@ -60,25 +45,10 @@ func New(cfg Config) *Server {
 		version:        ver,
 		feedbackURL:    cfg.FeedbackURL,
 		feedbackClient: cfg.FeedbackClient,
-		wsVerbs:        map[string]verb.Verb{},
 	}
 
-	if eng := cfg.App.Engine(); eng != nil {
-		all := vmcp.Verbs(eng.ConfirmKey, library.Config{
-			Copies: eng.Store,
-		}, doc.Config{Blobs: eng.Blobs})
-		for _, v := range all {
-			s.wsVerbs[v.Name] = v
-		}
-	}
-
-	s.coreServer = s.buildMCPServer(false)
-	s.fullServer = s.buildMCPServer(true)
-
-	s.httpHand = mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
-		if c, ok := r.Context().Value(callerCtxKey{}).(Caller); ok && c.HasWorkspace() && len(s.wsVerbs) > 0 {
-			return s.fullServer
-		}
+	s.coreServer = s.buildMCPServer()
+	s.httpHand = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return s.coreServer
 	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 
@@ -94,7 +64,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "MCP host token is not configured"})
 		return
 	}
-	c, err := ResolveCaller(r.Header, s.hostToken, s.app.Engine())
+	c, err := ResolveCaller(r.Header, s.hostToken)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusUnauthorized)
@@ -106,15 +76,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.httpHand.ServeHTTP(w, r)
 }
 
-func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
+func (s *Server) buildMCPServer() *mcp.Server {
 	ms := mcp.NewServer(
 		&mcp.Implementation{Name: "veratheon", Title: "Veratheon", Version: s.version},
 		&mcp.ServerOptions{Instructions: Instructions},
 	)
 
-	// 6 Core multiplexer verbs (always exposed).
 	s.addCoreTool(ms, "enter",
-		"Orient yourself: unified status block (briefing/status), chaptered guide, or open devices.",
+		"Orient yourself: multiplexer status block (briefing/status), chaptered guide, or open devices.",
 		[]string{"briefing", "status", "guide", "devices", "help"},
 		map[string]any{
 			"topic":   map[string]any{"type": "string"},
@@ -138,8 +107,8 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 		s.handleTerminal,
 	)
 	s.addCoreTool(ms, "show",
-		"Show a file, diff, changed files, folder, terminal output, plain-text view, or workspace #ref on the owner's device without discarding unsaved edits.",
-		[]string{"file", "diff", "changes", "folder", "output", "text", "ref", "close", "help"},
+		"Show a file, diff, changed files, folder, terminal output, or plain-text view on the owner's device without discarding unsaved edits.",
+		[]string{"file", "diff", "changes", "folder", "output", "text", "close", "help"},
 		map[string]any{
 			"path":     map[string]any{"type": "string"},
 			"line":     map[string]any{"type": "integer"},
@@ -147,7 +116,6 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 			"mode":     map[string]any{"type": "string"},
 			"to":       map[string]any{"type": "string"},
 			"find":     map[string]any{"type": "string"},
-			"ref":      map[string]any{"type": "string"},
 			"session":  map[string]any{"type": "string"},
 			"device":   map[string]any{"type": "string"},
 		},
@@ -168,14 +136,13 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 		s.handleDevice,
 	)
 	s.addCoreTool(ms, "notify",
-		"Send non-blocking owner signals: flag session for attention, show a toast banner, or offer a tap-to-open link, copyable text, or workspace #ref.",
+		"Send non-blocking owner signals: flag session for attention, show a toast banner, or offer a tap-to-open link or copyable text.",
 		[]string{"attention", "toast", "link", "help"},
 		map[string]any{
 			"text":    map[string]any{"type": "string"},
 			"clear":   map[string]any{"type": "boolean"},
 			"url":     map[string]any{"type": "string"},
 			"copy":    map[string]any{"type": "string"},
-			"ref":     map[string]any{"type": "string"},
 			"label":   map[string]any{"type": "string"},
 			"session": map[string]any{"type": "string"},
 			"device":  map[string]any{"type": "string"},
@@ -203,7 +170,7 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 			"title":        map[string]any{"type": "string"},
 			"steps":        map[string]any{"type": "string"},
 			"kind":         map[string]any{"type": "string", "enum": []string{"bug", "friction", "suggestion"}},
-			"area":         map[string]any{"type": "string", "enum": []string{"mcp", "terminal", "ui", "mobile", "tailscale", "workspace", "cli", "cloud", "other"}},
+			"area":         map[string]any{"type": "string", "enum": []string{"mcp", "terminal", "ui", "mobile", "tailscale", "cli", "cloud", "other"}},
 			"expected":     map[string]any{"type": "string"},
 			"actual":       map[string]any{"type": "string"},
 			"duplicate_ok": map[string]any{"type": "boolean"},
@@ -211,23 +178,12 @@ func (s *Server) buildMCPServer(includeWorkspace bool) *mcp.Server {
 		s.handleFeedback,
 	)
 
-	// Workspace verbs (exposed dynamically when a workspace is attached).
-	if includeWorkspace {
-		wsOrder := []string{"look", "find", "note", "doc", "source", "record", "comment", "issue", "queue", "library", "watch", "batch"}
-		for _, name := range wsOrder {
-			if v, ok := s.wsVerbs[name]; ok {
-				s.addWorkspaceTool(ms, v)
-			}
-		}
-	}
-
-	// Guide resources.
 	fullGuide, _ := Guide("")
 	ms.AddResource(&mcp.Resource{
 		URI:         "veratheon://guide",
 		Name:        "veratheon-guide",
 		MIMEType:    "text/markdown",
-		Description: "Full Veratheon agent guide (terminals, devices, files, workspace, queues, limits).",
+		Description: "Full Veratheon agent guide (terminals, devices, files, limits).",
 	}, func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: "veratheon://guide", MIMEType: "text/markdown", Text: fullGuide}}}, nil
 	})
@@ -275,101 +231,6 @@ func (s *Server) addCoreTool(ms *mcp.Server, name, desc string, ops []string, pr
 		}
 		return textResult(txt, false), nil
 	})
-}
-
-func (s *Server) addWorkspaceTool(ms *mcp.Server, v verb.Verb) {
-	ops := make([]string, 0, len(v.Ops)+1)
-	props := map[string]any{}
-	for _, o := range v.Ops {
-		ops = append(ops, o.Name)
-		for _, a := range o.Args {
-			if _, ok := props[a.Name]; ok {
-				continue
-			}
-			p := map[string]any{"type": string(a.Type)}
-			if a.Type == verb.List {
-				p["items"] = map[string]any{}
-			}
-			props[a.Name] = p
-		}
-	}
-	ops = append(ops, "help")
-	props["op"] = map[string]any{"type": "string", "enum": ops}
-	for _, a := range verb.Universal {
-		if _, ok := props[a.Name]; !ok {
-			props[a.Name] = map[string]any{"type": string(a.Type)}
-		}
-	}
-	schema := map[string]any{"type": "object", "properties": props, "required": []string{"op"}}
-	ms.AddTool(&mcp.Tool{Name: v.Name, Description: v.Summary, InputSchema: schema}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-		args := map[string]any{}
-		if len(req.Params.Arguments) > 0 && string(req.Params.Arguments) != "null" {
-			if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-				return textResult("The arguments must be a JSON object.", true), nil
-			}
-		}
-		c, _ := ctx.Value(callerCtxKey{}).(Caller)
-		opName := strArg(args, "op")
-		txt, err := s.callWorkspaceVerb(ctx, c, v.Name, opName, args)
-		if err != nil {
-			return textResult(err.Error(), true), nil
-		}
-		return textResult(txt, false), nil
-	})
-}
-
-func (s *Server) callWorkspaceVerb(ctx context.Context, c Caller, verbName, opName string, raw map[string]any) (string, error) {
-	if err := s.requireAgentControl(); err != nil {
-		return "", err
-	}
-	v, ok := s.wsVerbs[verbName]
-	if !ok {
-		return "", obs.E(obs.BadRequest, fmt.Sprintf("Unknown workspace verb %q.", verbName), nil)
-	}
-	if opName == "" || opName == "help" {
-		ans, _ := mcpserver.Help(v, raw)
-		if ans.Refused() {
-			return "", obs.E(ans.Code(), ans.Render(), nil)
-		}
-		return ans.Render(), nil
-	}
-	if !c.HasWorkspace() || s.app.Engine() == nil {
-		return "", obs.E(obs.NotFound, "No Veratheon workspace is attached.", nil)
-	}
-	built, refusal, _ := mcpserver.BuildCall(v, opName, raw, s.wsVerbs)
-	if refusal != nil {
-		return "", obs.E(refusal.Code(), refusal.Render(), nil)
-	}
-	ans := s.runWorkspaceOp(ctx, c, v, built, raw)
-	if ans.Refused() {
-		return "", obs.E(ans.Code(), ans.Render(), nil)
-	}
-	return ans.Render(), nil
-}
-
-func (s *Server) runWorkspaceOp(ctx context.Context, c Caller, v verb.Verb, built mcpserver.BuiltCall, raw map[string]any) answer.Answer {
-	eng := s.app.Engine()
-	wop := verb.WorkspaceOp(v, built.Op, built.Work)
-	waiter := verb.Waiter{Now: time.Now, Sleep: verb.Sleep}
-	var check func(context.Context, workspace.Request) answer.Answer
-	if rop, ok := verb.ReadyOp(v, built.Op, built.Work); ok {
-		check = func(ctx context.Context, req workspace.Request) answer.Answer {
-			return eng.Service.Do(ctx, req, rop)
-		}
-	}
-	return waiter.Run(ctx, built.Work.Wait, workspace.Request{
-		WorkspaceID: c.WorkspaceID,
-		Credential:  workspace.Credential{},
-		Verb:        v.Name,
-		Op:          built.Op.Name,
-		RequestID:   built.RequestID,
-		DryRun:      built.DryRun,
-		Why:         built.Why,
-		Target:      built.Work.Target,
-		Args:        raw,
-	}, func(ctx context.Context, req workspace.Request) answer.Answer {
-		return eng.Service.Do(ctx, req, wop)
-	}, check)
 }
 
 func textResult(text string, isErr bool) *mcp.CallToolResult {

@@ -1,8 +1,0 @@
-queue research · 0 waiting · 0 later · 0 taken · 1 stuck · 1 done · 0 dropped
-lease 30 minutes, at most 30 minutes per take or extend (its lease; no lease_max is set) · 2 attempts before the stuck pile
-done means: unchanged since your take at 09:40 UTC · queue op=read queue=research whole=true shows it
-  i1     stuck just now: "the filings site is down" · attempt 2 of 2
-wait: with wait=50s a take waits up to 50s for an item: queue op=take queue=research wait=50s
-
-next:   queue op=read id=1 · queue op=read queue=research state=done
-fill in: queue op=requeue id=… why=… · issue op=open from=#queues/research/… title=…  (replace each … or <…> first)

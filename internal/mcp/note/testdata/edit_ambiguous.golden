@@ -1,6 +1,0 @@
-refused (conflict): 1 of 2 edits did not apply, so nothing was changed.
-  fix:     note op=read path=general/memo lines=1-9
-
-edit 2: old text appears 2 times; it must appear exactly once; found at lines 4, 6. Include more of the surrounding text so it matches once.
-
-next:   note op=status path=general/memo · look at=general/

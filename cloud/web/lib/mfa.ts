@@ -65,21 +65,38 @@ export async function isMfaPromptDismissed(userId: string): Promise<boolean> {
 
 export async function setMfaPromptDismissed(user: User, dismissed: boolean): Promise<void> {
   const admin = createAdminClient();
+  const now = new Date().toISOString();
+  const val = dismissed ? now : null;
+  const { data: updated, error: updErr } = await admin
+    .from('profiles')
+    .update({ mfa_prompt_dismissed_at: val, updated_at: now })
+    .eq('id', user.id)
+    .select('id')
+    .maybeSingle();
+  if (updErr) {
+    throw new Error('Could not update profile preference');
+  }
+  if (updated) {
+    return;
+  }
   const displayName =
     (typeof user.user_metadata?.full_name === 'string' && user.user_metadata.full_name) ||
     (typeof user.user_metadata?.user_name === 'string' && user.user_metadata.user_name) ||
     (user.email ? user.email.split('@')[0] : '');
 
-  await admin.from('profiles').upsert(
+  const { error: insErr } = await admin.from('profiles').upsert(
     {
       id: user.id,
       email: user.email ?? null,
       display_name: displayName,
-      mfa_prompt_dismissed_at: dismissed ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
+      mfa_prompt_dismissed_at: val,
+      updated_at: now,
     },
     { onConflict: 'id' },
   );
+  if (insErr) {
+    throw new Error('Could not save profile preference');
+  }
 }
 
 export function normalizeRecoveryCode(raw: string): string {
@@ -117,19 +134,14 @@ export async function countUnusedRecoveryCodes(userId: string): Promise<number> 
 export async function replaceRecoveryCodes(userId: string): Promise<string[]> {
   const admin = createAdminClient();
   const codes = generateRecoveryCodes(RECOVERY_CODE_COUNT);
-  const rows = codes.map((c) => ({
-    user_id: userId,
-    code_hash: hashRecoveryCode(userId, c),
-  }));
+  const hashes = codes.map((c) => hashRecoveryCode(userId, c));
 
-  const { error: delErr } = await admin.from('mfa_recovery_codes').delete().eq('user_id', userId);
-  if (delErr) {
+  const { error } = await admin.rpc('replace_mfa_recovery_codes', {
+    p_user_id: userId,
+    p_code_hashes: hashes,
+  });
+  if (error) {
     throw new Error('Could not rotate recovery codes');
-  }
-
-  const { error: insErr } = await admin.from('mfa_recovery_codes').insert(rows);
-  if (insErr) {
-    throw new Error('Could not store recovery codes');
   }
 
   return codes;
@@ -137,5 +149,8 @@ export async function replaceRecoveryCodes(userId: string): Promise<string[]> {
 
 export async function deleteAllRecoveryCodes(userId: string): Promise<void> {
   const admin = createAdminClient();
-  await admin.from('mfa_recovery_codes').delete().eq('user_id', userId);
+  const { error } = await admin.from('mfa_recovery_codes').delete().eq('user_id', userId);
+  if (error) {
+    throw new Error('Could not clear recovery codes');
+  }
 }

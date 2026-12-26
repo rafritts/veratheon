@@ -95,17 +95,25 @@ func cmdLogin(args []string) error {
 		}
 		pb, _ := io.ReadAll(io.LimitReader(pr.Body, 64*1024))
 		_ = pr.Body.Close()
+		if pr.StatusCode >= 500 || pr.StatusCode == http.StatusTooManyRequests {
+			continue
+		}
 
 		var poll struct {
 			Status string `json:"status"`
 			Token  string `json:"token"`
 			Email  string `json:"email"`
 		}
-		_ = json.Unmarshal(pb, &poll)
+		if err := json.Unmarshal(pb, &poll); err != nil {
+			continue
+		}
 		switch poll.Status {
 		case "pending":
 			continue
 		case "approved":
+			if strings.TrimSpace(poll.Token) == "" {
+				return fmt.Errorf("cloud returned approved login without a host token; run `veratheon login` again")
+			}
 			cfg := app.CloudConfig{
 				URL:          base,
 				Token:        poll.Token,
@@ -116,7 +124,6 @@ func cmdLogin(args []string) error {
 			if err := hostcfg.WriteJSON(*configDir, "cloud.json", cfg); err != nil {
 				return fmt.Errorf("save cloud.json: %w", err)
 			}
-			_ = os.Chmod(filepath.Join(*configDir, "cloud.json"), 0o600)
 			slug := pushImmediateHeartbeat(cfg, h, port, tsOrigin)
 			fmt.Printf("Linked %q to %s (%s)\n", h.Name(), base, poll.Email)
 			if slug != "" {
@@ -125,6 +132,9 @@ func cmdLogin(args []string) error {
 			fmt.Printf("Dashboard: %s/app\n", base)
 			return nil
 		default:
+			if poll.Status == "" {
+				return fmt.Errorf("unexpected login poll response (HTTP %d); run `veratheon login` again", pr.StatusCode)
+			}
 			return fmt.Errorf("login code %s; run `veratheon login` again", poll.Status)
 		}
 	}

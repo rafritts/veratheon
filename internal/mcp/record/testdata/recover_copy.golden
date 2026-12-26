@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        library recover  fin_leads as of 2026-11-26 09:02:00 into fin_leads_recovered_20261126_090200
-  where:      area finance
-  changed:    new table fin_leads_recovered_20261126_090200: 3 rows, as fin_leads was at 2026-11-26 09:02:00 (4 recorded changes since then taken back); fin_leads itself is unchanged
-  checked:    row history: complete from then to now: no change of shape, history on · Rules: not checked: a recovery brings rows back as they were then
-  undo:       record op=undo change=c6
-  next:       record op=describe table=fin_leads_recovered_20261126_090200 · record op=history table=fin_leads_recovered_20261126_090200
-────────────────────────────────────────────────

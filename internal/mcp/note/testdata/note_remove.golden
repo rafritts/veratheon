@@ -1,9 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        note remove  general/a  (version 3)
-  where:      area general
-  changed:    removed · hidden from reads, lists and references; every version is kept
-  checked:    Rules: none checked: a removal stores nothing new · references to it: 1 note refers to #general/a (general/b); it now names nothing · sources: none declared
-  recent:     tyrant changed this note 1 minute ago (version 2)
-  undo:       note op=undo path=general/a
-  next:       look at=general/
-────────────────────────────────────────────────

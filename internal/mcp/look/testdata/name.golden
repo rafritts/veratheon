@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        look name  #q3
-  where:      area finance · handle kept by you
-  changed:    #q3 now names lines 2–3 of note finance/q3
-  checked:    shadowing: no note or table is called q3
-  undo:       look op=unname handle=q3
-  next:       look op=resolve ref=#q3 · look at=#q3
-────────────────────────────────────────────────

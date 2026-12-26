@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        issue open  #issues/2  (open, version 1)
-  where:      area issues
-  changed:    opened "Ledger totals for Q3 revenue look wrong"
-  checked:    likely duplicates: #issues/1, opened anyway (duplicate_ok) · Rules: none apply here
-  undo:       issue op=close id=2 as=dropped note=…
-  next:       issue op=read id=2 · issue op=list for=me
-────────────────────────────────────────────────

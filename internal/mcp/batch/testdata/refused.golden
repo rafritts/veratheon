@@ -1,7 +1,0 @@
-refused (not_found): Step 2 of 3 (note op=edit) was refused, so none of the 3 steps were applied. There is no note at general/missing.
-
-batch: nothing was changed
-  1  note op=write: would have applied; rolled back with the rest
-  2  note op=edit: refused
-  3  note op=write: not run
-  fix the refused step and send the batch again, or send continue=true to apply the others without it

@@ -1,5 +1,5 @@
-// Command veratheon is the single-binary Veratheon terminal multiplexer,
-// local SQLite workspace engine, and unified MCP server.
+// Command veratheon is the single-binary Veratheon terminal multiplexer
+// and MCP server.
 package main
 
 import (
@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/rafritts/veratheon/internal/app"
 	"github.com/rafritts/veratheon/internal/mcp/unified"
@@ -53,8 +52,6 @@ func main() {
 		err = cmdLogout(args)
 	case "mcp":
 		err = cmdMCP(args)
-	case "workspace", "ws":
-		err = cmdWorkspace(args)
 	case "tray":
 		err = cmdTray(args)
 	case "version", "-v", "--version":
@@ -77,19 +74,18 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Print(`Veratheon — self-hosted terminal multiplexer, local workspace engine & unified MCP server
+	fmt.Print(`Veratheon — self-hosted terminal multiplexer & MCP server
 
 Usage:
   veratheon serve [--port 8372]     Run the server in the foreground
   veratheon start                   Start the background server (launchd / systemd / daemon)
   veratheon stop                    Stop the background server
   veratheon restart                 Restart the background server
-  veratheon status                  Show server status, reachability, and local workspaces
+  veratheon status                  Show server status and reachability
   veratheon logs [-f] [-n 100]      Show recent server logs
   veratheon login                   Link this host to Veratheon Cloud (veratheon.com)
   veratheon logout                  Unlink this host from Veratheon Cloud
-  veratheon mcp                     Run the unified MCP server over stdio
-  veratheon workspace <cmd>         Manage local SQLite workspaces (init, list, attach, export)
+  veratheon mcp                     Run the multiplexer MCP server over stdio
   veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
   veratheon version                 Print version info
 `)
@@ -149,10 +145,9 @@ func cmdServe(args []string) error {
 		return err
 	}
 
-	// Write agent credential after port is known (for ephemeral port=0, update once bound).
-	tok, err := unified.WriteAgentFile(*configDir, *port)
+	tok, err := unified.GenerateHostToken()
 	if err != nil || tok == "" {
-		return fmt.Errorf("could not write agent.json: %w", err)
+		return fmt.Errorf("could not generate host token: %w", err)
 	}
 	mcpSrv := unified.New(unified.Config{
 		App:       srv,
@@ -160,22 +155,16 @@ func cmdServe(args []string) error {
 		Version:   buildVersion,
 	})
 	srv.SetMCPHandler(mcpSrv)
+	// Write agent.json only once the port is bound and Tailscale preflight passed,
+	// so a failed or duplicate invocation never clobbers a live server's token.
+	srv.SetOnListening(func(boundPort int) {
+		if werr := unified.SaveAgentFile(*configDir, boundPort, tok); werr != nil {
+			log.Printf("warning: could not write agent.json: %v", werr)
+		}
+	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-
-	// If ephemeral port=0 was requested, update agent.json once bound.
-	if *port == 0 {
-		go func() {
-			for i := 0; i < 100; i++ {
-				if p := srv.Port(); p > 0 {
-					_ = hostcfg.WriteJSON(*configDir, "agent.json", unified.AgentCred{Port: p, Token: tok})
-					return
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-		}()
-	}
 
 	return srv.ListenAndServe(ctx)
 }

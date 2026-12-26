@@ -60,12 +60,23 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.wsMu.Lock()
-	tooMany := len(s.wsClients) >= wsMaxClients
+	tooMany := len(s.wsClients)+s.wsPending >= wsMaxClients
+	if !tooMany {
+		s.wsPending++
+	}
 	s.wsMu.Unlock()
 	if tooMany {
 		http.Error(w, "Too many open terminal connections", http.StatusTooManyRequests)
 		return
 	}
+	pending := true
+	defer func() {
+		if pending {
+			s.wsMu.Lock()
+			s.wsPending--
+			s.wsMu.Unlock()
+		}
+	}()
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		InsecureSkipVerify: true, // Origin already strictly validated above.
@@ -82,6 +93,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	client := &wsClient{conn: conn, ctx: ctx}
 	meta := RequestMetaFrom(r)
 	s.wsMu.Lock()
+	s.wsPending--
+	pending = false
 	s.wsClients[client] = struct{}{}
 	s.viewMeta[client] = meta
 	s.wsMu.Unlock()

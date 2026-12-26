@@ -55,14 +55,15 @@ type Tracker struct {
 	tm       *tmux.Client
 	ownedIDs func(context.Context) ([]string, error)
 
-	mu        sync.Mutex
-	sessions  map[string]*sessWatch
-	viewers   map[any]*viewer
-	listeners []func()
-	seq       int
-	stopped   bool
-	ctx       context.Context
-	cancel    context.CancelFunc
+	mu         sync.Mutex
+	ignorePIDs func() map[int]bool
+	sessions   map[string]*sessWatch
+	viewers    map[any]*viewer
+	listeners  []func()
+	seq        int
+	stopped    bool
+	ctx        context.Context
+	cancel     context.CancelFunc
 }
 
 // New starts background session syncing and attention detection.
@@ -85,6 +86,14 @@ func (t *Tracker) OnChange(fn func()) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.listeners = append(t.listeners, fn)
+}
+
+// SetIgnorePIDs registers a provider returning tmux client PIDs (such as browser
+// control attachments) that must not count as live local terminal typing.
+func (t *Tracker) SetIgnorePIDs(fn func() map[int]bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.ignorePIDs = fn
 }
 
 func (t *Tracker) emit() {

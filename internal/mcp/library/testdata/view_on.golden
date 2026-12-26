@@ -1,8 +1,0 @@
-library: view · on=finance/
-  area finance
-  areas (1 of 4):
-    finance · finance/ · tables finance_… — Money.
-  Rules (1 of 1):
-    Rule 1 · on area finance · title: a title
-
-next:   look at=finance/ · library op=describe area=finance

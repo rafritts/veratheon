@@ -424,8 +424,17 @@ export class History {
       }
     }
     if (gen !== this.loadGen) return;
-    if (!page || !Array.isArray(page.lines) || page.lines.length === 0) {
-      if (page && page.hasMore === false) this.hasMore = false;
+    if (!page) {
+      // Transient error: retry shortly if the user is still near the top of scrollback.
+      setTimeout(() => {
+        if (gen === this.loadGen && !this.pinned && this.hasMore && this.scroller.scrollTop < 120) {
+          this.maybeLoadOlder();
+        }
+      }, 1500);
+      return;
+    }
+    if (!Array.isArray(page.lines) || page.lines.length === 0) {
+      if (page.hasMore === false) this.hasMore = false;
       return;
     }
     const htmls = page.lines.map((line) => ansiLineHTML(line, this.palette, this.fg, this.bg));

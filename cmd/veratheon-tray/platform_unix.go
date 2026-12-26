@@ -91,8 +91,16 @@ func (a selfFile) changed() bool {
 	if a.path == "" {
 		return false
 	}
-	b := selfStat()
-	return b.path == a.path && b.mod != 0 && (b.ino != a.ino || b.mod != a.mod) && executable(b.path)
+	st, err := os.Stat(a.path)
+	if err != nil {
+		return false
+	}
+	mod := st.ModTime().UnixNano()
+	var ino uint64
+	if s, ok := st.Sys().(*syscall.Stat_t); ok {
+		ino = uint64(s.Ino)
+	}
+	return mod != 0 && (ino != a.ino || mod != a.mod) && executable(a.path)
 }
 
 func reexec(path string) error {

@@ -337,15 +337,6 @@ func (s *Server) statusBlock(ctx context.Context, sess *sessInfo, list []sessInf
 		rs := s.app.Reach().Get(false)
 		out = append(out, pad("reach")+peers.AgentText(&rs, s.app.Reach().Port()))
 	}
-	if c.HasWorkspace() {
-		wsName := c.WorkspaceSlug
-		if wsName == "" {
-			wsName = c.WorkspaceID
-		}
-		out = append(out, pad("workspace")+wsName+" (attached)")
-	} else {
-		out = append(out, pad("workspace")+"none")
-	}
 	return strings.Join(out, "\n")
 }
 

@@ -77,14 +77,21 @@ export async function POST(req: NextRequest) {
     record.browser_token = browserToken;
   }
 
+  // Update only an existing host row (never upsert/re-insert) so an in-flight
+  // heartbeat cannot resurrect a host deleted via DELETE /api/hosts/[id].
   const { data: host, error } = await admin
     .from('hosts')
-    .upsert(record, { onConflict: 'user_id,host_id' })
+    .update(record)
+    .eq('user_id', tok.user_id)
+    .eq('host_id', tok.host_id)
     .select('host_id, slug, name, color, origin, last_seen_at')
-    .single();
+    .maybeSingle();
 
   if (error) {
     return NextResponse.json({ error: 'Could not update host' }, { status: 500 });
+  }
+  if (!host) {
+    return NextResponse.json({ error: 'Host was removed; run `veratheon login` to re-link' }, { status: 401 });
   }
 
   return NextResponse.json({ ok: true, host });

@@ -1,6 +1,0 @@
-watch op=stale: 0 of 3 notes not changed or read in 1 day · threshold 2026-11-25 10:25 UTC (1 day ago)
-  docs untouched in 1 day: 0 of 0
-  tables untouched in 1 day: 0 of 0
-  areas nobody wrote to in 1 day: 0 of 2
-
-next:   watch op=tree · watch op=health

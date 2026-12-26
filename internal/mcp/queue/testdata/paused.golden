@@ -1,3 +1,0 @@
-refused (queue_paused): Queue research was paused by human just now: "the research budget is spent until Monday". Nothing was taken. Adding still works, and items you hold can still be finished.
-  you have: you hold i1 (lease until 09:30:00 UTC, in 30 min)
-  fix:     queue op=list

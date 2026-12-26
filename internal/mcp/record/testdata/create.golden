@@ -1,9 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        record sql  CREATE TABLE fin_leads (id INTEGER PRIMARY KEY, name TEXT NOT NULL, status TEXT)
-  where:      area finance
-  changed:    creates fin_leads (id INTEGER key, name TEXT required, status TEXT)
-  checked:    Rules: none apply: no rows changed · marked copy: not needed, nothing was dropped
-  undo:       record op=undo change=c1
-  next:       record op=describe table=fin_leads · record op=status table=fin_leads since=2026-11-26T09:00:00.000Z
-  fill in:    record op=describe table=fin_leads description=…  (replace each … or <…> first)
-────────────────────────────────────────────────

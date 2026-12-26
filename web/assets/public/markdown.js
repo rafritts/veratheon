@@ -16,10 +16,13 @@ export const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&
 export function safeHref(raw) {
   const h = String(raw || '').trim().replace(/^<|>$/g, '');
   if (!h) return null;
-  // Control characters and whitespace inside a scheme are a classic bypass: refuse them.
+  // Control characters and whitespace inside a scheme/URL are a classic bypass: refuse them.
   if (/[\u0000-\u001f\u007f]/.test(h)) return null;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h);
-  if (scheme) return /^(https?|mailto)$/i.test(scheme[1]) ? { href: h, external: true } : null;
+  if (scheme) {
+    if (/\s/.test(h)) return null;
+    return /^(https?|mailto)$/i.test(scheme[1]) ? { href: h, external: true } : null;
+  }
   if (h.startsWith('//')) return null;
   if (h.startsWith('#')) return { anchor: h.slice(1) };
   return { path: h.replace(/[?#].*$/, ''), external: false };
@@ -38,7 +41,7 @@ export function slug(s) {
   return String(s).toLowerCase().trim().replace(/<[^>]*>/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s+/g, '-');
 }
 
-const URL_BARE = /\bhttps?:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]]/g;
+const URL_BARE = /\bhttps?:\/\/[^\s\u0000<>"'`]+[^\s\u0000<>"'`.,;:!?)\]]/g;
 
 // Inline Markdown -> HTML. Code spans, links and escapes are lifted out as placeholders
 // first, so nothing inside them is touched by the emphasis rules; then the rest is escaped.

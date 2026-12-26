@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,6 +39,7 @@ type App struct {
 	cfgDir  string
 	home    string
 	base    string
+	port    int
 	client  *Client
 	command []string
 	login   LoginItem
@@ -87,6 +89,7 @@ func run(args []string) int {
 		cfgDir:  cfg,
 		home:    home,
 		base:    base,
+		port:    *port,
 		client:  newClient(base),
 		command: veratheonCommand(os.Getenv, home, bin),
 		login:   LoginItem{Bin: bin, ConfigDir: cfg, Home: home},
@@ -173,7 +176,10 @@ func (a *App) ready() {
 		systray.SetTitle("Veratheon")
 	}
 	a.ui.build(a.click)
-	a.ui.apply(a.model())
+	a.mu.Lock()
+	initModel := a.model()
+	a.mu.Unlock()
+	a.ui.apply(initModel)
 	go func() {
 		for range systray.TrayOpenedCh {
 			a.poke()
@@ -210,9 +216,12 @@ func (a *App) loop() {
 		}
 		if notifyOn && notifySupported {
 			for _, s := range fresh {
-				if err := notify("Veratheon", sessionLabel(s, a.home)+": "+waitWhy(s)); err != nil {
-					a.log.Printf("notification: %v", err)
-				}
+				body := sessionLabel(s, a.home) + ": " + waitWhy(s)
+				go func(msg string) {
+					if err := notify("Veratheon", msg); err != nil {
+						a.log.Printf("notification: %v", err)
+					}
+				}(body)
 			}
 		}
 		if busy == "" && a.self.changed() {
@@ -293,8 +302,12 @@ func (a *App) click(it Item) {
 }
 
 func (a *App) runAction(action string) {
-	a.log.Printf("running: veratheon %s", action)
-	_, code, err := runVeratheon(a.command, action)
+	args := []string{action}
+	if a.port > 0 && (action == "start" || action == "restart") {
+		args = append(args, "--port", strconv.Itoa(a.port))
+	}
+	a.log.Printf("running: veratheon %s", strings.Join(args, " "))
+	_, code, err := runVeratheon(a.command, args...)
 	a.log.Printf("veratheon %s: exit %d%s", action, code, map[bool]string{true: " (" + fmt.Sprint(err) + ")", false: ""}[err != nil])
 	words := resultWords(action, code, err)
 	a.mu.Lock()

@@ -31,7 +31,7 @@ export default async function HomePage() {
             Every agent terminal, one calm surface.
           </h1>
           <p className="mt-4 text-base leading-relaxed text-[var(--dim)] sm:text-lg">
-            Veratheon is a self-hosted terminal multiplexer, local SQLite workspace engine, and unified MCP server compiled into one binary. Run it on your Mac mini, Linux box, or phone over Tailscale — your terminals and keys never leave your hardware.
+            Veratheon is a self-hosted terminal multiplexer and MCP server compiled into one binary. Run it on your Mac mini, Linux box, or phone over Tailscale — your terminals and keys never leave your hardware.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -86,14 +86,14 @@ export default async function HomePage() {
             <Cpu className="h-5 w-5 text-[var(--ok)]" />
             <h2 className="mt-3 text-sm font-semibold text-[var(--text-strong)]">Unified MCP Server</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">
-              One cohesive MCP server over stdio or HTTP: terminal control, owner notifications, and progressive workspace verbs when attached.
+              One cohesive MCP server over stdio or HTTP: terminal control, file/diff display, tap questions, and owner notifications.
             </p>
           </div>
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
             <Lock className="h-5 w-5 text-[var(--warn)]" />
             <h2 className="mt-3 text-sm font-semibold text-[var(--text-strong)]">Zero-Knowledge Privacy</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">
-              Bring your own CLI subscriptions (BYOS/BYOK). Terminal bytes, scrollback, files, and local SQLite workspaces never leave your hosts.
+              Bring your own CLI subscriptions (BYOS/BYOK). Terminal bytes, scrollback, and files never leave your hosts.
             </p>
           </div>
           <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">

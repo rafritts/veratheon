@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { bearerToken, cleanText, randomToken, sha256Hex } from '@/lib/crypto';
-import { checkRateLimit, clientIPKey } from '@/lib/validate';
+import { getMfaStatus } from '@/lib/mfa';
+import { checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,11 @@ function containsSecret(...fields: string[]): boolean {
   return false;
 }
 
-async function resolveCallerUserId(req: NextRequest): Promise<string | null> {
+type CallerAuth =
+  | { ok: true; userId: string; viaBearer: boolean }
+  | { ok: false; status: 401 | 403; error: string };
+
+async function resolveCaller(req: NextRequest): Promise<CallerAuth> {
   const tok = bearerToken(req);
   if (tok) {
     const admin = createAdminClient();
@@ -49,15 +54,22 @@ async function resolveCallerUserId(req: NextRequest): Promise<string | null> {
       .eq('token_hash', sha256Hex(tok))
       .maybeSingle();
     if (hostTok && !hostTok.revoked_at) {
-      return hostTok.user_id;
+      return { ok: true, userId: hostTok.user_id, viaBearer: true };
     }
-    return null;
+    return { ok: false, status: 401, error: 'Authentication required (run `veratheon login`)' };
   }
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  return user?.id ?? null;
+  if (!user) {
+    return { ok: false, status: 401, error: 'Authentication required (run `veratheon login`)' };
+  }
+  const mfa = await getMfaStatus(supabase, user);
+  if (mfa.requiresChallenge) {
+    return { ok: false, status: 403, error: 'Two-factor authentication required' };
+  }
+  return { ok: true, userId: user.id, viaBearer: false };
 }
 
 // GET /api/feedback returns maintainer-acknowledged reports plus the caller's own
@@ -68,10 +80,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
   }
 
-  const userId = await resolveCallerUserId(req);
-  if (!userId) {
-    return NextResponse.json({ error: 'Authentication required (run `veratheon login`)' }, { status: 401 });
+  const caller = await resolveCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
   }
+  const { userId } = caller;
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -97,10 +110,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
   }
 
-  const userId = await resolveCallerUserId(req);
-  if (!userId) {
-    return NextResponse.json({ error: 'Authentication required (run `veratheon login`)' }, { status: 401 });
+  const caller = await resolveCaller(req);
+  if (!caller.ok) {
+    return NextResponse.json({ error: caller.error }, { status: caller.status });
   }
+  if (!caller.viaBearer) {
+    if (!isSameOriginRequest(req)) {
+      return NextResponse.json({ error: 'Cross-origin request refused' }, { status: 403 });
+    }
+    const ct = req.headers.get('content-type') || '';
+    if (!ct.toLowerCase().includes('application/json')) {
+      return NextResponse.json({ error: 'Expected application/json' }, { status: 415 });
+    }
+  }
+  const { userId } = caller;
   if (!checkRateLimit(`fb-user:${userId}`, 30, 3_600_000)) {
     return NextResponse.json({ error: 'Feedback submission limit reached; try again later' }, { status: 429 });
   }

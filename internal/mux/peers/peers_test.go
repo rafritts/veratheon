@@ -62,6 +62,12 @@ func TestParseRelayPath(t *testing.T) {
 	if r := ParseRelayPath("/peer/"+id+"/api/agent/terminal/read", "http"); r != nil {
 		t.Fatalf("agent API must never be relayed: %+v", r)
 	}
+	if r := ParseRelayPath("/peer/"+id+"/api/%61gent/terminal/read", "http"); r != nil {
+		t.Fatalf("percent-encoded agent API must never be relayed: %+v", r)
+	}
+	if r := ParseRelayPath("/peer/"+id+"/api/sessions?url=https://example.com", "http"); r == nil {
+		t.Fatalf("query string with // must not be rejected")
+	}
 	if r := ParseRelayPath("/peer/"+id+"/api/../secret", "http"); r != nil {
 		t.Fatalf("dot segment must be refused: %+v", r)
 	}

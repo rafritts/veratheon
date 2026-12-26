@@ -1,8 +1,0 @@
-watch op=now: 2 callers active · 9 calls · 4 refused · since 2026-11-26 09:55 UTC (30 minutes ago)
-  tyrant        8 calls: 3 reads, 5 writes, 4 refused · last 5 minutes ago
-      touched: ops/incidents (5), ops/runbook (3)
-  human         1 call: 1 write · last 5 minutes ago
-      touched: general/notes (1)
-  reads reach the trail with the next write or within 60 seconds, so the latest minute of reads may not be counted yet
-
-next:   watch op=refusals since=2026-11-26T09:55 · watch op=log since=2026-11-26T09:55

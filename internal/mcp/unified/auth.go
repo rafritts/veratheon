@@ -1,7 +1,6 @@
-// Package unified implements Veratheon's single unified MCP server covering
-// both the terminal multiplexer (6 core verbs) and local Veratheon workspaces
-// (dynamically exposed when a workspace is attached), served over Streamable
-// HTTP (POST /mcp) and bridged over stdio (`veratheon mcp`).
+// Package unified implements Veratheon's terminal multiplexer MCP server
+// covering the 7 core multiplexer verbs, served over Streamable HTTP
+// (POST /mcp) and bridged over stdio (`veratheon mcp`).
 package unified
 
 import (
@@ -12,7 +11,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/rafritts/veratheon/internal/localws"
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon/internal/obs"
 )
@@ -26,15 +24,31 @@ type AgentCred struct {
 	Token string `json:"token"`
 }
 
-// WriteAgentFile creates a fresh random bearer token and writes agent.json.
-func WriteAgentFile(configDir string, port int) (string, error) {
+// GenerateHostToken creates a fresh random bearer token for local MCP access.
+func GenerateHostToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", obs.E(obs.Internal, "generate agent token", err)
 	}
-	tok := base64.RawURLEncoding.EncodeToString(b)
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// SaveAgentFile writes port and tok to agent.json in configDir.
+func SaveAgentFile(configDir string, port int, tok string) error {
 	if err := hostcfg.WriteJSON(configDir, agentCredFile, AgentCred{Port: port, Token: tok}); err != nil {
-		return "", obs.E(obs.Internal, "write agent credential file", err)
+		return obs.E(obs.Internal, "write agent credential file", err)
+	}
+	return nil
+}
+
+// WriteAgentFile creates a fresh random bearer token and writes agent.json.
+func WriteAgentFile(configDir string, port int) (string, error) {
+	tok, err := GenerateHostToken()
+	if err != nil {
+		return "", err
+	}
+	if err := SaveAgentFile(configDir, port, tok); err != nil {
+		return "", err
 	}
 	return tok, nil
 }
@@ -51,24 +65,16 @@ func ReadAgentFile(configDir string) (AgentCred, error) {
 	return c, nil
 }
 
-// Caller holds the resolved identity of an MCP request (both multiplexer session
-// context and optional attached Veratheon workspace).
+// Caller holds the resolved identity of an MCP request (multiplexer session).
 type Caller struct {
-	Session       string
-	Tmux          string
-	Pane          string
-	Client        string
-	WorkspaceSlug string
-	WorkspaceID   string
+	Session string
+	Tmux    string
+	Pane    string
+	Client  string
 }
 
-// HasWorkspace reports whether the caller is attached to a Veratheon workspace.
-func (c Caller) HasWorkspace() bool {
-	return c.WorkspaceID != ""
-}
-
-// ResolveCaller validates bearer authentication and extracts session + workspace context.
-func ResolveCaller(h http.Header, hostToken string, eng *localws.Engine) (Caller, error) {
+// ResolveCaller validates bearer authentication and extracts session context.
+func ResolveCaller(h http.Header, hostToken string) (Caller, error) {
 	rawAuth := strings.TrimSpace(h.Get("Authorization"))
 	bearer := ""
 	if strings.HasPrefix(strings.ToLower(rawAuth), "bearer ") {
@@ -76,24 +82,16 @@ func ResolveCaller(h http.Header, hostToken string, eng *localws.Engine) (Caller
 	}
 
 	c := Caller{
-		Session:       strings.TrimSpace(h.Get("X-Veratheon-Session")),
-		Tmux:          strings.TrimSpace(h.Get("X-Veratheon-Tmux")),
-		Pane:          strings.TrimSpace(h.Get("X-Veratheon-Pane")),
-		Client:        strings.TrimSpace(h.Get("X-Veratheon-Client")),
-		WorkspaceSlug: strings.TrimSpace(h.Get("X-Veratheon-Workspace")),
+		Session: strings.TrimSpace(h.Get("X-Veratheon-Session")),
+		Tmux:    strings.TrimSpace(h.Get("X-Veratheon-Tmux")),
+		Pane:    strings.TrimSpace(h.Get("X-Veratheon-Pane")),
+		Client:  strings.TrimSpace(h.Get("X-Veratheon-Client")),
 	}
 
 	hostOK := hostToken != "" && bearer != "" && subtle.ConstantTimeCompare([]byte(bearer), []byte(hostToken)) == 1
 	if hostOK {
-		if c.WorkspaceSlug != "" && eng != nil {
-			if meta, ok, err := eng.Lookup(c.WorkspaceSlug); err == nil && ok {
-				c.WorkspaceID = meta.ID
-				c.WorkspaceSlug = meta.Slug
-			}
-		}
 		return c, nil
 	}
-
 	if bearer == "" {
 		return Caller{}, obs.E(obs.NoCredential, "Missing Authorization: Bearer token.", nil)
 	}

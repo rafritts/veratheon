@@ -31,15 +31,13 @@ export function RecoveryCodesBox({
   const [confirmed, setConfirmed] = useState(false);
   const plainText = [
     'Veratheon two-factor recovery codes',
-    email ? `Account: ${email}` : '',
+    ...(email ? [`Account: ${email}`] : []),
     `Generated: ${new Date().toISOString()}`,
     '',
     ...codes,
     '',
     'Each code can be used once if you lose access to your authenticator app.',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].join('\n');
 
   function downloadTxt() {
     const blob = new Blob([plainText], { type: 'text/plain;charset=utf-8' });
@@ -108,6 +106,40 @@ export function RecoveryCodesBox({
   );
 }
 
+type EnrollResult = { id: string; qrCode: string; secret: string };
+let inflightEnroll: Promise<EnrollResult> | null = null;
+
+async function beginTotpEnroll(): Promise<EnrollResult> {
+  if (inflightEnroll) return inflightEnroll;
+  inflightEnroll = (async () => {
+    const supabase = createClient();
+    // Clean up any abandoned unverified TOTP factors before creating a fresh enrollment.
+    const { data: listed } = await supabase.auth.mfa.listFactors();
+    const stale = (listed?.all ?? []).filter(
+      (f) => f.factor_type === 'totp' && f.status === 'unverified',
+    );
+    for (const f of stale) {
+      await supabase.auth.mfa.unenroll({ factorId: f.id });
+    }
+    const { data, error: enrollErr } = await supabase.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'Authenticator app',
+      issuer: 'Veratheon',
+    });
+    if (enrollErr || !data) {
+      throw new Error(enrollErr?.message || 'Could not start authenticator setup.');
+    }
+    return {
+      id: data.id,
+      qrCode: normalizeQrDataUri(data.totp.qr_code),
+      secret: data.totp.secret,
+    };
+  })().finally(() => {
+    inflightEnroll = null;
+  });
+  return inflightEnroll;
+}
+
 export function MfaEnrollFlow({
   email,
   onComplete,
@@ -136,29 +168,11 @@ export function MfaEnrollFlow({
       setLoading(true);
       setError('');
       try {
-        const supabase = createClient();
-        // Clean up any abandoned unverified TOTP factors before creating a fresh enrollment.
-        const { data: listed } = await supabase.auth.mfa.listFactors();
-        const stale = (listed?.all ?? []).filter(
-          (f) => f.factor_type === 'totp' && f.status === 'unverified',
-        );
-        for (const f of stale) {
-          await supabase.auth.mfa.unenroll({ factorId: f.id });
-        }
-
-        const { data, error: enrollErr } = await supabase.auth.mfa.enroll({
-          factorType: 'totp',
-          friendlyName: 'Authenticator app',
-          issuer: 'Veratheon',
-        });
+        const res = await beginTotpEnroll();
         if (cancelled) return;
-        if (enrollErr || !data) {
-          setError(enrollErr?.message || 'Could not start authenticator setup.');
-          return;
-        }
-        setFactorId(data.id);
-        setQrCode(normalizeQrDataUri(data.totp.qr_code));
-        setSecret(data.totp.secret);
+        setFactorId(res.id);
+        setQrCode(res.qrCode);
+        setSecret(res.secret);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Could not start authenticator setup.');
@@ -204,7 +218,7 @@ export function MfaEnrollFlow({
           return;
         }
       }
-      onComplete();
+      setError('Two-factor authentication is enabled, but backup recovery codes could not be generated. Open Security settings to generate them now.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification failed.');
     } finally {

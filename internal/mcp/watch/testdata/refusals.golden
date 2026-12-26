@@ -1,7 +1,0 @@
-watch op=refusals: 4 refusals in 1 cluster, 1 caller · since 2026-11-25 10:25 UTC (1 day ago)
-  clusters (1 of 1), most refused first:
-  4× tyrant refused Rule 1 on folder ops/ (title) (rule_broken) · 25 minutes ago
-      the Rule (in force): "Every ops note has a title."
-      see: library op=rule action=list on=ops/
-
-next:   library op=rule action=list on=ops/ · watch op=log outcome=refused since=2026-11-25T10:25 · watch op=declarations

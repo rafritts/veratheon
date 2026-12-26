@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        queue finish  i1, i2, i3  (done) · 4 items passed on to writing · the next takers are shown the results
-  where:      queue research → writing · area queues
-  changed:    i1 taken → done · i4 waiting in writing · i2 taken → done · i5 waiting in writing · i3 taken → done · i6 waiting in writing · i7 waiting in writing
-  checked:    standing: you held it · Rules on the next queue: writing: none apply here · references: 1 not found (#general/research); they stay plain text (i1)
-  undo:       a finished item is not reopened: queue op=requeue id=1 why=… puts it back, and queue op=drop takes back a pass
-  fill in:    queue op=take queue=research request_id=<new>  (replace each … or <…> first)
-────────────────────────────────────────────────

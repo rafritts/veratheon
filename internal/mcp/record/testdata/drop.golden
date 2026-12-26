@@ -1,8 +1,0 @@
-── veratheon ───────────────────────────────────
-  did:        record sql  DROP TABLE fin_leads
-  where:      area finance
-  changed:    drops fin_leads, which had columns (id INTEGER key, name TEXT, status TEXT)
-  checked:    Rules: none apply: no rows changed · marked copy: kept just before this change · fin_leads: gone
-  undo:       library op=recover table=fin_leads at=2026-11-26T09:00:00.000Z
-  next:       record op=tables
-────────────────────────────────────────────────

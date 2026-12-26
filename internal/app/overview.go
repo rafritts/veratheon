@@ -27,25 +27,6 @@ func detectServiceKind() string {
 	return ""
 }
 
-func (s *Server) workspaceSummaries() []map[string]any {
-	if s.engine == nil {
-		return []map[string]any{}
-	}
-	list, err := s.engine.List()
-	if err != nil || len(list) == 0 {
-		return []map[string]any{}
-	}
-	out := make([]map[string]any, 0, len(list))
-	for _, m := range list {
-		out = append(out, map[string]any{
-			"id":   m.ID,
-			"slug": m.Slug,
-			"name": m.Name,
-		})
-	}
-	return out
-}
-
 func (s *Server) buildOverview(ctx context.Context) map[string]any {
 	list, _ := s.sessions.List(ctx, false)
 	reachState := s.reach.Get(false)
@@ -133,10 +114,9 @@ func (s *Server) buildOverview(ctx context.Context) map[string]any {
 				"endpoint": fmt.Sprintf("http://127.0.0.1:%d/mcp", s.Port()),
 			},
 		},
-		"workspaces": s.workspaceSummaries(),
-		"sessions":   sessOut,
-		"devices":    devices,
-		"reach":      reachObj,
+		"sessions": sessOut,
+		"devices":  devices,
+		"reach":    reachObj,
 		"tailscale": map[string]any{
 			"machine": tsMachine,
 		},

@@ -1,9 +1,0 @@
-refused (bad_request): Nothing was loaded: 4 of the file's 5 rows cannot go into fin_t, and a load is all or nothing.
-  fix:     record op=load table=fin_t size="<the corrected file's size in bytes>"  (replace each … or <…> first)
-
-rows refused: 4 (2 of them type mismatches):
-  row 2 (line 3 of the file): NOT NULL constraint failed: fin_t.name
-  row 3 (line 4 of the file): amount wants a number, got "lots"
-  row 4 (line 5 of the file): n wants a whole number, got "4.5x"
-  row 5 (line 6 of the file): UNIQUE constraint failed: fin_t.id
-Row N is the Nth row of data in the file, not counting a header line. Correct those rows in the file, upload it again, and load it.

@@ -1,9 +1,0 @@
-refused (likely_duplicate): This may repeat an active issue, so nothing was opened. If it does, add to that issue with a comment; if this one is different, send the same call again with duplicate_ok=true.
-  missing: #issues/1 holds most of this title: ledger, totals, q3, revenue
-  fix:     issue op=open title="Ledger totals for Q3 revenue look wrong" duplicate_ok=true
-
-It may repeat:
-  #issues/1   open        "Q3 revenue totals disagree with the ledger" · shares ledger, totals, q3, revenue
-
-next:   issue op=read id=1
-fill in: issue op=comment id=1 body=…  (replace each … or <…> first)

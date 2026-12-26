@@ -1,6 +1,0 @@
-take from research: nothing is waiting. Nothing was taken, and nothing was written.
-supply: nothing has ever been added · nobody has said that is all for now (queue op=end), so waiting is reasonable
-wait: with wait=50s a take waits up to 50s for an item, and takes a lapsed lease as it ends.
-
-next:   queue op=list
-fill in: queue op=take queue=research wait=50s request_id=<new>  (replace each … or <…> first)

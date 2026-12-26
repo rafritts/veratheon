@@ -203,6 +203,10 @@ func (t *Tracker) onOutput(sw *sessWatch, pane string, data []byte) {
 
 func (t *Tracker) quietCheck(sw *sessWatch, pane string) {
 	t.mu.Lock()
+	if t.sessions[sw.sid] != sw {
+		t.mu.Unlock()
+		return
+	}
 	p := sw.panes[pane]
 	if p == nil {
 		t.mu.Unlock()
@@ -289,14 +293,19 @@ func (t *Tracker) clientInput(sid string) time.Time {
 	if s := t.sessions[sid]; s != nil {
 		own = s.proc.PID()
 	}
+	ignoreFn := t.ignorePIDs
 	t.mu.Unlock()
+	var ignored map[int]bool
+	if ignoreFn != nil {
+		ignored = ignoreFn()
+	}
 	var latest int64
 	for _, r := range rows {
 		if len(r) < 2 {
 			continue
 		}
 		pid, _ := strconv.Atoi(r[0])
-		if pid == 0 || pid == own {
+		if pid == 0 || pid == own || ignored[pid] {
 			continue
 		}
 		if sec, err := strconv.ParseInt(r[1], 10, 64); err == nil && sec > latest {

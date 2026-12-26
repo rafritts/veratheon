@@ -94,15 +94,7 @@ func (s *Server) feedbackEndpoint() (endpoint string, hostToken string, enabled 
 	if s.feedbackURL == "off" {
 		return "", "", false
 	}
-	var cloudCfg app.CloudConfig
-	cloudOK := false
-	if cfg, ok := app.LoadCloudConfig(s.app.ConfigDir()); ok {
-		cloudCfg = cfg
-		cloudOK = true
-		if s.feedbackURL == "" {
-			return strings.TrimRight(cfg.URL, "/") + "/api/feedback", cfg.Token, true
-		}
-	}
+	cloudCfg, cloudOK := app.LoadCloudConfig(s.app.ConfigDir())
 	if s.feedbackURL != "" {
 		ep := strings.TrimRight(s.feedbackURL, "/")
 		if cloudOK && sameOriginURL(ep, cloudCfg.URL) {
@@ -120,15 +112,14 @@ func (s *Server) feedbackEndpoint() (endpoint string, hostToken string, enabled 
 		}
 		return ep, hostToken, true
 	}
+	if cloudOK {
+		return strings.TrimRight(cloudCfg.URL, "/") + "/api/feedback", cloudCfg.Token, true
+	}
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("VERATHEON_CLOUD_URL")), "/")
 	if base == "" {
 		base = app.DefaultCloudURL
 	}
-	ep := base + "/api/feedback"
-	if cloudOK && sameOriginURL(ep, cloudCfg.URL) {
-		hostToken = cloudCfg.Token
-	}
-	return ep, hostToken, true
+	return base + "/api/feedback", "", true
 }
 
 func (s *Server) feedbackHTTPClient(timeout time.Duration) *http.Client {
@@ -375,6 +366,11 @@ func mergeFeedbackLists(primary, secondary []FeedbackReport) []FeedbackReport {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
+		ti, oki := parseTime(out[i].CreatedAt)
+		tj, okj := parseTime(out[j].CreatedAt)
+		if oki && okj {
+			return ti.After(tj)
+		}
 		return out[i].CreatedAt > out[j].CreatedAt
 	})
 	if len(out) > 50 {
@@ -461,14 +457,21 @@ func formatFeedbackList(reports []FeedbackReport, heading string) string {
 	return b.String()
 }
 
+func parseTime(raw string) (time.Time, bool) {
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return t, true
+	}
+	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return t, true
+	}
+	return time.Time{}, false
+}
+
 func formatWhen(raw string) string {
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		if t2, err2 := time.Parse(time.RFC3339Nano, raw); err2 == nil {
-			t = t2
-		} else {
-			return raw
-		}
+	t, ok := parseTime(raw)
+	if !ok {
+		clean, _ := agenthub.CleanText(raw, 40, false)
+		return clean
 	}
 	utc := t.UTC().Format("2006-01-02 15:04 UTC")
 	d := time.Since(t)

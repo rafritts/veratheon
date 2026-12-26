@@ -11,7 +11,7 @@ import (
 	"github.com/rafritts/veratheon/internal/obs"
 )
 
-const showHelp = `show — put files, diffs, git changes, folders, terminal output, or workspace refs on the owner's device.
+const showHelp = `show — put files, diffs, git changes, folders, or terminal output on the owner's device.
 Ops:
   file     — open a file (path, line?, end_line?, mode?=view|edit|source, session?, device?)
   diff     — open git diff of a changed file (path, session?, device?)
@@ -19,7 +19,6 @@ Ops:
   folder   — browse a folder (path?, session?, device?)
   output   — scroll terminal (to=bottom OR find=<text>, session?, device?)
   text     — open plain-text scrollback view (session?, device?)
-  ref      — resolve and show a workspace #ref on the owner's device (ref, session?, device?)
   close    — close the side/sheet panel (session?, device?)`
 
 func (s *Server) handleShow(ctx context.Context, c Caller, op string, args map[string]any) (string, bool, error) {
@@ -214,15 +213,12 @@ func (s *Server) handleShow(ctx context.Context, c Caller, op string, args map[s
 		cmd = map[string]any{"kind": "text"}
 		what = "opened the plain-text view"
 
-	case "ref":
-		return s.handleShowRef(ctx, c, args, sess, own, who, v)
-
 	case "close":
 		cmd = map[string]any{"kind": "close"}
 		what = "closed the panel"
 
 	default:
-		return "", false, obs.E(obs.BadRequest, fmt.Sprintf("show has no op %q. Valid ops: file, diff, changes, folder, output, text, ref, close, help.", op), nil)
+		return "", false, obs.E(obs.BadRequest, fmt.Sprintf("show has no op %q. Valid ops: file, diff, changes, folder, output, text, close, help.", op), nil)
 	}
 
 	if v == nil {
@@ -263,31 +259,4 @@ func (s *Server) handleShow(ctx context.Context, c Caller, op string, args map[s
 		suffix = " " + done + "."
 	}
 	return s.withFreshStatus(ctx, fmt.Sprintf("%s on %s.%s", capWhat, v.Name, suffix), own, sess, c), true, nil
-}
-
-func (s *Server) handleShowRef(ctx context.Context, c Caller, args map[string]any, sess, own *sessInfo, who string, v *agenthub.View) (string, bool, error) {
-	ref := strings.TrimSpace(strArg(args, "ref"))
-	if ref == "" {
-		return "", false, obs.E(obs.BadRequest, "show op=ref needs ref (e.g. show op=ref ref=\"general/plan.md\" or ref=\"#issues/1\").", nil)
-	}
-	if !c.HasWorkspace() || s.app.Engine() == nil {
-		return "", false, obs.E(obs.NotFound, "No Veratheon workspace is attached to this session. Initialize one with `veratheon workspace init <slug>` and set VERATHEON_WORKSPACE=<slug>.", nil)
-	}
-	previewTxt, err := s.resolveWorkspaceRef(ctx, c, ref)
-	if err != nil {
-		return "", false, err
-	}
-	previewTxt = trunc(previewTxt, 4000)
-	if cleaned, ok := agenthub.CleanText(previewTxt, 4000, true); ok && cleaned != "" {
-		previewTxt = cleaned
-	}
-	if v == nil {
-		return "", false, obs.E(obs.Conflict, fmt.Sprintf("Resolved %s, but no device has this session open.\n\n%s", ref, previewTxt), nil)
-	}
-	label := fmt.Sprintf("Workspace %s: %s", c.WorkspaceSlug, ref)
-	if _, err := s.onDevice(ctx, v, "link", map[string]any{"copy": previewTxt, "label": trunc(label, 80)}, byMap(who, "shared "+ref)); err != nil {
-		return "", false, err
-	}
-	s.app.Hub().Note(who, sess.Name, fmt.Sprintf("showed workspace ref %s on %s", ref, v.Name))
-	return s.withFreshStatus(ctx, fmt.Sprintf("Sent workspace item %s to %s.", ref, v.Name), own, sess, c), true, nil
 }

@@ -1,5 +1,5 @@
-// Package app wires the Veratheon terminal multiplexer, local workspace engine,
-// Tailscale reachability, and unified MCP endpoint into one HTTP/WS server.
+// Package app wires the Veratheon terminal multiplexer, Tailscale reachability,
+// and multiplexer MCP endpoint into one HTTP/WS server.
 package app
 
 import (
@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/rafritts/veratheon/internal/localws"
 	"github.com/rafritts/veratheon/internal/mux/agenthub"
 	"github.com/rafritts/veratheon/internal/mux/attention"
 	"github.com/rafritts/veratheon/internal/mux/control"
@@ -52,12 +52,11 @@ type Config struct {
 	PushAllowHTTP      bool
 	PushContact        string
 	Build              BuildInfo
-	DisableLocalWS     bool
 	SkipTailscaleCheck bool
 	Logf               func(string, ...any)
 }
 
-// Server is the unified Veratheon HTTP, WebSocket, workspace, and MCP server.
+// Server is the Veratheon HTTP, WebSocket, and multiplexer MCP server.
 type Server struct {
 	cfg       Config
 	startedAt int64
@@ -80,19 +79,21 @@ type Server struct {
 	peers     *peers.Manager
 	reach     *peers.ReachTracker
 	presence  *Presence
-	engine    *localws.Engine
 
 	publicFS fs.FS
 	iconsFS  fs.FS
 	vendorFS fs.FS
 
-	mu         sync.Mutex
-	boundPort  int
-	httpSrv    *http.Server
-	mcpHandler http.Handler
-	tsBin      string
+	mu          sync.Mutex
+	boundPort   int
+	httpSrv     *http.Server
+	reqCancel   context.CancelFunc
+	onListening func(int)
+	mcpHandler  http.Handler
+	tsBin       string
 
 	wsMu      sync.Mutex
+	wsPending int
 	wsClients map[*wsClient]struct{}
 	viewMeta  map[*wsClient]RequestMeta
 	ctrlPIDs  map[int]bool
@@ -213,14 +214,15 @@ func New(cfg Config) (*Server, error) {
 		ownFontFiles: map[string]string{},
 	}
 
-	var storeRef *sessions.Store
+	var storeRef atomic.Pointer[sessions.Store]
 	s.attention = attention.New(tm, func(ctx context.Context) ([]string, error) {
-		if storeRef == nil {
+		st := storeRef.Load()
+		if st == nil {
 			return nil, nil
 		}
-		return storeRef.OwnedIDs(ctx)
+		return st.OwnedIDs(ctx)
 	})
-	storeRef = sessions.NewStore(sessions.Config{
+	st := sessions.NewStore(sessions.Config{
 		Tmux:       tm,
 		Tag:        cfg.Tag,
 		Home:       home,
@@ -228,7 +230,8 @@ func New(cfg Config) (*Server, error) {
 		Attention:  s.attention,
 		Hub:        hub,
 	})
-	s.sessions = storeRef
+	storeRef.Store(st)
+	s.sessions = st
 
 	tsBin, askMach := peers.MachineTailscaleBin()
 	if cfg.HasFixed {
@@ -270,20 +273,13 @@ func New(cfg Config) (*Server, error) {
 		AskMach: askMach,
 	})
 
+	s.attention.SetIgnorePIDs(s.ControlPIDs)
 	s.attention.OnChange(func() {
 		s.sessions.InvalidateCache()
 		s.broadcastAttention()
 		go s.announceAttention()
 	})
 	go s.images.Prune()
-
-	if !cfg.DisableLocalWS {
-		eng, err := localws.Open(cfg.ConfigDir)
-		if err != nil {
-			return nil, fmt.Errorf("local workspace engine: %w", err)
-		}
-		s.engine = eng
-	}
 	return s, nil
 }
 
@@ -291,6 +287,13 @@ func New(cfg Config) (*Server, error) {
 func (s *Server) SetMCPHandler(h http.Handler) {
 	s.mu.Lock()
 	s.mcpHandler = h
+	s.mu.Unlock()
+}
+
+// SetOnListening registers a callback invoked with the bound port right before Serve starts.
+func (s *Server) SetOnListening(fn func(int)) {
+	s.mu.Lock()
+	s.onListening = fn
 	s.mu.Unlock()
 }
 
@@ -313,7 +316,6 @@ func (s *Server) Host() *hostcfg.Host           { return s.host }
 func (s *Server) Peers() *peers.Manager         { return s.peers }
 func (s *Server) Reach() *peers.ReachTracker    { return s.reach }
 func (s *Server) Tmux() *tmux.Client            { return s.tmux }
-func (s *Server) Engine() *localws.Engine       { return s.engine }
 func (s *Server) ConfigDir() string             { return s.cfg.ConfigDir }
 func (s *Server) HomeDir() string               { return s.home }
 func (s *Server) BuildInfo() BuildInfo          { return s.cfg.Build }
@@ -360,15 +362,23 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.hostNames.Start()
 	s.peers.Start()
 
+	reqCtx, reqCancel := context.WithCancel(ctx)
 	s.mu.Lock()
 	s.boundPort = port
+	s.reqCancel = reqCancel
 	s.httpSrv = &http.Server{
 		Handler:           s,
+		BaseContext:       func(net.Listener) context.Context { return reqCtx },
 		ReadHeaderTimeout: 15 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
 	srv := s.httpSrv
+	onListening := s.onListening
 	s.mu.Unlock()
+
+	if onListening != nil {
+		onListening(port)
+	}
 
 	if tsOrigin != "" {
 		s.logf("veratheon listening on http://127.0.0.1:%d (tailscale: %s, tmux: %s)", port, tsOrigin, s.tmux.Bin)
@@ -387,6 +397,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		if err == http.ErrServerClosed {
 			return nil
 		}
+		s.Close()
 		return err
 	}
 }
@@ -399,7 +410,13 @@ func (s *Server) Close() {
 
 	s.mu.Lock()
 	srv := s.httpSrv
+	reqCancel := s.reqCancel
+	s.reqCancel = nil
 	s.mu.Unlock()
+
+	if reqCancel != nil {
+		reqCancel()
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -407,9 +424,6 @@ func (s *Server) Close() {
 	s.closeAllWS()
 	if srv != nil {
 		_ = srv.Shutdown(ctx)
-	}
-	if s.engine != nil {
-		_ = s.engine.Close(ctx)
 	}
 }
 

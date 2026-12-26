@@ -28,7 +28,7 @@ export function validateTailscaleOrigin(raw: string): string | null {
     const p = Number(parsed.port);
     if (!Number.isInteger(p) || p < 1 || p > 65535) return null;
   }
-  return parsed.origin;
+  return `https://${host}${parsed.port ? `:${parsed.port}` : ''}`;
 }
 
 export function validateBrowserToken(raw: string): boolean {
@@ -46,6 +46,7 @@ export function sanitizeNextPath(raw: string | null | undefined, fallback = '/ap
   try {
     const parsed = new URL(raw, 'https://veratheon.invalid');
     if (parsed.origin !== 'https://veratheon.invalid') return fallback;
+    if (parsed.pathname === '/auth' || parsed.pathname.startsWith('/auth/')) return fallback;
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return fallback;

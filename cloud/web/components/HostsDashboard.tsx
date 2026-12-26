@@ -34,10 +34,13 @@ const COLOR_HEX: Record<string, string> = {
   pink: '#ff92c8',
 };
 
-function seenAgo(iso: string): { label: string; online: boolean } {
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+function seenAgo(iso: string, nowMs: number | null): { label: string; online: boolean } {
+  if (nowMs === null) {
+    return { label: iso.slice(0, 10), online: false };
+  }
+  const diffSec = Math.max(0, Math.floor((nowMs - new Date(iso).getTime()) / 1000));
   const online = diffSec < 180;
-  if (diffSec < 45) return { label: 'just now', online };
+  if (diffSec < 60) return { label: 'just now', online };
   if (diffSec < 3600) return { label: `${Math.floor(diffSec / 60)}m ago`, online };
   if (diffSec < 86400) return { label: `${Math.floor(diffSec / 3600)}h ago`, online };
   return { label: `${Math.floor(diffSec / 86400)}d ago`, online };
@@ -55,19 +58,33 @@ export function HostsDashboard({
   const router = useRouter();
   const [hosts, setHosts] = useState<HostRow[]>(initialHosts);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string>('');
+  const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
     setHosts(initialHosts);
   }, [initialHosts]);
 
+  useEffect(() => {
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
   async function removeHost(id: string, name: string) {
     if (!confirm(`Remove ${name} from your Veratheon dashboard? (Your machine keeps running locally.)`)) return;
     setBusyId(id);
+    setErrMsg('');
     try {
       const res = await fetch(`/api/hosts/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (res.ok) {
         setHosts((prev) => prev.filter((h) => h.id !== id));
+      } else {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrMsg(body.error || `Could not remove ${name} (HTTP ${res.status}).`);
       }
+    } catch {
+      setErrMsg(`Could not reach server to remove ${name}.`);
     } finally {
       setBusyId(null);
     }
@@ -105,6 +122,12 @@ export function HostsDashboard({
         </div>
       </div>
 
+      {errMsg && (
+        <p className="mb-4 rounded-md border border-[var(--bad)]/40 bg-[var(--bad)]/10 px-3.5 py-2.5 text-xs text-[var(--bad)]">
+          {errMsg}
+        </p>
+      )}
+
       {hosts.length === 0 ? (
         <section className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-6">
           <div className="flex items-start gap-3">
@@ -124,7 +147,7 @@ export function HostsDashboard({
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {hosts.map((h) => {
-            const { label, online } = seenAgo(h.last_seen_at);
+            const { label, online } = seenAgo(h.last_seen_at, nowMs);
             const safeOrigin = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?$/i.test(h.origin || '')
               ? h.origin
               : '';

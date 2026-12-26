@@ -126,6 +126,10 @@ func (a *Attachment) sendKeysPrefix() string {
 }
 
 func (a *Attachment) sendHex(buf []byte) {
+	a.sendHexTo("", buf)
+}
+
+func (a *Attachment) sendHexTo(target string, buf []byte) {
 	if len(buf) == 0 {
 		return
 	}
@@ -133,7 +137,11 @@ func (a *Attachment) sendHex(buf []byte) {
 	for i, b := range buf {
 		parts[i] = fmt.Sprintf("%02x", b)
 	}
-	a.command([]string{fmt.Sprintf("send-keys %s-H %s", a.sendKeysPrefix(), strings.Join(parts, " "))}, nil)
+	tflag := ""
+	if target != "" {
+		tflag = "-t " + target + " "
+	}
+	a.command([]string{fmt.Sprintf("send-keys %s%s-H %s", a.sendKeysPrefix(), tflag, strings.Join(parts, " "))}, nil)
 }
 
 func (a *Attachment) writeBytes(buf []byte) {
@@ -143,14 +151,33 @@ func (a *Attachment) writeBytes(buf []byte) {
 }
 
 func (a *Attachment) writeText(text string) {
+	a.writeTextTo("", text)
+}
+
+func (a *Attachment) writeTextTo(target, text string) {
 	k := a.sendKeysPrefix()
+	tflag := ""
+	if target != "" {
+		tflag = "-t " + target + " "
+	}
 	for _, p := range input.PlanText(text, 1024, 1000) {
 		if len(p.Hex) > 0 {
-			a.sendHex(p.Hex)
+			a.sendHexTo(target, p.Hex)
 			continue
 		}
 		escaped := strings.ReplaceAll(p.Text, `'`, `'"'"'`)
-		a.command([]string{fmt.Sprintf("send-keys %s-l -- '%s'", k, escaped)}, nil)
+		a.command([]string{fmt.Sprintf("send-keys %s%s-l -- '%s'", k, tflag, escaped)}, nil)
+	}
+}
+
+func (a *Attachment) sleepCtx(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-a.ctx.Done():
+		return false
+	case <-t.C:
+		return true
 	}
 }
 
@@ -170,9 +197,11 @@ func (a *Attachment) doSend(text string, enter bool) {
 		return
 	}
 	if !strings.Contains(text, "\n") {
-		a.writeText(text)
+		a.writeTextTo(vp, text)
 		if enter {
-			time.Sleep(30 * time.Millisecond)
+			if !a.sleepCtx(30 * time.Millisecond) {
+				return
+			}
 			a.command([]string{fmt.Sprintf("send-keys -t %s Enter", vp)}, nil)
 		}
 		return
@@ -183,9 +212,15 @@ func (a *Attachment) doSend(text string, enter bool) {
 	if _, err := a.cfg.Tmux.Run(a.ctx, []string{"load-buffer", "-b", bufName, "-"}, tmux.RunOpts{Input: text}); err != nil {
 		return
 	}
-	<-a.command([]string{fmt.Sprintf("paste-buffer -p -d -b %s -t %s", bufName, vp)}, nil)
+	res := <-a.command([]string{fmt.Sprintf("paste-buffer -p -d -b %s -t %s", bufName, vp)}, nil)
+	if len(res) == 0 || !res[0].ok {
+		a.command([]string{fmt.Sprintf("delete-buffer -b %s", bufName)}, nil)
+		return
+	}
 	if enter {
-		time.Sleep(50 * time.Millisecond)
+		if !a.sleepCtx(50 * time.Millisecond) {
+			return
+		}
 		a.command([]string{fmt.Sprintf("send-keys -t %s Enter", vp)}, nil)
 	}
 }
@@ -334,6 +369,7 @@ func (a *Attachment) End(reason string) {
 	a.groups = nil
 	a.mu.Unlock()
 
+	a.tf.Reset()
 	a.dropOutput()
 	a.cancel()
 	a.cfg.Sizes.Leave(a.cfg.SID, a.me)
