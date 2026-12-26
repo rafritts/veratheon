@@ -10,7 +10,6 @@
 - **`Makefile` verification gaps** — `make check` does not run `-race`, does not verify `cloud/web/public/mux` & `mux-template.ts` sync drift against `web/assets/`, and `make build` unconditionally builds `veratheon-tray` even on headless Linux servers (no `build-server` target).
 - **`scripts/install.sh` gaps** — Does not check `tmux -V >= 3.4`; skips `make build` if only `bin/veratheon` exists (then fails copying `bin/vthlog`); Linux systemd unit lacks `StandardOutput`/`StandardError` redirection to `~/.veratheon/server.log` (breaking `veratheon logs`) and never runs `systemctl --user enable`; macOS plist write is non-atomic and doesn't reload an already-loaded agent on upgrade.
 - **Structured observability (`internal/obs` + `vthlog`) unwired** — `obs.Init` and `obs.Begin` are never called in `cmd/veratheon` or `internal/app`; workspace packages emit raw JSON to stdout while `make logs` (`vthlog errors`) looks for nonexistent `var/log/app.jsonl`.
-- **`Dockerfile` overhaul — *(Deferred)*** — Currently uses `golang:1.24` (needs `1.27.4`), `debian:bookworm-slim` (`tmux 3.3a`, needs `3.4+`), lacks Tailscale, omits `-ldflags`, and `ListenAndServe` hardcodes `127.0.0.1` (unreachable via `EXPOSE 8372`). Holding off until we decide container deployment architecture.
 
 ## Local Workspace Engine & MCP
 

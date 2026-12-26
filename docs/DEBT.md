@@ -6,7 +6,6 @@
 
 ## Intentional / Deferred Decisions
 
-- **Container deployment (`Dockerfile`)** — Intentionally deferred for now. When we revisit containerized Veratheon, we will need to bump Go (`1.27+`), source `tmux 3.4+`, decide how Tailscale or reverse-proxy mode works in containers, add an explicit bind-address option (currently hardcoded `127.0.0.1`), and pass build `-ldflags`.
 - **Stateless Streamable HTTP MCP (`Stateless: true`)** — Chosen for simplicity on `POST /mcp`, which means direct HTTP clients (unlike `veratheon mcp` stdio) lose `clientInfo.name` after `initialize`. Revisit if direct HTTP MCP clients become primary.
 - **Per-isolate in-memory rate limiting on Veratheon Cloud** — Lightweight `Map` in `cloud/web/lib/validate.ts` was chosen to avoid external KV/Redis infra early on. Needs migration to Postgres or Upstash KV before scaling or hardening MFA recovery against distributed brute force (see `SECURITY.md` SEC-005).
 - **Cloud static mux shell sync (`scripts/sync-cloud-mux.mjs`)** — Copying `web/assets/` into `cloud/web/public/mux` + `lib/mux-template.ts` keeps local Go zero-dependency and Vercel deploys simple, but relies on regex rewriting (`sync-cloud-mux.mjs:114` only matches double-quoted `svg|png|ico|js|css`) and manual `make sync-cloud`. Needs a CI drift check and cleaner asset manifest rewriting.
