@@ -176,10 +176,26 @@ func (a *App) ready() {
 		systray.SetTitle("Veratheon")
 	}
 	a.ui.build(a.click)
+	// Read initial live status before first apply so the tray never flashes
+	// "Veratheon is not running" when Veratheon is already up (and never snapshots
+	// stale "stopped" state into Linux D-Bus StatusNotifierItem properties).
+	snap := a.client.Read()
 	a.mu.Lock()
+	a.snap = snap
+	if snap.Answered {
+		a.prevWaiting = waitingSet(snap)
+	}
 	initModel := a.model()
 	a.mu.Unlock()
 	a.ui.apply(initModel)
+	if snap.Answered {
+		a.log.Printf("veratheon answers")
+	}
+	if runtime.GOOS == "linux" {
+		// fyne.io/systray assigns instance.props after ready() returns; re-push icon
+		// and tooltip once D-Bus properties are exported so early transitions aren't dropped.
+		time.AfterFunc(500*time.Millisecond, a.ui.reapplyIconTooltip)
+	}
 	go func() {
 		for range systray.TrayOpenedCh {
 			a.poke()

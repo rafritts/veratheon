@@ -62,6 +62,22 @@ func (u *trayUI) build(onClick func(Item)) {
 	}
 }
 
+func (u *trayUI) reapplyIconTooltip() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.icon != "" {
+		tpl, reg := iconBytes(runtime.GOOS, u.icon)
+		if tpl != nil {
+			systray.SetTemplateIcon(tpl, reg)
+		} else {
+			systray.SetIcon(reg)
+		}
+	}
+	if u.tooltip != "" {
+		systray.SetTooltip(u.tooltip)
+	}
+}
+
 func (u *trayUI) apply(m Model) {
 	u.mu.Lock()
 	defer u.mu.Unlock()

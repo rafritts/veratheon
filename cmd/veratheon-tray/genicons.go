@@ -143,6 +143,15 @@ func renderIcon(mono bool, state string) *image.NRGBA {
 			outA := clamp8(avgA * 255.0)
 			if mono {
 				outR, outG, outB = 0, 0, 0
+			} else {
+				// fyne.io/systray on Linux reads low bytes of premultiplied 16-bit RGBA()
+				// channels (byte(r) instead of byte(r>>8)), which corrupts semi-transparent
+				// pixels (0 < A < 255). Keep color icons strictly binary alpha (0 or 255)
+				// so R*0x101 has identical high and low bytes.
+				if avgA < 0.5 {
+					continue
+				}
+				outA = 255
 			}
 			img.SetNRGBA(px, py, color.NRGBA{R: outR, G: outG, B: outB, A: outA})
 		}
@@ -215,12 +224,12 @@ func samplePixel(x, y float64, mono, dot, slash, stopped bool) (r, g, b, a float
 	}
 
 	// Color icon (Linux / non-template fallback):
-	// Crisp 1px dark border around the 3:2 flag so cream/gunmetal edges hold on any panel.
+	// Crisp 1px opaque border around the 3:2 flag so cream/gunmetal edges hold on any panel.
 	if sdf >= -1.0 {
 		if stopped {
-			return 0x45 / 255.0, 0x45 / 255.0, 0x45 / 255.0, 0.75
+			return 0x4A / 255.0, 0x4A / 255.0, 0x4A / 255.0, 1.0
 		}
-		return 0x1A / 255.0, 0x1A / 255.0, 0x1A / 255.0, 0.72
+		return 0x24 / 255.0, 0x24 / 255.0, 0x24 / 255.0, 1.0
 	}
 
 	// Pick stripe index 0..4 from the exact slanted seams.
@@ -234,12 +243,14 @@ func samplePixel(x, y float64, mono, dot, slash, stopped bool) (r, g, b, a float
 	c := stripeColors[idx]
 	cr, cg, cb := float64(c.R)/255.0, float64(c.G)/255.0, float64(c.B)/255.0
 	if stopped {
-		// Desaturate and fade when stopped.
+		// Muted opaque greyscale tint so stopped reads clearly on dark and light Linux panels
+		// without semi-transparent pixels triggering systray's low-byte color corruption.
 		lum := 0.299*cr + 0.587*cg + 0.114*cb
-		cr = 0.25*cr + 0.75*lum
-		cg = 0.25*cg + 0.75*lum
-		cb = 0.25*cb + 0.75*lum
-		return cr, cg, cb, 0.60
+		muted := 0.45*lum + 0.22
+		cr = 0.12*cr + 0.88*muted
+		cg = 0.12*cg + 0.88*muted
+		cb = 0.12*cb + 0.88*muted
+		return cr, cg, cb, 1.0
 	}
 	return cr, cg, cb, 1.0
 }
