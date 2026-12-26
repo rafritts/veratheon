@@ -89,7 +89,9 @@ jobs:
 
   build-macos:
     needs: verify
-    runs-on: macos-latest
+    # macOS arm64 runners frequently hit hosted capacity timeouts; macos-15-intel builds both
+    # darwin/arm64 and darwin/amd64 (including CGO veratheon-tray) cleanly via Xcode clang.
+    runs-on: macos-15-intel
     permissions:
       contents: read
     steps:
