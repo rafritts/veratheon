@@ -284,7 +284,6 @@ func New(cfg Config) (*Server, error) {
 		s.broadcastAttention()
 		go s.announceAttention()
 	})
-	go s.images.Prune()
 	return s, nil
 }
 
@@ -386,6 +385,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	s.sessions.ReleaseStaleSizes(ctx)
 	s.hostNames.Start()
 	s.peers.Start()
+	go s.images.Prune()
 
 	reqCtx, reqCancel := context.WithCancel(ctx)
 	s.mu.Lock()

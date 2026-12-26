@@ -81,7 +81,11 @@ func (im *Images) ensureDir() (string, error) {
 
 // Prune removes old pasted images beyond imageKeep or imageMaxCount.
 func (im *Images) Prune() {
-	base, err := im.ensureDir()
+	st, err := os.Lstat(im.dir)
+	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
+		return
+	}
+	base, err := filepath.EvalSymlinks(im.dir)
 	if err != nil {
 		return
 	}
