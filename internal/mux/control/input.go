@@ -371,7 +371,7 @@ func (a *Attachment) End(reason string) {
 
 	a.tf.Reset()
 	a.cancel()
-	a.dropOutput()
+	a.closeOutput()
 	a.cfg.Sizes.Leave(a.cfg.SID, a.me)
 	for _, g := range groups {
 		g.done <- nil

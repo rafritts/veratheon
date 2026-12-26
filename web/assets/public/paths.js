@@ -9,10 +9,11 @@ const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`)\]]+/gi;
 const CH = String.raw`[\p{L}\p{N}_.@+\-]`;
 const PATH_RE = new RegExp(String.raw`(?<![\p{L}\p{N}_.\/~@+\-])((?:~|\.{1,2})?\/?(?:${CH}+\/)*${CH}*)(?::(\d{1,7})(?::(\d{1,5}))?)?`, 'gu');
 
-export const EXTENSIONS = new Set(('c cc cpp cxx h hh hpp cs go rs java kt kts scala swift m mm py pyi rb php pl lua r jl dart ex exs erl hs ml clj el vim ' +
+export const EXTENSIONS = new Set(('c cc cpp cxx h hh hpp cs go rs java kt kts scala swift m mm py pyi rb php pl lua r jl dart ex exs erl hs ml clj el vim zig ' +
   'js mjs cjs jsx ts mts cts tsx vue svelte astro css scss sass less html htm xml svg json jsonc json5 yaml yml toml ini cfg conf env properties ' +
   'md markdown mdx rst adoc txt text log csv tsv sql graphql gql proto sh bash zsh fish ps1 bat cmd mk cmake gradle tf hcl nix lock ' +
-  'diff patch png jpg jpeg gif webp bmp ico pdf ipynb dockerfile makefile').split(' '));
+  'diff patch png jpg jpeg gif webp bmp ico avif heic tif tiff exr hdr pdf ipynb dockerfile makefile ' +
+  'blend glb gltf obj fbx stl usd usda usdc mp4 mov webm wav mp3 sqlite db parquet wasm').split(' '));
 
 const BARE_NAMES = new Set(['Makefile', 'Dockerfile', 'README', 'LICENSE', 'CHANGELOG', 'Gemfile', 'Rakefile', 'Procfile', 'Justfile', 'Containerfile']);
 

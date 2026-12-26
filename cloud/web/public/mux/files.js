@@ -12,7 +12,8 @@
 
 import { renderMarkdown, escapeHtml } from './markdown.js';
 import { diffLines, hunks } from './linediff.js';
-import { findPaths, docLinkPath } from './paths.js';
+import { docLinkPath } from './paths.js';
+import { scanScreenPaths } from './wrap-links.js';
 import { createSheet } from './sheets.js';
 import { ask } from './ask.js';
 import { narrowMq, store, toastIn } from './ui.js';
@@ -1261,53 +1262,76 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
 
   async function check(sid, paths) {
     const want = [...new Set(paths)].filter((p) => lookup(sid, p) === undefined).slice(0, 100);
-    if (!want.length) return;
+    if (!want.length) return false;
     const r = await postJSON(filesUrl(sid, 'check'), { paths: want }, sid);
-    if (!r.ok) return;
+    if (!r.ok) return false;
     const now = Date.now();
     want.forEach((p, i) => known.set(keyFor(sid, p), { type: r.data.results[i]?.type || null, path: r.data.results[i]?.path, at: now }));
     if (known.size > 5000) for (const k of [...known.keys()].slice(0, 2500)) known.delete(k);
+    return true;
   }
 
-  // Ask about the paths on screen, a little after output settles, one request at a time.
+  // Ask about the paths on screen, a little after output or resize settles, one request at a time.
   let scanTimer = 0;
-  function watchTerminal(term, currentSid) {
+  let onCheckedCb = null;
+  function watchTerminal(term, currentSid, { onChecked } = {}) {
+    onCheckedCb = onChecked || null;
     const scan = async () => {
       scanTimer = 0;
       const sid = currentSid();
       if (!sid || checking || document.visibilityState !== 'visible') return;
       const buf = term.buffer.active;
-      const texts = [];
-      let cur = '';
-      for (let y = 0; y < term.rows; y++) {
-        const line = buf.getLine(buf.viewportY + y);
+      const startY = Math.max(0, buf.viewportY - 4);
+      const endY = buf.viewportY + term.rows;
+      const rows = [];
+      let scratch;
+      for (let y = startY; y < endY; y++) {
+        const line = buf.getLine(y);
         if (!line) continue;
-        if (!line.isWrapped && cur) { texts.push(cur); cur = ''; }
-        cur += line.translateToString(true);
+        const cells = [];
+        for (let x = 0; x < line.length; x++) {
+          scratch = line.getCell(x, scratch);
+          const w = scratch.getWidth();
+          if (w === 0) continue;
+          cells.push({ ch: scratch.getChars() || ' ', row: y, col: x, w });
+        }
+        rows.push({ row: y, cells, isWrapped: !!line.isWrapped, cols: line.length, text: line.translateToString(true) });
       }
-      if (cur) texts.push(cur);
-      const cands = texts.flatMap((t) => findPaths(t).map((m) => m.path));
+      const cands = scanScreenPaths(rows);
       if (!cands.length) return;
       checking = true;
-      try { await check(sid, cands); } catch {} finally { checking = false; }
+      let updated = false;
+      try { updated = await check(sid, cands); } catch {} finally { checking = false; }
+      if (updated) onCheckedCb?.();
     };
-    term.onWriteParsed(() => { clearTimeout(scanTimer); scanTimer = setTimeout(scan, 600); });
+    const schedule = () => { clearTimeout(scanTimer); scanTimer = setTimeout(scan, 600); };
+    term.onWriteParsed(schedule);
+    term.onResize(schedule);
   }
 
-  // A tap on a path in the terminal. Returns false when the tap should do what a tap does
-  // anyway (the path is known not to exist).
+  // A tap or click on a path in the terminal. Returns false when the tap should do what a tap
+  // does anyway (every candidate is known not to exist). Supports `cand.fallback` for wrapped
+  // paths so the joined path is preferred when it exists on disk, falling back to the single-row
+  // path if only that exists.
   function openCandidate(sid, cand) {
-    const type = lookup(sid, cand.path);
-    if (type === null) return false;
-    const go = (t, abs) => {
+    const list = cand.fallback && cand.fallback.path !== cand.path ? [cand, cand.fallback] : [cand];
+    const go = (c, t, abs) => {
       if (t === 'dir') open(sid, { tab: 'browse', root: abs });
-      else open(sid, { path: abs, line: cand.line, col: cand.col });
+      else open(sid, { path: abs, line: c.line, col: c.col });
     };
-    if (type) { go(type, known.get(keyFor(sid, cand.path)).path); return true; }
-    check(sid, [cand.path]).then(() => {
-      const t = lookup(sid, cand.path);
-      if (t) go(t, known.get(keyFor(sid, cand.path)).path);
-      else toast(`No file or folder called ${cand.path} here.`, 2500);
+    for (const c of list) {
+      const type = lookup(sid, c.path);
+      if (type) { go(c, type, known.get(keyFor(sid, c.path)).path); return true; }
+    }
+    const unknown = list.filter((c) => lookup(sid, c.path) === undefined);
+    if (!unknown.length) return false;
+    check(sid, unknown.map((c) => c.path)).then((updated) => {
+      if (updated) onCheckedCb?.();
+      for (const c of list) {
+        const t = lookup(sid, c.path);
+        if (t) { go(c, t, known.get(keyFor(sid, c.path)).path); return; }
+      }
+      toast(`No file or folder called ${cand.path} here.`, 2500);
     }).catch(() => {});
     return true;
   }

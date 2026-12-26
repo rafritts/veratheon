@@ -57,3 +57,38 @@ func TestOutputCoalescing(t *testing.T) {
 		t.Fatalf("coalesced payload = %q", string(ws.bin[0]))
 	}
 }
+
+func TestDropOutputVsCloseOutput(t *testing.T) {
+	ws := &fakeSocket{}
+	a := &Attachment{ws: ws}
+	a.queueOutput([]byte("stale"))
+	a.dropOutput()
+	a.sendSeedBinary([]byte("seed"))
+	a.queueOutput([]byte("live"))
+	time.Sleep(25 * time.Millisecond)
+
+	ws.mu.Lock()
+	got := len(ws.bin)
+	var first, second string
+	if got >= 1 {
+		first = string(ws.bin[0])
+	}
+	if got >= 2 {
+		second = string(ws.bin[1])
+	}
+	ws.mu.Unlock()
+	if got != 2 || first != "seed" || second != "live" {
+		t.Fatalf("after dropOutput expected [seed live], got %d frames (%q, %q)", got, first, second)
+	}
+
+	a.closeOutput()
+	a.queueOutput([]byte("after-close"))
+	a.sendSeedBinary([]byte("seed-after-close"))
+	time.Sleep(25 * time.Millisecond)
+
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+	if len(ws.bin) != 2 {
+		t.Fatalf("after closeOutput expected no new frames, got %d", len(ws.bin))
+	}
+}

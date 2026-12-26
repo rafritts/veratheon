@@ -9,10 +9,52 @@
 // (end === baseY when in sync). Every row is exactly one cell high and characters advance
 // exactly one cell, so a line looks identical before and after it leaves the live screen.
 
-import { pathAtIndex } from './paths.js';
 import { cellLinkId, linkUri, classifyLink } from './links.js';
-import { URL_RE, xterm256, cellSize, applyCellMetrics, indexAtColumn, rowRuns, PRIVATE_USE, CELL_FILLING } from './term-util.js';
+import { xterm256, cellSize, applyCellMetrics, indexAtColumn, rowRuns, PRIVATE_USE, CELL_FILLING, ZERO_WIDTH } from './term-util.js';
+import { findWrappedLinks } from './wrap-links.js';
 import { ansiLineHTML } from './ansi-row.js';
+
+const isHistoryRow = (n) => n?.classList?.contains('hr');
+function prevHistoryRow(r) {
+  let p = r.previousElementSibling;
+  while (p && !isHistoryRow(p)) p = p.previousElementSibling;
+  if (p) return p;
+  let c = r.parentElement?.previousElementSibling;
+  while (c && !c.classList?.contains('hchunk')) c = c.previousElementSibling;
+  return c ? [...c.children].reverse().find(isHistoryRow) || null : null;
+}
+function nextHistoryRow(r) {
+  let p = r.nextElementSibling;
+  while (p && !isHistoryRow(p)) p = p.nextElementSibling;
+  if (p) return p;
+  let c = r.parentElement?.nextElementSibling;
+  while (c && !c.classList?.contains('hchunk')) c = c.nextElementSibling;
+  return c ? [...c.children].find(isHistoryRow) || null : null;
+}
+
+// Convert one `.hr` DOM row into cell descriptors matching live.js's cell array.
+function domRowCells(rowEl, rowIdx) {
+  const cells = [];
+  let col = 0;
+  for (const { text, width } of rowRuns(rowEl)) {
+    if (width === 2) {
+      cells.push({ ch: text, row: rowIdx, col, w: 2 });
+      col += 2;
+      continue;
+    }
+    let first = true;
+    for (const ch of text) {
+      if (!first && ZERO_WIDTH.test(ch) && cells.length) {
+        cells[cells.length - 1].ch += ch;
+      } else {
+        cells.push({ ch, row: rowIdx, col, w: 1 });
+        col++;
+      }
+      first = false;
+    }
+  }
+  return cells;
+}
 
 const CHUNK = 128;          // rows per chunk (chunks skip rendering while offscreen)
 const SYNC_NEWEST = 200;    // rows built synchronously on rebuild; older ones arrive idle
@@ -80,7 +122,10 @@ export class History {
     this.moreEl.className = 'h-more';
     this.moreEl.textContent = 'Loading older output…';
     this.moreEl.hidden = true;
-    el.append(this.topSentinel, this.moreEl);
+    this.ul = document.createElement('div');
+    this.ul.className = 'link-hover';
+    this.hoverKey = '';
+    el.append(this.topSentinel, this.moreEl, this.ul);
 
     term.onWriteParsed(() => this.schedule());
     term.onResize(() => { if (term.cols !== this.cols) { this.cols = term.cols; this.needRebuild = true; } this.schedule(); });
@@ -672,21 +717,8 @@ export class History {
   static occurrence(span) {
     const id = span.dataset.u;
     const same = (n) => n?.nodeType === 1 && n.dataset?.u === id;
-    const isRow = (n) => n?.classList?.contains('hr');
-    const prevRow = (r) => {
-      let p = r.previousElementSibling;
-      while (p && !isRow(p)) p = p.previousElementSibling;
-      if (p) return p;
-      const c = r.parentElement?.previousElementSibling;
-      return c?.classList.contains('hchunk') ? [...c.children].reverse().find(isRow) || null : null;
-    };
-    const nextRow = (r) => {
-      let p = r.nextElementSibling;
-      while (p && !isRow(p)) p = p.nextElementSibling;
-      if (p) return p;
-      const c = r.parentElement?.nextElementSibling;
-      return c?.classList.contains('hchunk') ? [...c.children].find(isRow) || null : null;
-    };
+    const prevRow = prevHistoryRow;
+    const nextRow = nextHistoryRow;
     const nodes = (r) => [...r.childNodes].filter((n) => n.textContent);
     const looks = [];
     const piece = (list) => { for (const n of list) looks.push(n.textContent); return list.map((n) => n.textContent).join(''); };
@@ -737,19 +769,101 @@ export class History {
     return { text: runs.map((r) => r.text).join(''), i: indexAtColumn(runs, Math.floor(x / cw)) };
   }
 
-  // The URL in a history row under x, or null (for link taps).
-  static linkAt(rowEl, x) {
-    const { text, i } = History.textAt(rowEl, x);
-    if (i < 0) return null;
-    for (const m of text.matchAll(URL_RE)) {
-      if (i >= m.index && i < m.index + m[0].length) return m[0];
+  // Resolve a plain URL or file path under `x` (px from `rowEl`'s left) in scrollback,
+  // joining both soft-wrapped (`.hr.w`) and hard-wrapped rows.
+  resolveLink(rowEl, x, { pathKnown = () => undefined, anyPath = false } = {}) {
+    if (!rowEl) return null;
+    const cw = parseFloat(getComputedStyle(rowEl).getPropertyValue('--cw')) || this.cw || 8;
+    const col = Math.floor(x / cw);
+    if (col < 0) return null;
+    const cols = this.cols || this.term.cols || 80;
+    const rowEls = new Map([[0, rowEl]]);
+    let cur = rowEl;
+    for (let i = -1; i >= -20; i--) {
+      cur = prevHistoryRow(cur);
+      if (!cur) break;
+      rowEls.set(i, cur);
     }
-    return null;
+    cur = rowEl;
+    for (let i = 1; i <= 20; i++) {
+      cur = nextHistoryRow(cur);
+      if (!cur) break;
+      rowEls.set(i, cur);
+    }
+    const getRow = (y) => {
+      const el = rowEls.get(y);
+      if (!el) return null;
+      return { row: y, cells: domRowCells(el, y), isWrapped: el.classList.contains('w'), cols };
+    };
+    const { url, joinedPath, singlePath } = findWrappedLinks(getRow, 0, col);
+    if (url) return { ...url, rowEls, cw };
+    const jKnown = joinedPath ? pathKnown(joinedPath.path) : null;
+    const sKnown = singlePath ? pathKnown(singlePath.path) : null;
+    if (jKnown) return { ...joinedPath, rowEls, cw };
+    if (sKnown) return { ...singlePath, rowEls, cw };
+    if (!anyPath) return null;
+    if (joinedPath && jKnown === undefined) {
+      const fallback = singlePath && singlePath.path !== joinedPath.path && sKnown !== null ? singlePath : null;
+      return fallback ? { ...joinedPath, fallback, rowEls, cw } : { ...joinedPath, rowEls, cw };
+    }
+    return singlePath && sKnown === undefined ? { ...singlePath, rowEls, cw } : null;
+  }
+
+  // Underline every wrapped segment of a hovered URL/path in the scrollback (null clears).
+  setHover(link) {
+    const key = link
+      ? `${link.url || link.path}:${link.segments.map((s) => `${s.row}:${s.x0}-${s.x1}`).join(',')}`
+      : '';
+    if (key === this.hoverKey) return;
+    this.hoverKey = key;
+    this.el.classList.toggle('on-link', !!link);
+    this.ul.textContent = '';
+    if (!link) return;
+    const base = this.el.getBoundingClientRect();
+    const cw = link.cw || this.cw || 8;
+    for (const { row, x0, x1 } of link.segments) {
+      const rEl = link.rowEls?.get(row);
+      if (!rEl) continue;
+      const rr = rEl.getBoundingClientRect();
+      const u = document.createElement('div');
+      u.style.cssText = `left:${rr.left - base.left + x0 * cw}px;width:${(x1 - x0) * cw}px;top:${rr.bottom - base.top - 1}px`;
+      this.ul.append(u);
+    }
+  }
+
+  // The URL in a history row under x, or null (for link taps).
+  static linkAt(rowEl, x, cols = 80) {
+    const cw = parseFloat(getComputedStyle(rowEl).getPropertyValue('--cw')) || 8;
+    const col = Math.floor(x / cw);
+    if (col < 0) return null;
+    const rowEls = new Map([[0, rowEl]]);
+    let cur = rowEl;
+    for (let i = -1; i >= -20; i--) { cur = prevHistoryRow(cur); if (!cur) break; rowEls.set(i, cur); }
+    cur = rowEl;
+    for (let i = 1; i <= 20; i++) { cur = nextHistoryRow(cur); if (!cur) break; rowEls.set(i, cur); }
+    const { url } = findWrappedLinks((y) => {
+      const el = rowEls.get(y);
+      return el ? { row: y, cells: domRowCells(el, y), isWrapped: el.classList.contains('w'), cols } : null;
+    }, 0, col);
+    return url ? url.url : null;
   }
 
   // A file path candidate in a history row under x: { path, line, col } or null.
-  static pathAt(rowEl, x) {
-    const { text, i } = History.textAt(rowEl, x);
-    return i < 0 ? null : pathAtIndex(text, i);
+  static pathAt(rowEl, x, cols = 80) {
+    const cw = parseFloat(getComputedStyle(rowEl).getPropertyValue('--cw')) || 8;
+    const col = Math.floor(x / cw);
+    if (col < 0) return null;
+    const rowEls = new Map([[0, rowEl]]);
+    let cur = rowEl;
+    for (let i = -1; i >= -20; i--) { cur = prevHistoryRow(cur); if (!cur) break; rowEls.set(i, cur); }
+    cur = rowEl;
+    for (let i = 1; i <= 20; i++) { cur = nextHistoryRow(cur); if (!cur) break; rowEls.set(i, cur); }
+    const { joinedPath, singlePath } = findWrappedLinks((y) => {
+      const el = rowEls.get(y);
+      return el ? { row: y, cells: domRowCells(el, y), isWrapped: el.classList.contains('w'), cols } : null;
+    }, 0, col);
+    if (!joinedPath) return singlePath;
+    const fallback = singlePath && singlePath.path !== joinedPath.path ? singlePath : null;
+    return fallback ? { ...joinedPath, fallback } : joinedPath;
   }
 }

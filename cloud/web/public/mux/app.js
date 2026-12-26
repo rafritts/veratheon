@@ -314,7 +314,7 @@ const filesPanel = createFilesPanel({
   onRoomChange: () => sendResize(),
   side: () => filesSide(),
 });
-filesPanel.watchTerminal(term, () => currentKey);
+filesPanel.watchTerminal(term, () => currentKey, { onChecked: () => liveText?.updateHover() });
 // The sidebar slides in and out from its side on a wide screen: what sits on the terminal's
 // edge on that side rides with it (things whose place does not change are left alone), and the
 // grid is resized once per settle and once per drag of its edge.
@@ -1801,6 +1801,7 @@ function updateMouseApp() {
   if (on === mouseApp) return;
   mouseApp = on;
   termWrap.classList.toggle('mouse-app', on);
+  if (!on) termWrap.classList.remove('link-mod');
 }
 
 // Using the session on this device (the terminal, the bars around it, the keys) takes the
@@ -1842,23 +1843,36 @@ termWrap.addEventListener('touchend', (e) => {
 }, { passive: false });
 termWrap.addEventListener('touchcancel', () => { touchStart = drag = null; });
 
+function openLiveLinkAt(clientX, clientY) {
+  const link = liveText.linkAtPoint(clientX, clientY, { anyPath: true });
+  if (!link) return false;
+  if (link.named) return openNamed(link.url || link.uri, link);
+  if (link.url) {
+    window.open(link.url, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+  return !!(link.path && currentKey && filesPanel.openCandidate(currentKey, link));
+}
+
 function openHistoryLink(target, clientX, clientY) {
   const row = target.closest?.('#history .hr, #live-text');
   if (!row) return false;
-  const live = row.id === 'live-text';
+  if (row.id === 'live-text') return openLiveLinkAt(clientX, clientY);
   const x = clientX - row.getBoundingClientRect().left;
-  const link = live ? liveText.linkAtPoint(clientX, clientY, { anyPath: true }) : null;
   // A link behind words (OSC 8) wins over an address or path written in its words.
-  const named = live ? (link?.named ? link : null) : scrollback.namedAt(row, x);
+  const named = scrollback.namedAt(row, x);
   if (named) return openNamed(named.url || named.uri, named);
-  const url = live ? link?.url : History.linkAt(row, x);
-  if (url) {
-    window.open(url, '_blank', 'noopener,noreferrer');
+  const link = scrollback.resolveLink(row, x, {
+    pathKnown: (p) => (currentKey ? filesPanel.lookup(currentKey, p) : null),
+    anyPath: true,
+  });
+  if (!link) return false;
+  if (link.url) {
+    window.open(link.url, '_blank', 'noopener,noreferrer');
     return true;
   }
   // A file path: opens in the files panel (once the server says it exists).
-  const cand = live ? (link?.path ? link : null) : History.pathAt(row, x);
-  return !!(cand && currentKey && filesPanel.openCandidate(currentKey, cand));
+  return !!(link.path && currentKey && filesPanel.openCandidate(currentKey, link));
 }
 
 // ---------------------------------------------------------------- links behind words
@@ -1937,21 +1951,45 @@ function hoverNamed(link) {
   showLinkTip(link.url, link, { left: r.left + segs[0].x0 * cw, top: r.top + segs[0].row * ch, bottom: r.top + (last.row + 1) * ch });
 }
 
-// Desktop hover in the scrollback: pointer and underline over every part of the link.
+// Desktop hover in the scrollback: pointer and underline over every part of OSC 8 links,
+// plain URLs, and known file paths (including wrapped ones).
+let histHoverRaf = 0;
+let histHoverEvent = null;
 $('#history').addEventListener('mousemove', (e) => {
-  if (e.buttons) return;
-  const span = e.target.closest?.('[data-u]');
-  const id = span ? +span.dataset.u : 0;
-  if (id === (scrollback.marked || 0)) return;
-  scrollback.markLink(id);
-  const n = id ? scrollback.namedSpan(span) : null;
-  if (!n) { hideLinkTip(); return; }
-  const parts = [...$('#history').querySelectorAll(`[data-u="${id}"]`)];
-  const a = parts[0].getBoundingClientRect(), b = parts[parts.length - 1].getBoundingClientRect();
-  showLinkTip(n.uri, n, { left: a.left, top: a.top, bottom: b.bottom });
+  if (e.buttons) { scrollback.setHover(null); return; }
+  histHoverEvent = e;
+  if (histHoverRaf) return;
+  histHoverRaf = requestAnimationFrame(() => {
+    histHoverRaf = 0;
+    const ev = histHoverEvent;
+    if (!ev) return;
+    const span = ev.target.closest?.('[data-u]');
+    const id = span ? +span.dataset.u : 0;
+    if (id) {
+      scrollback.setHover(null);
+      if (id === (scrollback.marked || 0)) return;
+      scrollback.markLink(id);
+      const n = scrollback.namedSpan(span);
+      if (!n) { hideLinkTip(); return; }
+      const parts = [...$('#history').querySelectorAll(`[data-u="${id}"]`)];
+      const a = parts[0].getBoundingClientRect(), b = parts[parts.length - 1].getBoundingClientRect();
+      showLinkTip(n.uri, n, { left: a.left, top: a.top, bottom: b.bottom });
+      return;
+    }
+    if (scrollback.marked) { scrollback.markLink(0); hideLinkTip(); }
+    const row = ev.target.closest?.('#history .hr');
+    if (!row) { scrollback.setHover(null); return; }
+    const x = ev.clientX - row.getBoundingClientRect().left;
+    scrollback.setHover(scrollback.resolveLink(row, x, {
+      pathKnown: (p) => (currentKey ? filesPanel.lookup(currentKey, p) : null),
+    }));
+  });
 });
-$('#history').addEventListener('mouseleave', () => { scrollback.markLink(0); hideLinkTip(); });
-scroller.addEventListener('scroll', () => { if (!linkTip.hidden && !linkTip.classList.contains('acts')) hideLinkTip(); }, { passive: true });
+$('#history').addEventListener('mouseleave', () => { histHoverEvent = null; scrollback.markLink(0); scrollback.setHover(null); hideLinkTip(); });
+scroller.addEventListener('scroll', () => {
+  if (!linkTip.hidden && !linkTip.classList.contains('acts')) hideLinkTip();
+  scrollback.setHover(null);
+}, { passive: true });
 
 // Touch: a long press selects words, as everywhere in the terminal. When they are words of
 // a link, the label shows where it goes, with Open and Copy, beside the platform's menu.
@@ -1994,6 +2032,27 @@ for (const id of ['#history', '#live-text']) {
     if (openHistoryLink(e.target, e.clientX, e.clientY)) e.preventDefault();
   });
 }
+// When a program captures the mouse (#live-text has pointer-events: none), holding Ctrl (or
+// Cmd on Mac) surfaces #live-text so wrapped URLs, OSC 8 links, and file paths underline on
+// hover and open cleanly on click without forwarding stray mouse events to the program.
+const syncLinkMod = (on) => {
+  const active = !!(mouseApp && on);
+  if (termWrap.classList.contains('link-mod') === active) return;
+  termWrap.classList.toggle('link-mod', active);
+  if (!active) liveText.setHover(null);
+};
+window.addEventListener('keydown', (e) => { if (isMac ? e.key === 'Meta' : e.key === 'Control') syncLinkMod(true); }, true);
+window.addEventListener('keyup', (e) => { if (isMac ? e.key === 'Meta' : e.key === 'Control') syncLinkMod(false); }, true);
+window.addEventListener('blur', () => syncLinkMod(false));
+$('#term').addEventListener('mousedown', (e) => {
+  if (!mouseApp || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+  if (liveText.linkAtPoint(e.clientX, e.clientY, { anyPath: true })) e.stopPropagation();
+}, true);
+$('#term').addEventListener('click', (e) => {
+  if (!mouseApp || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return;
+  if (!noSelection()) return;
+  if (openLiveLinkAt(e.clientX, e.clientY)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 // Desktop: a click on the terminal (that isn't a text selection) puts the caret back where
 // keys go: the inline field or the terminal. (The selectable layer over the live

@@ -19,10 +19,14 @@ if [ ! -x "$ROOT/bin/veratheon" ]; then
 fi
 
 mkdir -p "$PREFIX"
-install -m 755 "$ROOT/bin/veratheon" "$PREFIX/veratheon"
+if [ ! "$ROOT/bin/veratheon" -ef "$PREFIX/veratheon" ]; then
+  install -m 755 "$ROOT/bin/veratheon" "$PREFIX/veratheon"
+fi
 INSTALLED="veratheon"
 if [ -x "$ROOT/bin/veratheon-tray" ]; then
-  install -m 755 "$ROOT/bin/veratheon-tray" "$PREFIX/veratheon-tray"
+  if [ ! "$ROOT/bin/veratheon-tray" -ef "$PREFIX/veratheon-tray" ]; then
+    install -m 755 "$ROOT/bin/veratheon-tray" "$PREFIX/veratheon-tray"
+  fi
   INSTALLED="veratheon and veratheon-tray"
 fi
 echo "Installed $INSTALLED to $PREFIX"

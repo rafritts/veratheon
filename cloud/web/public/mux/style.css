@@ -1234,8 +1234,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
 #live-text, #live-text * { color: transparent !important; background: transparent !important; text-decoration: none !important; }
 #live-text.on-link { cursor: pointer; }
-/* A link behind words in the scrollback, under the pointer: every part of it (app.js). */
+/* A link behind words or a hovered URL/path in the scrollback: every part of it (app.js, history.js). */
+#history.on-link { cursor: pointer; }
 #history .ol-on { cursor: pointer; text-decoration: underline !important; }
+#history .link-hover { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+#history .link-hover > div { position: absolute; height: 0; border-top: 1px solid var(--term-fg); }
 /* Where a link behind words goes: a small quiet label by the link; with Open and Copy beside
    a touch selection of its words. The address is only ever set as text. */
 #link-tip {
@@ -1263,6 +1266,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
    Mac, still selects). On touch, long-press keeps selecting. */
 @media (hover: hover) and (pointer: fine) {
   .mouse-app #live-text { pointer-events: none; }
+  .mouse-app.link-mod #live-text { pointer-events: auto; }
 }
 
 #jump-btn {

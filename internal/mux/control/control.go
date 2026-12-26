@@ -468,6 +468,16 @@ func (a *Attachment) sendSeedBinary(data []byte) {
 
 func (a *Attachment) dropOutput() {
 	a.outMu.Lock()
+	if a.outTimer != nil {
+		a.outTimer.Stop()
+		a.outTimer = nil
+	}
+	a.outBuf = nil
+	a.outMu.Unlock()
+}
+
+func (a *Attachment) closeOutput() {
+	a.outMu.Lock()
 	a.outClosed = true
 	if a.outTimer != nil {
 		a.outTimer.Stop()

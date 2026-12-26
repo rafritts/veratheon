@@ -17,9 +17,11 @@
 // A link behind words (OSC 8, links.js) comes first: read from the cell's link id, and
 // underlined on every screen row that shows the same link.
 
-import { pathAt } from './paths.js';
 import { cellLinkId, linkUri, classifyLink } from './links.js';
-import { URL_RE, cellSize, applyCellMetrics } from './term-util.js';
+import { cellSize, applyCellMetrics } from './term-util.js';
+import { findWrappedLinks, urlAt } from './wrap-links.js';
+
+export { urlAt };
 
 const ROW_RE = /^<div class="(hr[^"]*)">([\s\S]*)<\/div>$/;
 
@@ -32,27 +34,7 @@ export function joinRows(rows) {
     if (cont && lines.length) lines[lines.length - 1] += text;
     else lines.push(text);
   }
-  return lines.map((l) => l.replace(/[ \t ]+$/, '')).join('\n');
-}
-
-// The URL in a logical line covering cell (row, col). `cells` lists the line's characters in
-// order as { ch, row, col, w }; rows may be negative (lines above the screen).
-export function urlAt(cells, row, col) {
-  let s = '';
-  const at = []; // UTF-16 index -> cell
-  for (const c of cells) { for (let i = 0; i < c.ch.length; i++) at.push(c); s += c.ch; }
-  for (const m of s.matchAll(URL_RE)) {
-    const span = at.slice(m.index, m.index + m[0].length);
-    if (!span.some((c) => c.row === row && col >= c.col && col < c.col + c.w)) continue;
-    const segs = new Map(); // row -> [x0, x1)
-    for (const c of span) {
-      const g = segs.get(c.row);
-      if (!g) segs.set(c.row, [c.col, c.col + c.w]);
-      else { g[0] = Math.min(g[0], c.col); g[1] = Math.max(g[1], c.col + c.w); }
-    }
-    return { url: m[0], segments: [...segs].map(([r, [x0, x1]]) => ({ row: r, x0, x1 })) };
-  }
-  return null;
+  return lines.map((l) => l.replace(/[ \t\u00a0]+$/, '')).join('\n');
 }
 
 export class LiveText {
@@ -168,36 +150,41 @@ export class LiveText {
     return { row, col };
   }
 
-  // The link under a screen cell, read from xterm's buffer (soft-wrapped URLs included):
-  // { url, segments } or { path, line, col, segments }. Paths count only when known to exist,
-  // unless `anyPath` (a tap: unknown paths are checked then).
+  // The link under a screen cell, read from xterm's buffer (soft-wrapped AND hard-wrapped URLs
+  // and paths included): { url, segments } or { path, line, col, segments, fallback? }. Paths
+  // count only when known to exist, unless `anyPath` (a click/tap: unknown paths are checked then).
   linkAt(row, col, { anyPath = false } = {}) {
     const buf = this.term.buffer.active;
     const base = buf.viewportY;
-    const line = (y) => buf.getLine(base + y);
+    const line = (y) => (base + y >= 0 ? buf.getLine(base + y) : null);
     if (!line(row)) return null;
     const named = this.namedAt(row, col);
     if (named !== undefined) return named;
-    let top = row, bottom = row;
-    while (row - top < 20 && base + top > 0 && line(top)?.isWrapped) top--;
-    while (bottom - row < 20 && line(bottom + 1)?.isWrapped) bottom++;
-    const cells = [];
-    let cell;
-    for (let y = top; y <= bottom; y++) {
+    let scratch;
+    const getRow = (y) => {
       const l = line(y);
+      if (!l) return null;
+      const cells = [];
       for (let x = 0; x < l.length; x++) {
-        cell = l.getCell(x, cell);
-        const w = cell.getWidth();
+        scratch = l.getCell(x, scratch);
+        const w = scratch.getWidth();
         if (w === 0) continue;
-        cells.push({ ch: cell.getChars() || ' ', row: y, col: x, w });
+        cells.push({ ch: scratch.getChars() || ' ', row: y, col: x, w });
       }
-    }
-    const url = urlAt(cells, row, col);
+      return { row: y, cells, isWrapped: !!l.isWrapped, cols: l.length };
+    };
+    const { url, joinedPath, singlePath } = findWrappedLinks(getRow, row, col);
     if (url) return url;
-    const p = pathAt(cells, row, col);
-    if (!p) return null;
-    const known = this.pathKnown(p.path);
-    return known || (anyPath && known === undefined) ? p : null;
+    const jKnown = joinedPath ? this.pathKnown(joinedPath.path) : null;
+    const sKnown = singlePath ? this.pathKnown(singlePath.path) : null;
+    if (jKnown) return joinedPath;
+    if (sKnown) return singlePath;
+    if (!anyPath) return null;
+    if (joinedPath && jKnown === undefined) {
+      const fallback = singlePath && singlePath.path !== joinedPath.path && sKnown !== null ? singlePath : null;
+      return fallback ? { ...joinedPath, fallback } : joinedPath;
+    }
+    return singlePath && sKnown === undefined ? singlePath : null;
   }
 
   // The link behind words at a cell: { url, named: true, id, words, segments }, null for one
