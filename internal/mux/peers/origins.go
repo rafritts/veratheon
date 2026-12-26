@@ -240,19 +240,47 @@ func TailscaleSelfNames(st *TailscaleStatusData) []string {
 	return names
 }
 
-// FindTailscale locates the machine's tailscale binary, or "" if absent.
+// FindTailscale locates the machine's tailscale binary (including Windows
+// tailscale.exe via WSL interop when no Linux binary is present), or "" if absent.
 func FindTailscale() string {
 	if v := os.Getenv("VERATHEON_TAILSCALE_BIN"); v != "" {
 		return v
 	}
-	dirs := append(strings.Split(os.Getenv("PATH"), ":"), "/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/usr/sbin")
-	candidates := make([]string, 0, len(dirs)+1)
-	for _, d := range dirs {
+	return findTailscaleIn(
+		os.Getenv("PATH"),
+		[]string{"/usr/local/bin", "/opt/homebrew/bin", "/usr/bin", "/usr/sbin"},
+		[]string{
+			"/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+			"/mnt/c/Program Files/Tailscale/tailscale.exe",
+			"/mnt/c/Program Files (x86)/Tailscale/tailscale.exe",
+		},
+	)
+}
+
+func findTailscaleIn(pathEnv string, extraDirs, extraBins []string) string {
+	pathDirs := strings.Split(pathEnv, ":")
+	candidates := make([]string, 0, len(pathDirs)*2+len(extraDirs)+len(extraBins))
+	for _, d := range pathDirs {
 		if d != "" {
 			candidates = append(candidates, filepath.Join(d, "tailscale"))
 		}
 	}
-	candidates = append(candidates, "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+	for _, d := range extraDirs {
+		if d != "" {
+			candidates = append(candidates, filepath.Join(d, "tailscale"))
+		}
+	}
+	// Prefer native macOS/Linux binaries before Windows tailscale.exe via WSL interop.
+	if len(extraBins) > 0 && !strings.HasSuffix(strings.ToLower(extraBins[0]), ".exe") {
+		candidates = append(candidates, extraBins[0])
+		extraBins = extraBins[1:]
+	}
+	for _, d := range pathDirs {
+		if d != "" {
+			candidates = append(candidates, filepath.Join(d, "tailscale.exe"))
+		}
+	}
+	candidates = append(candidates, extraBins...)
 	for _, p := range candidates {
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
 			return p

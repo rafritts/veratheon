@@ -264,6 +264,14 @@ func openBrowserURL(raw, expectedBase string) {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "darwin" {
 		cmd = exec.Command("open", "--", clean)
+	} else if os.Getenv("WSL_DISTRO_NAME") != "" || os.Getenv("WSL_INTEROP") != "" {
+		if p, err := exec.LookPath("wslview"); err == nil {
+			cmd = exec.Command(p, clean)
+		} else if p, err := exec.LookPath("rundll32.exe"); err == nil {
+			cmd = exec.Command(p, "url.dll,FileProtocolHandler", clean)
+		} else {
+			cmd = exec.Command("xdg-open", clean)
+		}
 	} else {
 		cmd = exec.Command("xdg-open", clean)
 	}

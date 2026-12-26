@@ -83,7 +83,7 @@ func cmdStart(args []string) error {
 				return nil
 			}
 		}
-		if runtime.GOOS == "linux" {
+		if runtime.GOOS == "linux" && systemdUserActive() {
 			unit := systemdUnitPath()
 			if _, err := os.Stat(unit); err == nil {
 				if err := exec.Command("systemctl", "--user", "start", "veratheon.service").Run(); err != nil {
@@ -132,6 +132,13 @@ func cmdStart(args []string) error {
 		fmt.Printf("Started Veratheon (pid %d) on http://127.0.0.1:%d\n", cmd.Process.Pid, *port)
 	}
 	return nil
+}
+
+func systemdUserActive() bool {
+	if _, err := os.Stat("/run/systemd/system"); err != nil {
+		return false
+	}
+	return exec.Command("systemctl", "--user", "show-environment").Run() == nil
 }
 
 func readAgentPort(configDir string) int {

@@ -182,3 +182,25 @@ exit 1
 		t.Fatalf("expected serve error propagation, got %v", err)
 	}
 }
+
+func TestFindTailscaleWSLInterop(t *testing.T) {
+	dir := t.TempDir()
+	winExe := filepath.Join(dir, "tailscale.exe")
+	if err := os.WriteFile(winExe, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findTailscaleIn(dir, nil, nil); got != winExe {
+		t.Fatalf("expected tailscale.exe fallback %q, got %q", winExe, got)
+	}
+	if got := findTailscaleIn("", nil, []string{winExe}); got != winExe {
+		t.Fatalf("expected extraBins tailscale.exe %q, got %q", winExe, got)
+	}
+	// Native `tailscale` must take precedence over `tailscale.exe`.
+	native := filepath.Join(dir, "tailscale")
+	if err := os.WriteFile(native, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findTailscaleIn(dir, nil, nil); got != native {
+		t.Fatalf("expected native tailscale %q to beat tailscale.exe, got %q", native, got)
+	}
+}

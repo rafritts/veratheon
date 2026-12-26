@@ -17,7 +17,15 @@ need() {
 need curl "curl is required to download release binaries."
 need tar "tar is required to unpack release binaries."
 need tmux "tmux 3.4+ is required (brew install tmux / apt install tmux)."
-if ! command -v tailscale >/dev/null 2>&1 && [ ! -x "/Applications/Tailscale.app/Contents/MacOS/Tailscale" ]; then
+has_tailscale() {
+  command -v tailscale >/dev/null 2>&1 ||
+    command -v tailscale.exe >/dev/null 2>&1 ||
+    [ -x "/Applications/Tailscale.app/Contents/MacOS/Tailscale" ] ||
+    [ -x "/mnt/c/Program Files/Tailscale/tailscale.exe" ] ||
+    [ -x "/mnt/c/Program Files (x86)/Tailscale/tailscale.exe" ]
+}
+
+if ! has_tailscale; then
   echo "veratheon: Tailscale is required (https://tailscale.com/download)." >&2
   exit 1
 fi
@@ -148,9 +156,9 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 EOF
-    if command -v systemctl >/dev/null 2>&1; then
-      systemctl --user daemon-reload || true
-      systemctl --user enable veratheon.service || true
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+      systemctl --user daemon-reload >/dev/null 2>&1 || true
+      systemctl --user enable veratheon.service >/dev/null 2>&1 || true
     fi
     echo "Wrote systemd user unit: \$UNIT"
     ;;
