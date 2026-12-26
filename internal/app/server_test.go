@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon/internal/mux/peers"
@@ -364,5 +366,78 @@ func TestTailscaleCallerIdentityAndSameSiteGuards(t *testing.T) {
 	s.ServeHTTP(sameSiteRec, sameSiteReq)
 	if sameSiteRec.Code != http.StatusForbidden {
 		t.Fatalf("same-site GET /api/build expected 403, got %d", sameSiteRec.Code)
+	}
+}
+
+func TestRemoteCloudLinkFlow(t *testing.T) {
+	var heartbeats atomic.Int32
+	var cloudURL string
+	cloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/device/start":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"device_code":               "vth_dev_test",
+				"user_code":                 "ABCD-EFGH",
+				"verification_uri":          cloudURL + "/link",
+				"verification_uri_complete": cloudURL + "/link?code=ABCD-EFGH",
+				"interval":                  1,
+				"expires_in":                30,
+			})
+		case "/api/device/poll":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"status": "approved",
+				"token":  "vth_host_testtoken",
+				"email":  "owner@example.com",
+			})
+		case "/api/hosts/heartbeat":
+			heartbeats.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer cloudSrv.Close()
+	cloudURL = cloudSrv.URL
+	t.Setenv("VERATHEON_CLOUD_URL", cloudURL)
+
+	s := newTestServer(t)
+
+	// Before linking, /api/build reports cloudLinked=false.
+	b1 := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "", nil)
+	if b1.Code != http.StatusOK || !strings.Contains(b1.Body.String(), `"cloudLinked":false`) {
+		t.Fatalf("expected cloudLinked:false before link, got %d %s", b1.Code, b1.Body.String())
+	}
+
+	// Start remote link flow.
+	rec := doReq(s, http.MethodPost, "/api/host/cloud/link", "127.0.0.1:8372", "http://127.0.0.1:8372", map[string]any{})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/host/cloud/link expected 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	var started CloudLinkStart
+	if err := json.Unmarshal(rec.Body.Bytes(), &started); err != nil {
+		t.Fatalf("decode start: %v", err)
+	}
+	if started.UserCode != "ABCD-EFGH" || started.VerificationURIComplete != cloudURL+"/link?code=ABCD-EFGH" {
+		t.Fatalf("unexpected start reply: %+v", started)
+	}
+
+	// Background poller completes within ~2s, saves cloud.json, flips cloudLinked=true, and heartbeats.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		b2 := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "", nil)
+		if strings.Contains(b2.Body.String(), `"cloudLinked":true`) && heartbeats.Load() > 0 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	b2 := doReq(s, http.MethodGet, "/api/build", "127.0.0.1:8372", "", nil)
+	if !strings.Contains(b2.Body.String(), `"cloudLinked":true`) || heartbeats.Load() == 0 {
+		t.Fatalf("expected cloudLinked:true and heartbeat after approval, got %s hb=%d", b2.Body.String(), heartbeats.Load())
+	}
+
+	// Subsequent link without relink reports alreadyLinked:true.
+	rec2 := doReq(s, http.MethodPost, "/api/host/cloud/link", "127.0.0.1:8372", "http://127.0.0.1:8372", map[string]any{})
+	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), `"alreadyLinked":true`) {
+		t.Fatalf("expected alreadyLinked:true on second link, got %d %s", rec2.Code, rec2.Body.String())
 	}
 }

@@ -278,7 +278,7 @@ func cmdStatus(args []string) error {
 func printCloudSummary(configDir string) {
 	cfg, ok := app.LoadCloudConfig(configDir)
 	if !ok {
-		fmt.Println("Cloud:      not linked (optional: veratheon login)")
+		fmt.Println("Cloud:      not linked (optional: veratheon link)")
 		return
 	}
 	if cfg.Email != "" {

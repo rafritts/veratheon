@@ -2355,6 +2355,33 @@ button.host-reload.pressed { color: var(--link-press); }
 .host-new:disabled { opacity: .35; pointer-events: none; }
 @media (pointer: coarse) { .host-new { width: 44px; height: 40px; margin: -6px -4px -6px auto; } }
 .host-empty { position: relative; padding: 4px 12px 8px 30px; font-size: 12px; color: var(--faint); }
+/* Unlinked Tailscale peer prompt: sits calmly under its heading until linked to veratheon.com. */
+.host-link {
+  position: relative;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 2px 8px 6px 12px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.host-link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host-link-btn {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: background var(--dur-fast) var(--ease-arrive);
+}
+.host-link-btn:hover { background: var(--accent-hover); }
+.host-link-btn.pressed { background: var(--press-accent); transition-duration: 0s; }
+.host-link-btn:disabled { opacity: .55; cursor: default; }
 /* The flat list (GAP-0007): the hosts follow the rows, one quiet line each, the first set
    off from the rows by a rule; each row names its host first on the line under its title. */
 .host-head.foot { margin-top: 0; border-top: 0; padding: 4px 4px 4px 12px; min-height: 30px; }
@@ -2384,7 +2411,7 @@ button.host-reload.pressed { color: var(--link-press); }
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(.7); opacity: .45; }
 }
-.keyed > .host-head, .keyed > .host-empty { z-index: 1; }
+.keyed > .host-head, .keyed > .host-link, .keyed > .host-empty { z-index: 1; }
 /* An unreachable host's sessions: kept at their last known state, dimmed, without moving;
    their dots go quiet. */
 .sess.stale > * { opacity: .45; }

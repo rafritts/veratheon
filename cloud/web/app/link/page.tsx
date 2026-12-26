@@ -6,7 +6,7 @@ import { DeviceApproveCard } from '@/components/DeviceApproveCard';
 
 export const dynamic = 'force-dynamic';
 
-export default async function DeviceLoginPage({
+export default async function LinkMachinePage({
   searchParams,
 }: {
   searchParams: Promise<{ code?: string }>;
@@ -17,7 +17,7 @@ export default async function DeviceLoginPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const next = code ? `/login/device?code=${encodeURIComponent(code)}` : '/login/device';
+  const next = code ? `/link?code=${encodeURIComponent(code)}` : '/link';
   if (!user) {
     redirect(`/auth?next=${encodeURIComponent(next)}`);
   }

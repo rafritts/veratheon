@@ -51,7 +51,7 @@ import { createPlaces, isStrip, panelSide, filesSide, placeNow } from './places.
 import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, createSurfaceView } from './edges.js';
 import { crossfade } from './flip.js';
 import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from './settings-sheet.js';
-import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
+import { initHosts, sessionRef, localHost, hostList, startPeerRefresh, refreshPeers, peerAction, startHostLink, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
 import { createAgentChannel } from './agent.js';
 import { initHostsSheet } from './hosts-sheet.js';
 import { initAgentsSheet } from './agents-sheet.js';
@@ -2314,6 +2314,46 @@ document.addEventListener('visibilitychange', () => {
   // peers' own lists arrive as each answers, and never hold up the page.
   await loadedBuild;
   await Promise.all([refreshSessions(localHost().id), refreshPeers()]).catch((e) => console.error(e));
+  // Opened from veratheon.com/app's one-click "Link machine" button for a discovered Tailscale peer.
+  const linkTargetId = new URLSearchParams(location.search).get('link')?.trim() || '';
+  if (linkTargetId) {
+    const clean = new URL(location.href);
+    clean.searchParams.delete('link');
+    history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
+    let target = getHost(linkTargetId);
+    if (!target) {
+      await peerAction('refresh').catch(() => {});
+      target = getHost(linkTargetId);
+    }
+    if (target) {
+      showNotice(`Starting link for ${target.name}…`);
+      try {
+        const res = await startHostLink(target);
+        if (res.alreadyLinked) {
+          toast(`${target.name} is already linked.`);
+          if (cloudBackUrl()) { location.href = cloudBackUrl(); return; }
+          hideNotice();
+        } else {
+          location.href = res.verification_uri_complete;
+          return;
+        }
+      } catch (err) {
+        const back = cloudBackUrl();
+        showNotice(
+          err?.message || `Could not start link on ${target.name}. Run "veratheon link" on that machine.`,
+          ['Copy "veratheon link"', () => { copyText('veratheon link'); toast('Copied veratheon link'); }],
+          back ? ['Back to Machines', () => { location.href = back; }] : null,
+        );
+      }
+    } else {
+      const back = cloudBackUrl();
+      showNotice(
+        'That peer is not currently reachable from this host. Run "veratheon link" on that machine instead.',
+        ['Copy "veratheon link"', () => { copyText('veratheon link'); toast('Copied veratheon link'); }],
+        back ? ['Back to Machines', () => { location.href = back; }] : null,
+      );
+    }
+  }
   // The font asked for before the first paint (term-font.js) usually has come by now (it is
   // cached for good after the first time). If not, a moment more, so the size first asked
   // for is in the right font and no second resize follows; past that, the session opens in

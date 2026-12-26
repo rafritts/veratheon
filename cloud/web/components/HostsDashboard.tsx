@@ -1,10 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ExternalLink, RefreshCw, Server, ShieldAlert, ShieldCheck, Terminal, Trash2 } from 'lucide-react';
+import { ExternalLink, Link2, RefreshCw, Server, ShieldAlert, ShieldCheck, Terminal, Trash2 } from 'lucide-react';
 import { CopyButton } from './CopyButton';
+
+export interface PeerSummary {
+  host_id: string;
+  name: string;
+  color?: string;
+  origin: string;
+  build?: string;
+  reachable?: boolean;
+  cloud_linked?: boolean;
+}
 
 export interface HostRow {
   id: string;
@@ -21,6 +31,13 @@ export interface HostRow {
   sessions_count: number;
   waiting_count: number;
   last_seen_at: string;
+  peers?: PeerSummary[];
+}
+
+interface UnlinkedPeer {
+  peer: PeerSummary;
+  gateway: HostRow;
+  gatewayOnline: boolean;
 }
 
 const COLOR_HEX: Record<string, string> = {
@@ -33,6 +50,8 @@ const COLOR_HEX: Record<string, string> = {
   purple: '#c39bff',
   pink: '#ff92c8',
 };
+
+const TS_ORIGIN_RE = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?$/i;
 
 function seenAgo(iso: string, nowMs: number | null): { label: string; online: boolean } {
   if (nowMs === null) {
@@ -71,8 +90,38 @@ export function HostsDashboard({
     return () => clearInterval(id);
   }, []);
 
+  const onlineCount = useMemo(
+    () => (nowMs === null ? null : hosts.filter((h) => seenAgo(h.last_seen_at, nowMs).online).length),
+    [hosts, nowMs],
+  );
+
+  // Collect Tailscale peers discovered by linked hosts that are NOT yet stored in public.hosts.
+  const unlinkedPeers = useMemo<UnlinkedPeer[]>(() => {
+    const linkedIds = new Set(hosts.map((h) => h.host_id));
+    const byPeerId = new Map<string, UnlinkedPeer>();
+    for (const gw of hosts) {
+      const gwOnline = seenAgo(gw.last_seen_at, nowMs).online;
+      const list = Array.isArray(gw.peers) ? gw.peers : [];
+      for (const peer of list) {
+        if (!peer || !peer.host_id || linkedIds.has(peer.host_id)) continue;
+        const prev = byPeerId.get(peer.host_id);
+        const better =
+          !prev ||
+          (!prev.gatewayOnline && gwOnline) ||
+          (prev.gatewayOnline === gwOnline && !prev.peer.reachable && Boolean(peer.reachable));
+        if (better) {
+          byPeerId.set(peer.host_id, { peer, gateway: gw, gatewayOnline: gwOnline });
+        }
+      }
+    }
+    return [...byPeerId.values()].sort((a, b) =>
+      Number(Boolean(b.peer.reachable)) - Number(Boolean(a.peer.reachable)) ||
+      a.peer.name.localeCompare(b.peer.name, undefined, { sensitivity: 'base' }),
+    );
+  }, [hosts, nowMs]);
+
   async function removeHost(id: string, name: string) {
-    if (!confirm(`Remove ${name} from your Veratheon dashboard? (Your machine keeps running locally.)`)) return;
+    if (!confirm(`Remove ${name} from your Veratheon account? (Your machine keeps running locally.)`)) return;
     setBusyId(id);
     setErrMsg('');
     try {
@@ -96,7 +145,14 @@ export function HostsDashboard({
         <div>
           <h1 className="text-xl font-semibold text-[var(--text-strong)]">Machines</h1>
           <p className="mt-1 text-xs text-[var(--dim)]">
-            Signed in as <span className="font-mono text-[var(--text)]">{email}</span> · Terminals connect directly to your own hosts.
+            Signed in as <span className="font-mono text-[var(--text)]">{email}</span>
+            {hosts.length > 0 && (
+              <>
+                {' '}· {hosts.length} linked
+                {onlineCount !== null ? ` (${onlineCount} online)` : ''}
+              </>
+            )}
+            {unlinkedPeers.length > 0 && <> · {unlinkedPeers.length} unlinked on tailnet</>}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -135,11 +191,11 @@ export function HostsDashboard({
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold text-[var(--text-strong)]">No machines linked yet</h2>
               <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
-                Run <code className="rounded bg-[var(--panel-2)] px-1.5 py-0.5 text-[var(--text)]">veratheon login</code> on any machine running Veratheon. Your terminal sessions and files stay strictly on your own hardware; only the machine name, status, and reachability URL sync here.
+                Run <code className="rounded bg-[var(--panel-2)] px-1.5 py-0.5 text-[var(--text)]">veratheon link</code> on any machine running Veratheon to save it to your account. Your terminal sessions and files stay strictly on your own hardware.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5">
-                <code className="text-xs text-[var(--text)]">veratheon login</code>
-                <CopyButton text="veratheon login" />
+                <code className="text-xs text-[var(--text)]">veratheon link</code>
+                <CopyButton text="veratheon link" />
               </div>
             </div>
           </div>
@@ -148,9 +204,7 @@ export function HostsDashboard({
         <div className="grid gap-4 sm:grid-cols-2">
           {hosts.map((h) => {
             const { label, online } = seenAgo(h.last_seen_at, nowMs);
-            const safeOrigin = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?$/i.test(h.origin || '')
-              ? h.origin
-              : '';
+            const safeOrigin = TS_ORIGIN_RE.test(h.origin || '') ? h.origin : '';
             const appHref = h.slug ? `/app/${encodeURIComponent(h.slug)}` : (safeOrigin || `http://127.0.0.1:${h.port || 8372}`);
             const directHref = safeOrigin || `http://127.0.0.1:${h.port || 8372}`;
             const accentColor = COLOR_HEX[h.color] || (online ? 'var(--ok)' : 'var(--faint)');
@@ -169,9 +223,21 @@ export function HostsDashboard({
                       />
                       <h2 className="truncate text-base font-semibold text-[var(--text-strong)]">{h.name}</h2>
                     </div>
-                    <span className="shrink-0 rounded border border-[var(--line)] bg-[var(--panel-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--dim)]">
-                      {h.kind === 'sprite' ? 'sprite' : 'self-hosted'}
-                    </span>
+                    {nowMs !== null && (
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] ${
+                          online
+                            ? 'border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)]'
+                            : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--dim)]'
+                        }`}
+                      >
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: online ? 'var(--ok)' : 'var(--faint)' }}
+                        />
+                        {online ? 'Online' : 'Offline'}
+                      </span>
+                    )}
                   </div>
 
                   <div className="mt-3 space-y-1.5 text-xs text-[var(--dim)]">
@@ -192,6 +258,12 @@ export function HostsDashboard({
                         {h.origin || `127.0.0.1:${h.port || 8372}`}
                       </span>
                     </div>
+                    {h.slug && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Path</span>
+                        <span className="truncate font-mono text-[var(--text)]">/app/{h.slug}</span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <span>System / Build</span>
                       <span className="font-mono text-[var(--text)]">
@@ -244,15 +316,93 @@ export function HostsDashboard({
         </div>
       )}
 
+      {unlinkedPeers.length > 0 && (
+        <section className="mt-8">
+          <div className="mb-3">
+            <h2 className="text-sm font-semibold text-[var(--text-strong)]">Found on your tailnet · Not linked</h2>
+            <p className="mt-0.5 text-xs text-[var(--dim)]">
+              Discovered via Tailscale peering, but not saved to your Veratheon account yet. Link a machine to keep it on this list even when other hosts are offline.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {unlinkedPeers.map(({ peer, gateway, gatewayOnline }) => {
+              const canOneClick = Boolean(gateway.slug && TS_ORIGIN_RE.test(gateway.origin || '') && peer.reachable);
+              const linkHref = `/app/${encodeURIComponent(gateway.slug)}?link=${encodeURIComponent(peer.host_id)}`;
+              return (
+                <article
+                  key={peer.host_id}
+                  className="flex flex-col justify-between rounded-xl border border-[var(--warn)]/35 bg-[var(--panel)] p-5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: peer.reachable ? 'var(--warn)' : 'var(--faint)' }}
+                          title={peer.reachable ? 'Reachable on tailnet, not linked' : 'Unreachable on tailnet'}
+                        />
+                        <h3 className="truncate text-base font-semibold text-[var(--text-strong)]">{peer.name}</h3>
+                      </div>
+                      <span className="shrink-0 rounded border border-[var(--warn)]/40 bg-[var(--warn)]/10 px-2 py-0.5 font-mono text-[11px] text-[var(--warn)]">
+                        Not linked
+                      </span>
+                    </div>
+
+                    <div className="mt-3 space-y-1.5 text-xs text-[var(--dim)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Seen via</span>
+                        <span className="truncate font-mono text-[var(--text)]">
+                          {gateway.name}
+                          {!gatewayOnline && ' (offline)'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>Address</span>
+                        <span className="truncate font-mono text-[var(--text)]">{peer.origin}</span>
+                      </div>
+                      {peer.build && (
+                        <div className="flex items-center justify-between">
+                          <span>Build</span>
+                          <span className="font-mono text-[var(--text)]">{peer.build}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4">
+                    <div className="flex items-center gap-2">
+                      {canOneClick ? (
+                        <a
+                          href={linkHref}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          Link machine
+                        </a>
+                      ) : (
+                        <span className="text-xs text-[var(--dim)]">
+                          Run <code className="rounded bg-[var(--panel-2)] px-1 py-0.5 text-[var(--text)]">veratheon link</code> on this host
+                        </span>
+                      )}
+                      <CopyButton text="veratheon link" label="Copy CLI" />
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="mt-8 grid gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Link another machine</h3>
           <p className="mt-1.5 text-xs text-[var(--dim)]">
-            Authenticate any Mac or Linux host running Veratheon with a one-time device code:
+            Register any Mac or Linux host running Veratheon to your account with a one-time device code:
           </p>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
-            <code className="text-xs text-[var(--text)]">veratheon login</code>
-            <CopyButton text="veratheon login" />
+            <code className="text-xs text-[var(--text)]">veratheon link</code>
+            <CopyButton text="veratheon link" />
           </div>
         </div>
 

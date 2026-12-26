@@ -100,7 +100,7 @@ export default async function HomePage() {
             <ShieldCheck className="h-5 w-5 text-[var(--bad)]" />
             <h2 className="mt-3 text-sm font-semibold text-[var(--text-strong)]">Thin Control Plane</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">
-              Optional <code className="text-[var(--text)]">veratheon login</code> syncs your machine directory across devices so one bookmark opens every host.
+              Optional <code className="text-[var(--text)]">veratheon link</code> syncs your machine directory across devices so one bookmark opens every host.
             </p>
           </div>
         </section>

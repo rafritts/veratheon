@@ -19,6 +19,7 @@ type peerRecord struct {
 	Interface   int    `json:"interface"`
 	Build       string `json:"build"`
 	CommittedAt int64  `json:"committedAt,omitempty"`
+	CloudLinked *bool  `json:"cloudLinked,omitempty"`
 	reachable   bool
 	savedSeen   int64
 }
@@ -279,6 +280,7 @@ func (m *Manager) refreshNow() {
 			Interface:   r.info.Interface,
 			Build:       r.info.Build,
 			CommittedAt: r.info.CommittedAt,
+			CloudLinked: r.info.CloudLinked,
 			reachable:   true,
 			savedSeen:   saved,
 		}

@@ -39,7 +39,7 @@ echo "Building veratheon, vthlog, and veratheon-tray..."
 echo ""
 echo "Installed to $PREFIX. Quick start:"
 echo "  veratheon start      # start on :8372 & auto-publish via Tailscale Serve"
-echo "  veratheon login      # link this machine to veratheon.com"
+echo "  veratheon link       # link this machine to veratheon.com"
 echo "  veratheon tray on    # macOS menu bar / Linux tray icon"
 `;
 

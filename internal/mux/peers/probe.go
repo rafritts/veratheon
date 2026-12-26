@@ -63,6 +63,7 @@ type BuildReply struct {
 	Interface   int    `json:"interface"`
 	Build       string `json:"build"`
 	CommittedAt int64  `json:"committedAt"`
+	CloudLinked *bool  `json:"cloudLinked,omitempty"`
 }
 
 // ParseBuildReply validates a peer's /api/build JSON payload.
@@ -71,10 +72,11 @@ func ParseBuildReply(data []byte) (BuildReply, error) {
 		ID          string `json:"id"`
 		CommittedAt int64  `json:"committedAt"`
 		Host        *struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			Color     string `json:"color"`
-			Interface int    `json:"interface"`
+			ID          string `json:"id"`
+			Name        string `json:"name"`
+			Color       string `json:"color"`
+			Interface   int    `json:"interface"`
+			CloudLinked *bool  `json:"cloudLinked"`
 		} `json:"host"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -112,6 +114,7 @@ func ParseBuildReply(data []byte) (BuildReply, error) {
 		Interface:   raw.Host.Interface,
 		Build:       build,
 		CommittedAt: ca,
+		CloudLinked: raw.Host.CloudLinked,
 	}, nil
 }
 

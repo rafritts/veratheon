@@ -84,7 +84,7 @@ veratheon tray on
 If you want one bookmark (\`https://veratheon.com/app/<hostname>\`) across all your devices:
 
 \`\`\`sh
-veratheon login
+veratheon link
 \`\`\`
 
 This runs an OAuth device-code flow in your browser and saves a host token to \`~/.veratheon/cloud.json\` (mode \`0600\`). Veratheon Cloud acts strictly as a lightweight machine directory — your browser still connects directly to your machine over Tailscale HTTPS.
@@ -244,8 +244,8 @@ Installing Veratheon provides three binaries:
 | \`veratheon restart\` | Restart the background server. |
 | \`veratheon status\` | Show server status, MCP endpoint, host ID, session count, Tailscale reachability, cloud link, workspaces, and tray state. |
 | \`veratheon logs [-f] [-n 100]\` | Print or follow recent server logs. |
-| \`veratheon login\` | Link this host to \`https://veratheon.com\` via OAuth device code. |
-| \`veratheon logout\` | Revoke the host token on \`veratheon.com\` and delete \`~/.veratheon/cloud.json\`. |
+| \`veratheon link\` | Link this host to \`https://veratheon.com\` via OAuth device code. |
+| \`veratheon unlink\` | Revoke the host token on \`veratheon.com\` and delete \`~/.veratheon/cloud.json\`. |
 | \`veratheon mcp\` | Run the unified MCP server over stdio. |
 | \`veratheon workspace <cmd>\` | Manage local SQLite workspaces (\`init\`, \`list\`, \`attach\`, \`export\`). |
 | \`veratheon tray [on\\|off\\|status]\` | Manage the native macOS menu bar / Linux tray helper. |
@@ -282,7 +282,7 @@ Installing Veratheon provides three binaries:
 | --- | --- | --- |
 | \`host.json\` | \`0600\` | Persistent host ID, display name, and accent color. |
 | \`agent.json\` | \`0600\` | Local port and bearer token for \`POST /mcp\` and \`veratheon mcp\`. |
-| \`cloud.json\` | \`0600\` | Control plane URL, heartbeat token, and per-host \`browserToken\` (created by \`veratheon login\`, removed by \`veratheon logout\`). |
+| \`cloud.json\` | \`0600\` | Control plane URL, heartbeat token, and per-host \`browserToken\` (created by \`veratheon link\`, removed by \`veratheon unlink\`). |
 | \`device-settings.json\` | \`0600\` | Per-device UI preferences (theme, font, key bar, sidebar width). |
 | \`store/\`, \`locks/\`, \`blobs/\`, \`cache/\` | \`0700\` | Embedded single-file SQLite workspaces, lock files, local blobs, and working cache. |
 | \`registry.json\` | \`0600\` | Local workspace slug registry. |`,
@@ -351,7 +351,7 @@ Veratheon is built on a strict **zero-knowledge control plane** model: the cloud
 
 ## Data boundary
 
-| Data | Stays on your machine | Sent to veratheon.com (only if you run \`veratheon login\`) |
+| Data | Stays on your machine | Sent to veratheon.com (only if you run \`veratheon link\`) |
 | --- | --- | --- |
 | Terminal I/O & keystrokes | **Yes (100%)** | Never |
 | tmux scrollback & session output | **Yes (100%)** | Never |
@@ -361,17 +361,17 @@ Veratheon is built on a strict **zero-knowledge control plane** model: the cloud
 | Machine name, slug, color, OS, build ID, session counts, Tailscale HTTPS origin | Yes | Yes (metadata only) |
 | Per-host \`browser_token\` (RLS-protected) | Yes (\`~/.veratheon/cloud.json\`) | Yes (readable only by your authenticated account) |
 
-If you never run \`veratheon login\` (and never invoke the \`feedback\` MCP verb), the binary makes **zero** outbound requests to \`veratheon.com\`. When an agent calls \`feedback\`, it is strictly instructed never to send project data, source code, datasets, or secrets, and both client and server reject credential patterns automatically.
+If you never run \`veratheon link\` (and never invoke the \`feedback\` MCP verb), the binary makes **zero** outbound requests to \`veratheon.com\`. When an agent calls \`feedback\`, it is strictly instructed never to send project data, source code, datasets, or secrets, and both client and server reject credential patterns automatically.
 
 ## How \`veratheon.com/app/[slug]\` is authenticated
 
 Opening \`https://veratheon.com/app/<slug>\` is protected by three independent layers:
 
-1. **Account Auth, Optional Authenticator 2FA & Per-User Slug Scope:** Unauthenticated requests immediately redirect to \`/auth\`. When you enable TOTP two-factor authentication (Google Authenticator, 1Password, Apple Passwords, or Authy) under **Security** (\`/app/security\`), new browser sessions must complete an \`aal2\` 6-digit check before opening machines, approving \`veratheon login\` codes, or deleting hosts. Eight hashed one-time backup recovery codes are generated at enrollment so a lost phone never permanently locks you out. Signed-in requests query \`WHERE user_id = auth.uid() AND slug = <slug>\` and send \`Cache-Control: no-store, private\`.
+1. **Account Auth, Optional Authenticator 2FA & Per-User Slug Scope:** Unauthenticated requests immediately redirect to \`/auth\`. When you enable TOTP two-factor authentication (Google Authenticator, 1Password, Apple Passwords, or Authy) under **Security** (\`/app/security\`), new browser sessions must complete an \`aal2\` 6-digit check before opening machines, approving \`veratheon link\` codes, or deleting hosts. Eight hashed one-time backup recovery codes are generated at enrollment so a lost phone never permanently locks you out. Signed-in requests query \`WHERE user_id = auth.uid() AND slug = <slug>\` and send \`Cache-Control: no-store, private\`.
 2. **Postgres Row Level Security (RLS):** Every table in Supabase enforces \`auth.uid() = user_id\` at the database engine level, and restrictive \`aal2\` policies refuse access to \`hosts\` and \`user_preferences\` when an enrolled MFA factor has not been verified in the current session.
 3. **Tailscale WireGuard + Constant-Time Capability Token:** Your host only listens on \`127.0.0.1:8372\` and your private Tailscale interface. Requests arriving with \`Origin: https://veratheon.com\` are rejected with \`403 Forbidden\` unless they present the 256-bit random \`vth_brw_...\` token stored in \`~/.veratheon/cloud.json\`, verified with constant-time comparison. Unlinked hosts reject all cross-origin cloud requests unconditionally.
 
-Running \`veratheon logout\` immediately revokes the cloud token and removes \`~/.veratheon/cloud.json\`; within 2 seconds the host stops trusting \`https://veratheon.com\`.
+Running \`veratheon unlink\` immediately revokes the cloud token and removes \`~/.veratheon/cloud.json\`; within 2 seconds the host stops trusting \`https://veratheon.com\`.
 
 ## Local host hardening
 
@@ -407,11 +407,11 @@ If you open your host directly at \`https://<host>.<tailnet>.ts.net:8372\`, the 
 
 ## Do I need a veratheon.com account to use Veratheon?
 
-No. The self-hosted binary works 100% offline and standalone on \`http://127.0.0.1:8372\` or your direct Tailscale URL without ever running \`veratheon login\`. Linking to \`veratheon.com\` is completely optional and only adds a synced machine list and clean \`veratheon.com/app/<hostname>\` bookmarks.
+No. The self-hosted binary works 100% offline and standalone on \`http://127.0.0.1:8372\` or your direct Tailscale URL without ever running \`veratheon link\`. Linking to \`veratheon.com\` is completely optional and only adds a synced machine list and clean \`veratheon.com/app/<hostname>\` bookmarks.
 
 ## Does Veratheon see my terminal output, files, or LLM keys?
 
-No. Terminal streams, scrollback, files, git diffs, local SQLite workspaces, and your Claude/Codex/Antigravity credentials stay exclusively on your hardware. Even when linked via \`veratheon login\`, only lightweight host metadata (name, color, OS, build, session count, Tailscale origin, and RLS-protected browser token) is stored.
+No. Terminal streams, scrollback, files, git diffs, local SQLite workspaces, and your Claude/Codex/Antigravity credentials stay exclusively on your hardware. Even when linked via \`veratheon link\`, only lightweight host metadata (name, color, OS, build, session count, Tailscale origin, and RLS-protected browser token) is stored.
 
 ## How does BYOS / BYOK work?
 

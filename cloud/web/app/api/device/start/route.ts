@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Could not start login flow' }, { status: 500 });
   }
 
-  const verificationUri = `${requestOrigin(req)}/login/device`;
+  const verificationUri = `${requestOrigin(req)}/link`;
   return NextResponse.json(
     {
       device_code: deviceCode,

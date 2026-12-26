@@ -56,14 +56,14 @@ async function resolveCaller(req: NextRequest): Promise<CallerAuth> {
     if (hostTok && !hostTok.revoked_at) {
       return { ok: true, userId: hostTok.user_id, viaBearer: true };
     }
-    return { ok: false, status: 401, error: 'Authentication required (run `veratheon login`)' };
+    return { ok: false, status: 401, error: 'Authentication required (run `veratheon link`)' };
   }
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return { ok: false, status: 401, error: 'Authentication required (run `veratheon login`)' };
+    return { ok: false, status: 401, error: 'Authentication required (run `veratheon link`)' };
   }
   const mfa = await getMfaStatus(supabase, user);
   if (mfa.requiresChallenge) {

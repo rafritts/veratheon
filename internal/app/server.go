@@ -111,10 +111,12 @@ type Server struct {
 	ownFontsAt   time.Time
 	ownFontFiles map[string]string
 
-	cloudMu     sync.Mutex
-	cloudAt     time.Time
-	cloudCfg    CloudConfig
-	cloudLinked bool
+	cloudMu         sync.Mutex
+	cloudAt         time.Time
+	cloudCfg        CloudConfig
+	cloudLinked     bool
+	cloudLinkMu     sync.Mutex
+	cloudLinkCancel context.CancelFunc
 }
 
 // New constructs a Server with all subsystems initialized and wired.
@@ -404,6 +406,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 
 // Close cleanly shuts down all subsystems and releases pinned tmux window sizes.
 func (s *Server) Close() {
+	s.cancelCloudLink()
 	s.attention.Stop()
 	s.hostNames.Stop()
 	s.peers.Stop()
@@ -428,7 +431,10 @@ func (s *Server) Close() {
 }
 
 func (s *Server) hostInfo() map[string]any {
-	return s.host.Info(s.cfg.Build.ID, s.cfg.Build.CommittedAt)
+	info := s.host.Info(s.cfg.Build.ID, s.cfg.Build.CommittedAt)
+	_, linked := s.currentCloudConfig()
+	info["cloudLinked"] = linked
+	return info
 }
 
 func (s *Server) selfOrigin() string {

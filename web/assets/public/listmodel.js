@@ -198,7 +198,7 @@ export function tabItems(items) {
 //   ago       ms timestamp -> words ("5s ago")
 // Returns { items: [{ key, model }], attention } where attention counts the rows (other than
 // the one on screen, and not on a host that is not answering) that want the user.
-export function listItems({ hosts, multi, flat = null, currentKey = null, menuKey = null, staleOf = () => false, ago = () => '' }) {
+export function listItems({ hosts, multi, flat = null, currentKey = null, menuKey = null, staleOf = () => false, needsLink = () => false, ago = () => '' }) {
   const items = [];
   let attention = 0;
   const all = hosts.map(({ host }) => host).filter(Boolean);
@@ -219,6 +219,9 @@ export function listItems({ hosts, multi, flat = null, currentKey = null, menuKe
   for (const { host, sessions } of hosts) {
     if (multi) {
       items.push({ key: `host:${host.id}`, model: headModel(host, ago) });
+      if (needsLink(host)) {
+        items.push({ key: `link:${host.id}`, model: { kind: 'link', hostId: host.id, hostName: host.name } });
+      }
       if (!sessions.length && host.state === 'connected') items.push({ key: `empty:${host.id}`, model: { kind: 'empty', text: 'No sessions' } });
     }
     for (const s of sessions) addRow(s, null);

@@ -62,6 +62,7 @@ func (m *Manager) diskSnapshotLocked() peersDisk {
 			Interface:   p.Interface,
 			Build:       p.Build,
 			CommittedAt: p.CommittedAt,
+			CloudLinked: p.CloudLinked,
 		})
 	}
 	sort.Slice(known, func(i, j int) bool { return known[i].ID < known[j].ID })
@@ -169,6 +170,52 @@ func (m *Manager) PageOrigins() []string {
 	return out
 }
 
+// CloudPeer is the lightweight metadata reported for a trusted Tailscale peer
+// in the host's Veratheon Cloud heartbeat (never session output or files).
+type CloudPeer struct {
+	HostID      string `json:"host_id"`
+	Name        string `json:"name"`
+	Color       string `json:"color,omitempty"`
+	Origin      string `json:"origin"`
+	Build       string `json:"build,omitempty"`
+	Reachable   bool   `json:"reachable"`
+	CloudLinked *bool  `json:"cloud_linked,omitempty"`
+}
+
+// CloudPeers returns all currently trusted, non-hidden peers sorted by name.
+func (m *Manager) CloudPeers() []CloudPeer {
+	now := time.Now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]CloudPeer, 0, len(m.peers))
+	for _, p := range m.peers {
+		if !m.trustedLocked(p, now) {
+			continue
+		}
+		var linked *bool
+		if p.CloudLinked != nil {
+			v := *p.CloudLinked
+			linked = &v
+		}
+		out = append(out, CloudPeer{
+			HostID:      p.ID,
+			Name:        p.Name,
+			Color:       p.Color,
+			Origin:      p.Origin,
+			Build:       p.Build,
+			Reachable:   p.reachable,
+			CloudLinked: linked,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].HostID < out[j].HostID
+	})
+	return out
+}
+
 // Snapshot returns the JSON-ready peer list state for /api/peers.
 func (m *Manager) Snapshot() map[string]any {
 	now := time.Now()
@@ -176,7 +223,7 @@ func (m *Manager) Snapshot() map[string]any {
 	defer m.mu.Unlock()
 	peerList := make([]map[string]any, 0, len(m.peers))
 	for _, p := range m.peers {
-		peerList = append(peerList, map[string]any{
+		entry := map[string]any{
 			"id":          p.ID,
 			"name":        p.Name,
 			"color":       p.Color,
@@ -189,7 +236,11 @@ func (m *Manager) Snapshot() map[string]any {
 			"reachable":   p.reachable,
 			"trusted":     m.trustedLocked(p, now),
 			"hidden":      sliceHas(m.hidden, p.ID),
-		})
+		}
+		if p.CloudLinked != nil {
+			entry["cloudLinked"] = *p.CloudLinked
+		}
+		peerList = append(peerList, entry)
 	}
 	manualList := make([]manualState, 0, len(m.manual))
 	for _, o := range m.manual {

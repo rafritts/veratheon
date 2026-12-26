@@ -59,6 +59,26 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 		}
 		return
 	}
+	if len(parts) == 4 && parts[2] == "cloud" && parts[3] == "link" {
+		if m != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		var body struct {
+			Relink bool `json:"relink"`
+		}
+		if err := readJSONBody(r, 16*1024, &body); err != nil {
+			writeBodyErr(w, err, "")
+			return
+		}
+		res, err := s.startCloudLink(r.Context(), body.Relink)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
 	if len(parts) != 3 {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
 		return

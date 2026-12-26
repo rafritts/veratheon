@@ -9,7 +9,7 @@ import { show, hide } from './motion.js';
 import { KeyedList, crossfade, enter, leave } from './flip.js';
 import { same } from './keyed.js';
 import { openServerPage } from './server-page.js';
-import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, ago } from './hosts.js';
+import { hostList, lastPeerReply, onHostsChange, peerAction, renameHost, setHostLook, needsCloudLink, startHostLink, ago } from './hosts.js';
 
 // The colours a host can have (hostcfg.HostColors on the server), in the order offered.
 const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
@@ -71,6 +71,20 @@ const ACTIONS = {
   },
   // The host's server page (server-page.js); Settings goes as it opens.
   server: (id) => { const h = hostList().find((x) => x.id === id); if (h) openServerPage(h); },
+  link: async (id) => {
+    const h = hostList().find((x) => x.id === id);
+    if (!h) return;
+    const tab = window.open('', '_blank');
+    try {
+      const res = await startHostLink(h);
+      if (res.alreadyLinked) { try { tab?.close(); } catch {} return; }
+      if (tab && !tab.closed) tab.location.href = res.verification_uri_complete;
+      else location.href = res.verification_uri_complete;
+    } catch (err) {
+      try { tab?.close(); } catch {}
+      throw err;
+    }
+  },
   remove: (origin) => peerAction('remove', { origin }),
   hide: (id) => peerAction('hide', { id }),
   unhide: (id) => peerAction('unhide', { id }),
@@ -145,12 +159,15 @@ function hostRows(hosts, reply, stateWordsOf = stateWords) {
   const shown = new Set();
   for (const h of hosts) {
     shown.add(h.origin);
+    const unlinked = needsCloudLink(h);
     const actions = [];
+    if (unlinked) actions.push(['Link', 'link', h.id, 'Save this machine to your veratheon.com account']);
     if (h.usable) actions.push(['Server', 'server', h.id, 'Its sessions, devices, Tailscale and log']);
     if (h.usable && h.state !== 'unreachable') actions.push(['Rename', 'rename', h.id], ['Colour', 'color', h.id, h.color || '']);
     if (!h.local && manual.has(h.origin)) actions.push(['Remove', 'remove', h.origin, 'Take this address off the list']);
     else if (!h.local) actions.push(['Hide', 'hide', h.id, 'Stop showing this host here']);
-    rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag: h.local ? 'this host' : '', state: h.local ? (h.state === 'connected' ? 'serving this page' : stateWordsOf(h)) : `${stateWordsOf(h)} · ${h.origin}`, actions } });
+    const tag = h.local ? 'this host' : unlinked ? 'not linked' : '';
+    rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag, state: h.local ? (h.state === 'connected' ? 'serving this page' : stateWordsOf(h)) : `${stateWordsOf(h)} · ${h.origin}`, actions } });
   }
   // Hidden hosts, so they can be brought back.
   for (const p of reply?.peers || []) {

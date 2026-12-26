@@ -223,16 +223,18 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 	switch parts[1] {
 	case "build":
 		if len(parts) == 2 && r.Method == http.MethodGet {
+			_, cloudLinked := s.currentCloudConfig()
 			writeJSON(w, http.StatusOK, map[string]any{
 				"id":          s.cfg.Build.ID,
 				"git":         s.cfg.Build.Git,
 				"builtAt":     s.cfg.Build.BuiltAt,
 				"committedAt": s.cfg.Build.CommittedAt,
 				"host": map[string]any{
-					"id":        s.host.ID(),
-					"name":      s.host.Name(),
-					"color":     s.host.Color(),
-					"interface": hostcfg.InterfaceVersion,
+					"id":          s.host.ID(),
+					"name":        s.host.Name(),
+					"color":       s.host.Color(),
+					"interface":   hostcfg.InterfaceVersion,
+					"cloudLinked": cloudLinked,
 				},
 			})
 			return

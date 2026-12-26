@@ -72,7 +72,7 @@ function peerEntry(p, allowed) {
   if (p.interface !== INTERFACE_VERSION) status = 'update';
   else if (allowed && !allowed.has(p.origin)) status = 'reload';
   else if (!p.trusted) status = 'unreachable';
-  return { id: p.id, name: String(p.name || p.id), color: typeof p.color === 'string' ? p.color : '', origin: p.origin, build: p.build || '', committedAt: Number.isFinite(p.committedAt) ? p.committedAt : 0, interface: p.interface, lastSeen: p.lastSeen || null, reachable: !!p.reachable, forced: status };
+  return { id: p.id, name: String(p.name || p.id), color: typeof p.color === 'string' ? p.color : '', origin: p.origin, build: p.build || '', committedAt: Number.isFinite(p.committedAt) ? p.committedAt : 0, interface: p.interface, lastSeen: p.lastSeen || null, reachable: !!p.reachable, cloudLinked: typeof p.cloudLinked === 'boolean' ? p.cloudLinked : null, forced: status };
 }
 
 // The peers to show, from the serving host's GET /api/peers reply: hidden ones left out.
@@ -158,6 +158,7 @@ export class Host {
     this.committedAt = 0;     // when the commit it runs was made (0: not reported)
     this.color = '';          // the owner's colour for it, or none
     this.interface = INTERFACE_VERSION;
+    this.cloudLinked = null;  // true/false when reported by the host, null on older builds
     this.status = 'connecting';
     this.fails = 0;
     this.lastSeen = null;
@@ -281,15 +282,89 @@ const listeners = new Set();
 let peerTimer = 0;
 let loopbackPage = false;  // see isLoopbackPage
 let remoteOrigin = '';     // non-empty when served from veratheon.com/app/<slug>
+let linkedHostIds = null;  // Set of host_ids linked on veratheon.com (when served from /app/<slug>)
+const linkWatchers = new Map();
 const PEERS_EVERY_MS = 30000;
 
 function metaContent(name) {
   return (typeof document !== 'undefined' && document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') || '').trim();
 }
 
+function linkedFromMeta() {
+  if (typeof document === 'undefined') return null;
+  const el = document.querySelector('meta[name="veratheon-linked-hosts"]');
+  if (!el) return null;
+  return new Set((el.getAttribute('content') || '').split(/\s+/).filter(Boolean));
+}
+
 export const remoteHostMode = () => !!remoteOrigin;
 export const cloudBackUrl = () => metaContent('veratheon-cloud-back');
 export const localHost = () => local;
+
+// Whether a connected peer is missing from Veratheon Cloud while the owner is using Cloud.
+// Offline self-hosted setups (never linked to veratheon.com) stay completely quiet.
+export function needsCloudLink(h) {
+  const cloudActive = !!remoteOrigin || local?.cloudLinked === true;
+  if (!cloudActive || !h || h.state !== 'connected' || !h.usable) return false;
+  if (h.cloudLinked === true) return false;
+  if (h.cloudLinked === false) return true;
+  return !!linkedHostIds && !linkedHostIds.has(h.id);
+}
+
+function safeVerifyUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  try {
+    const u = new URL(raw);
+    if (!u.pathname.startsWith('/link')) return '';
+    const isLocal = /^(127(\.\d{1,3}){3}|localhost|\[::1\])$/.test(u.hostname);
+    if (u.protocol === 'https:' && (u.hostname === 'veratheon.com' || u.hostname.endsWith('.veratheon.com') || u.origin === location.origin)) {
+      return u.toString();
+    }
+    if (u.protocol === 'http:' && isLocal) return u.toString();
+  } catch {}
+  return '';
+}
+
+function watchHostLinked(hostId) {
+  if (linkWatchers.has(hostId)) clearInterval(linkWatchers.get(hostId));
+  let ticks = 0;
+  const id = setInterval(async () => {
+    ticks++;
+    if (ticks > 45) { clearInterval(id); linkWatchers.delete(hostId); return; }
+    if (document.visibilityState !== 'visible') return;
+    await peerAction('refresh').catch(() => {});
+    const h = byId.get(hostId);
+    if (h?.cloudLinked === true) {
+      if (linkedHostIds) linkedHostIds.add(hostId);
+      clearInterval(id);
+      linkWatchers.delete(hostId);
+      hostsChanged();
+    }
+  }, 2500);
+  linkWatchers.set(hostId, id);
+}
+
+// Start a Veratheon Cloud device-code link flow directly on `host` (works over Tailscale relay too).
+export async function startHostLink(host) {
+  const r = await host.api('/api/host/cloud/link', { json: {}, timeout: 15000 });
+  if (r.status === 404) {
+    const err = new Error(`Update Veratheon on ${host.name} or run "veratheon link" on that machine.`);
+    err.code = 'OLD_BUILD';
+    throw err;
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Could not start link on ${host.name}`);
+  if (data.alreadyLinked) {
+    host.cloudLinked = true;
+    if (linkedHostIds) linkedHostIds.add(host.id);
+    hostsChanged();
+    return { alreadyLinked: true };
+  }
+  const verifyUrl = safeVerifyUrl(data.verification_uri_complete);
+  if (!verifyUrl) throw new Error('Host returned an unexpected verification address');
+  watchHostLinked(host.id);
+  return { ...data, verification_uri_complete: verifyUrl };
+}
 export const getHost = (id) => byId.get(id) || null;
 export const hostList = () => orderHosts([...byId.values()]);
 export const lastPeerReply = () => peerReply;
@@ -331,6 +406,8 @@ export async function initHosts() {
   local.build = info?.id || '';
   local.committedAt = Number.isFinite(info?.committedAt) ? info.committedAt : 0;
   local.color = info?.host?.color || '';
+  local.cloudLinked = typeof info?.host?.cloudLinked === 'boolean' ? info.host.cloudLinked : (remoteOrigin ? true : null);
+  linkedHostIds = linkedFromMeta();
   byId.set(id, local);
   allowedOrigins = allowedFromMeta(document.querySelector('meta[name="veratheon-peer-origins"]')?.getAttribute('content'));
   // A connect-src refusal means a host the page was not allowed to reach. The page avoids it,
@@ -381,7 +458,8 @@ function updateHost(p) {
   const reload = h.forced === 'reload';
   let forced = reload ? 'reload' : p.forced;
   if (forced === 'reload' && h.relayOnly) forced = null;
-  Object.assign(h, { name: p.name, color: p.color, build: p.build, committedAt: p.committedAt, interface: p.interface, forced });
+  Object.assign(h, { name: p.name, color: p.color, build: p.build, committedAt: p.committedAt, interface: p.interface, cloudLinked: p.cloudLinked, forced });
+  if (p.cloudLinked === true && linkedHostIds) linkedHostIds.add(h.id);
   if (!p.reachable && p.lastSeen && (!h.lastSeen || p.lastSeen > h.lastSeen)) h.lastSeen = p.lastSeen;
 }
 
@@ -391,6 +469,7 @@ export function applyPeers(reply) {
   if (reply.self) local.color = reply.self.color || '';
   if (reply.self?.build) local.build = reply.self.build;
   if (Number.isFinite(reply.self?.committedAt)) local.committedAt = reply.self.committedAt;
+  if (typeof reply.self?.cloudLinked === 'boolean') local.cloudLinked = reply.self.cloudLinked;
   // Without the page's own word (an old page), the first list read is, within a moment,
   // the one the page's policy was made from.
   if (!allowedOrigins) allowedOrigins = new Set((reply.peers || []).filter((p) => !p.hidden).map((p) => p.origin));

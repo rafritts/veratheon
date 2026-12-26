@@ -46,10 +46,10 @@ func main() {
 		err = cmdStatus(args)
 	case "logs":
 		err = cmdLogs(args)
-	case "login":
-		err = cmdLogin(args)
-	case "logout":
-		err = cmdLogout(args)
+	case "link":
+		err = cmdLink(args)
+	case "unlink":
+		err = cmdUnlink(args)
 	case "mcp":
 		err = cmdMCP(args)
 	case "tray":
@@ -83,8 +83,8 @@ Usage:
   veratheon restart                 Restart the background server
   veratheon status                  Show server status and reachability
   veratheon logs [-f] [-n 100]      Show recent server logs
-  veratheon login                   Link this host to Veratheon Cloud (veratheon.com)
-  veratheon logout                  Unlink this host from Veratheon Cloud
+  veratheon link                    Link this machine to your veratheon.com account
+  veratheon unlink                  Unlink this machine from veratheon.com
   veratheon mcp                     Run the multiplexer MCP server over stdio
   veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
   veratheon version                 Print version info

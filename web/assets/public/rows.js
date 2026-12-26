@@ -20,11 +20,13 @@ export function listDraw(on) {
     on,
     create(model) {
       if (model.kind === 'head') return createHead(model, on);
+      if (model.kind === 'link') return createLink(model, on);
       if (model.kind === 'empty') return el('li', 'host-empty', model.text);
       return createRow(model, on);
     },
     patch(node, prev, next, animate) {
       if (next.kind === 'head') patchHead(node, prev, next, animate, on);
+      else if (next.kind === 'link') patchLink(node, next);
       else if (next.kind === 'empty') setText(node, next.text);
       else patchRow(node, prev, next, animate);
     },
@@ -220,6 +222,25 @@ function patchPreview(li, prev, lines, animate) {
 }
 
 // ---------------------------------------------------------------- a host's heading
+
+function createLink(model, on) {
+  const li = el('li', 'host-link');
+  li.dataset.host = model.hostId;
+  const text = el('span', 'host-link-text', 'Not linked to Veratheon');
+  const btn = el('button', 'host-link-btn', 'Link');
+  btn.type = 'button';
+  btn.title = `Link ${model.hostName} to your veratheon.com account`;
+  btn.addEventListener('click', (e) => { e.stopPropagation(); on.link?.(li.__model.hostId, btn); });
+  li.append(text, btn);
+  li.__model = model;
+  return li;
+}
+
+function patchLink(li, next) {
+  li.__model = next;
+  const btn = li.querySelector('.host-link-btn');
+  if (btn) setTitle(btn, `Link ${next.hostName} to your veratheon.com account`);
+}
 
 function createHead(model, on) {
   const li = el('li', 'host-head');

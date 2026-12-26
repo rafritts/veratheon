@@ -130,19 +130,22 @@ export async function GET(
   }
 
   const admin = createAdminClient();
-  const { data: host } = await admin
-    .from('hosts')
-    .select('host_id, slug, name, origin, reach_state, port, browser_token')
-    .eq('user_id', user.id)
-    .eq('slug', slug)
-    .maybeSingle();
+  const [{ data: host }, { data: allHosts }] = await Promise.all([
+    admin
+      .from('hosts')
+      .select('host_id, slug, name, origin, reach_state, port, browser_token')
+      .eq('user_id', user.id)
+      .eq('slug', slug)
+      .maybeSingle(),
+    admin.from('hosts').select('host_id').eq('user_id', user.id),
+  ]);
 
   if (!host) {
     return htmlResponse(
       statusPage({
         title: 'Machine not found',
         heading: 'Machine not found',
-        body: `No linked machine matches "${slug}" on your account. Link a host with "veratheon login" or pick one from your dashboard.`,
+        body: `No linked machine matches "${slug}" on your account. Link a host with "veratheon link" or pick one from your dashboard.`,
         primaryHref: '/app',
         primaryLabel: 'Back to Machines',
       }),
@@ -176,8 +179,8 @@ export async function GET(
       statusPage({
         title: host.name,
         heading: `${host.name} needs a fresh link`,
-        body: 'This host has not synced a browser capability token yet. Restart Veratheon on this machine (or run "veratheon login" again) so it registers a browser token.',
-        command: 'veratheon login',
+        body: 'This host has not synced a browser capability token yet. Restart Veratheon on this machine (or run "veratheon link" again) so it registers a browser token.',
+        command: 'veratheon link',
         primaryHref: `/app/${encodeURIComponent(host.slug)}`,
         primaryLabel: 'Retry',
         secondaryHref: '/app',
@@ -202,12 +205,17 @@ export async function GET(
     "frame-ancestors 'none'",
   ].join('; ');
 
+  const linkedHostIds = (allHosts || [])
+    .map((h) => (typeof h.host_id === 'string' ? h.host_id.trim() : ''))
+    .filter(Boolean);
+
   const metaTags = [
     `<meta name="veratheon-host-origin" content="${escHtml(origin)}">`,
     `<meta name="veratheon-host-token" content="${escHtml(host.browser_token)}">`,
     `<meta name="veratheon-host-id" content="${escHtml(host.host_id)}">`,
     `<meta name="veratheon-host-name" content="${escHtml(host.name)}">`,
     `<meta name="veratheon-cloud-back" content="/app">`,
+    `<meta name="veratheon-linked-hosts" content="${escHtml(linkedHostIds.join(' '))}">`,
     `<meta name="veratheon-peer-origins" content="">`,
   ].join('\n');
 

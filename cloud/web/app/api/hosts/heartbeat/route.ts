@@ -5,6 +5,44 @@ import { resolveHostSlug } from '@/lib/hosts';
 import { checkRateLimit, clientIPKey, validateBrowserToken, validateTailscaleOrigin } from '@/lib/validate';
 
 const VALID_COLORS = new Set(['', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
+const HOST_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+
+interface HeartbeatPeer {
+  host_id: string;
+  name: string;
+  color: string;
+  origin: string;
+  build: string;
+  reachable: boolean;
+  cloud_linked?: boolean;
+}
+
+function sanitizePeers(raw: unknown): HeartbeatPeer[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: HeartbeatPeer[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= 32) break;
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    const hostId = cleanText(p.host_id, 64);
+    if (!HOST_ID_RE.test(hostId) || seen.has(hostId)) continue;
+    const origin = validateTailscaleOrigin(cleanText(p.origin, 240));
+    if (!origin) continue;
+    const name = cleanText(p.name, 64) || hostId;
+    const rawColor = cleanText(p.color, 16).toLowerCase();
+    const color = VALID_COLORS.has(rawColor) ? rawColor : '';
+    const build = cleanText(p.build, 40);
+    const reachable = Boolean(p.reachable);
+    const entry: HeartbeatPeer = { host_id: hostId, name, color, origin, build, reachable };
+    if (typeof p.cloud_linked === 'boolean') {
+      entry.cloud_linked = p.cloud_linked;
+    }
+    seen.add(hostId);
+    out.push(entry);
+  }
+  return out;
+}
 
 export async function POST(req: NextRequest) {
   if (!checkRateLimit(`hb:${clientIPKey(req)}`, 120, 60_000)) {
@@ -52,6 +90,7 @@ export async function POST(req: NextRequest) {
   if (browserToken && !validateBrowserToken(browserToken)) {
     return NextResponse.json({ error: 'Invalid browser_token format' }, { status: 400 });
   }
+  const peers = sanitizePeers(body.peers);
   const now = new Date().toISOString();
 
   await admin.from('host_tokens').update({ last_used_at: now }).eq('id', tok.id);
@@ -76,6 +115,9 @@ export async function POST(req: NextRequest) {
   if (browserToken) {
     record.browser_token = browserToken;
   }
+  if (peers !== null) {
+    record.peers = peers;
+  }
 
   // Update only an existing host row (never upsert/re-insert) so an in-flight
   // heartbeat cannot resurrect a host deleted via DELETE /api/hosts/[id].
@@ -91,7 +133,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Could not update host' }, { status: 500 });
   }
   if (!host) {
-    return NextResponse.json({ error: 'Host was removed; run `veratheon login` to re-link' }, { status: 401 });
+    return NextResponse.json({ error: 'Host was removed; run `veratheon link` to re-link' }, { status: 401 });
   }
 
   return NextResponse.json({ ok: true, host });

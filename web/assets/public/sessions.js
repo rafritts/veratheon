@@ -34,6 +34,7 @@ import { sidebarOnScreen, showSidebar } from './sidebar.js';
 import { panelSide } from './places.js';
 import {
   hostList, getHost, localHost, sessionKey, sessionRef, multiHost, onHostsChange, afterPoll, ago, fetchList,
+  needsCloudLink, startHostLink,
 } from './hosts.js';
 
 let sessions = [];
@@ -287,8 +288,46 @@ const draw = listDraw({
   select: (key) => ui.selectSession(key),
   cog: (key, cog) => toggleSessionMenu(key, cog),
   newOn: (hostId) => quickNew(hostId),
+  link: (hostId, btn) => promptLinkHost(hostId, btn),
   reload: () => freshReload(),
 });
+
+export async function promptLinkHost(hostId, btn = null, { sameTab = false } = {}) {
+  const h = getHost(hostId);
+  if (!h) return;
+  // Open the approval tab synchronously on the user's click so popup blockers allow it.
+  const tab = sameTab ? null : window.open('', '_blank');
+  const prevLabel = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Linking…'; }
+  try {
+    const res = await startHostLink(h);
+    if (res.alreadyLinked) {
+      try { tab?.close(); } catch {}
+      toast(`${h.name} is already linked.`);
+      return;
+    }
+    if (sameTab) {
+      location.href = res.verification_uri_complete;
+      return;
+    }
+    if (tab && !tab.closed) {
+      tab.location.href = res.verification_uri_complete;
+      toast(`Approve ${res.user_code} in the opened tab to link ${h.name}.`);
+    } else {
+      await ask({
+        title: `Link ${h.name}`,
+        body: `Open the approval page and confirm code ${res.user_code} to save ${h.name} to your Veratheon account.`,
+        ok: 'Open approval page',
+        run: () => { window.open(res.verification_uri_complete, '_blank', 'noopener'); },
+      });
+    }
+  } catch (err) {
+    try { tab?.close(); } catch {}
+    toast(err?.message || `Could not link ${h.name}`, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = prevLabel || 'Link'; }
+  }
+}
 // Motion only where it can be seen: not in a background tab, not in a closed drawer (a drawer
 // still closing is seen: picking a row slides the highlight to it as the drawer goes), not in
 // a collapsed sidebar (one sliding in or out is seen).
@@ -308,7 +347,7 @@ export function renderSessions() {
   const groups = multi ? hostList().map((h) => ({ host: h, sessions: h.sessions })) : [{ host: null, sessions }];
   if (!flatMode()) shownFlat = null;
   const flat = flatMode() ? flatSessions() : null;
-  const { items, attention } = listItems({ hosts: groups, multi, flat, currentKey, menuKey: menuSid, staleOf: staleHost, ago });
+  const { items, attention } = listItems({ hosts: groups, multi, flat, currentKey, menuKey: menuSid, staleOf: staleHost, needsLink: needsCloudLink, ago });
   list ||= new KeyedList($('#session-list'), { animate: listOnScreen, highlight: 'sess-highlight' });
   const primed = list.primed;
   const moved = list.update(items, draw, { current: currentKey });

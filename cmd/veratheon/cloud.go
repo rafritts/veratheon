@@ -20,8 +20,8 @@ import (
 	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
-func cmdLogin(args []string) error {
-	fs := flag.NewFlagSet("login", flag.ContinueOnError)
+func cmdLink(args []string) error {
+	fs := flag.NewFlagSet("link", flag.ContinueOnError)
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	cloudURL := fs.String("url", envOr("VERATHEON_CLOUD_URL", app.DefaultCloudURL), "Veratheon control-plane URL")
 	noBrowser := fs.Bool("no-browser", false, "Do not automatically open the browser")
@@ -112,7 +112,7 @@ func cmdLogin(args []string) error {
 			continue
 		case "approved":
 			if strings.TrimSpace(poll.Token) == "" {
-				return fmt.Errorf("cloud returned approved login without a host token; run `veratheon login` again")
+				return fmt.Errorf("cloud returned approved link without a host token; run `veratheon link` again")
 			}
 			cfg := app.CloudConfig{
 				URL:          base,
@@ -133,23 +133,23 @@ func cmdLogin(args []string) error {
 			return nil
 		default:
 			if poll.Status == "" {
-				return fmt.Errorf("unexpected login poll response (HTTP %d); run `veratheon login` again", pr.StatusCode)
+				return fmt.Errorf("unexpected link poll response (HTTP %d); run `veratheon link` again", pr.StatusCode)
 			}
-			return fmt.Errorf("login code %s; run `veratheon login` again", poll.Status)
+			return fmt.Errorf("link code %s; run `veratheon link` again", poll.Status)
 		}
 	}
 	return fmt.Errorf("timed out waiting for browser approval")
 }
 
-func cmdLogout(args []string) error {
-	fs := flag.NewFlagSet("logout", flag.ContinueOnError)
+func cmdUnlink(args []string) error {
+	fs := flag.NewFlagSet("unlink", flag.ContinueOnError)
 	configDir := fs.String("config-dir", hostcfg.DefaultConfigDir(), "Config directory")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	cfg, ok := app.LoadCloudConfig(*configDir)
 	if !ok {
-		fmt.Println("Not logged in to Veratheon Cloud.")
+		fmt.Println("This machine is not linked to Veratheon Cloud.")
 		return nil
 	}
 	req, err := http.NewRequest(http.MethodPost, cfg.URL+"/api/hosts/revoke", nil)
