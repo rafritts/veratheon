@@ -93,9 +93,10 @@ export async function POST(req: NextRequest) {
   const peers = sanitizePeers(body.peers);
   const now = new Date().toISOString();
 
-  await admin.from('host_tokens').update({ last_used_at: now }).eq('id', tok.id);
-
-  const slug = await resolveHostSlug(admin, tok.user_id, tok.host_id, name);
+  const [, slug] = await Promise.all([
+    admin.from('host_tokens').update({ last_used_at: now }).eq('id', tok.id),
+    resolveHostSlug(admin, tok.user_id, tok.host_id, name),
+  ]);
   const record: Record<string, unknown> = {
     user_id: tok.user_id,
     host_id: tok.host_id,

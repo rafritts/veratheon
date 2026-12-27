@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Syncs the embedded multiplexer static assets from web/assets/ into
+// Bundles and syncs the embedded multiplexer static assets from web/assets/ into
 // cloud/web/public/mux/ and generates cloud/web/lib/mux-template.ts so
-// https://veratheon.com/app/[slug] serves the exact same UI shell.
+// https://veratheon.com/app/[slug] serves content-hashed immutable bundles.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,17 +15,32 @@ const publicSrc = path.join(webAssets, 'public');
 const vendorSrc = path.join(webAssets, 'vendor');
 const iconsSrc = path.join(webAssets, 'icons');
 
-const cloudPublic = path.join(root, 'cloud', 'web', 'public');
+const cloudRoot = path.join(root, 'cloud', 'web');
+const cloudPublic = path.join(cloudRoot, 'public');
 const muxOut = path.join(cloudPublic, 'mux');
-const templateOut = path.join(root, 'cloud', 'web', 'lib', 'mux-template.ts');
+const templateOut = path.join(cloudRoot, 'lib', 'mux-template.ts');
 
-const SKIP_PUBLIC = new Set(['index.html', 'sw.js', 'manifest.webmanifest']);
-const ROOT_PWA_ICONS = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png', 'favicon.ico'];
+const requireFromCloud = createRequire(path.join(cloudRoot, 'package.json'));
+const esbuild = requireFromCloud('esbuild');
 
-function copyDir(src, dst, skipTop = new Set()) {
+const ROOT_PWA_ICONS = [
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable-512.png',
+  'apple-touch-icon.png',
+  'favicon-32.png',
+  'favicon.ico',
+];
+const MUX_STATIC_FILES = ['ticker.js', 'favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'];
+
+function shortHash(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 10);
+}
+
+function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || skipTop.has(entry.name)) continue;
+    if (entry.name.startsWith('.')) continue;
     const from = path.join(src, entry.name);
     const to = path.join(dst, entry.name);
     if (entry.isDirectory()) {
@@ -32,6 +49,78 @@ function copyDir(src, dst, skipTop = new Set()) {
       fs.copyFileSync(from, to);
     }
   }
+}
+
+async function buildBundles() {
+  fs.mkdirSync(muxOut, { recursive: true });
+
+  // 1. Synchronous first-paint bootstrap (motion-boot.js + term-font.js).
+  const bootRaw =
+    fs.readFileSync(path.join(publicSrc, 'motion-boot.js'), 'utf8') +
+    '\n;\n' +
+    fs.readFileSync(path.join(publicSrc, 'term-font.js'), 'utf8');
+  const bootMin = esbuild.transformSync(bootRaw, {
+    loader: 'js',
+    minify: true,
+    target: ['es2020', 'safari15'],
+  }).code;
+  const bootName = `boot-${shortHash(bootMin)}.js`;
+  fs.writeFileSync(path.join(muxOut, bootName), bootMin, 'utf8');
+
+  // 2. Combined stylesheet (xterm.css + style.css), preserving ./fonts/ URLs.
+  const cssRaw =
+    fs.readFileSync(path.join(vendorSrc, 'xterm', 'css', 'xterm.css'), 'utf8') +
+    '\n' +
+    fs.readFileSync(path.join(publicSrc, 'style.css'), 'utf8');
+  const cssMin = esbuild.transformSync(cssRaw, {
+    loader: 'css',
+    minify: true,
+  }).code;
+  const styleName = `style-${shortHash(cssMin)}.css`;
+  fs.writeFileSync(path.join(muxOut, styleName), cssMin, 'utf8');
+
+  // 3. Single ES module bundle (app.js + reach-notice.js + xterm & addons).
+  // Keep ./vendor/hljs/* external so syntax highlight grammars stay lazy-loaded.
+  const vendorPlugin = {
+    name: 'veratheon-vendor',
+    setup(build) {
+      build.onResolve({ filter: /^\.\/vendor\// }, (args) => {
+        if (args.path.startsWith('./vendor/hljs/')) {
+          return { path: args.path, external: true };
+        }
+        return { path: path.join(vendorSrc, args.path.slice('./vendor/'.length)) };
+      });
+    },
+  };
+  const appBuild = await esbuild.build({
+    stdin: {
+      contents: "import './app.js';\nimport './reach-notice.js';\n",
+      resolveDir: publicSrc,
+      loader: 'js',
+    },
+    bundle: true,
+    format: 'esm',
+    minify: true,
+    target: ['es2022', 'safari16', 'chrome110', 'firefox110'],
+    external: ['./vendor/hljs/*'],
+    write: false,
+    plugins: [vendorPlugin],
+  });
+  if (!appBuild.outputFiles || appBuild.outputFiles.length !== 1) {
+    throw new Error('esbuild did not produce a single app bundle');
+  }
+  const appBytes = appBuild.outputFiles[0].contents;
+  const appName = `app-${shortHash(appBytes)}.js`;
+  fs.writeFileSync(path.join(muxOut, appName), appBytes);
+
+  return {
+    boot: bootName,
+    bootBytes: Buffer.byteLength(bootMin),
+    style: styleName,
+    styleBytes: Buffer.byteLength(cssMin),
+    app: appName,
+    appBytes: appBytes.byteLength,
+  };
 }
 
 function buildIconSprite() {
@@ -102,15 +191,41 @@ function buildFontsMeta() {
   return `<meta name="veratheon-fonts" content="${esc}">`;
 }
 
-function buildTemplate() {
+function replaceRequired(html, pattern, replacement, label) {
+  if (!pattern.test(html)) {
+    throw new Error(`sync-cloud-mux: could not locate ${label} in web/assets/public/index.html`);
+  }
+  return html.replace(pattern, replacement);
+}
+
+function buildTemplate(bundles) {
   let html = fs.readFileSync(path.join(publicSrc, 'index.html'), 'utf8');
   const sprite = buildIconSprite();
   const fontsMeta = buildFontsMeta();
 
+  // Replace individual unbundled JS/CSS tags with content-hashed bundles.
+  html = replaceRequired(
+    html,
+    /<script src="\/motion-boot\.js"><\/script>\s*<script src="\/term-font\.js"><\/script>/,
+    `<script src="/mux/${bundles.boot}"></script>`,
+    'boot scripts',
+  );
+  html = replaceRequired(
+    html,
+    /<link rel="stylesheet" href="\/vendor\/xterm\/css\/xterm\.css">\s*<link rel="stylesheet" href="\/style\.css">/,
+    `<link rel="stylesheet" href="/mux/${bundles.style}">`,
+    'stylesheets',
+  );
+  html = replaceRequired(
+    html,
+    /<script type="module" src="\/app\.js"><\/script>\s*<script type="module" src="\/reach-notice\.js"><\/script>/,
+    `<script type="module" src="/mux/${bundles.app}"></script>`,
+    'module scripts',
+  );
+
   // Keep <link rel="manifest" href="/manifest.webmanifest"> so installing from /app/[slug]
   // installs the unified veratheon.com PWA (start_url: /app).
-
-  // Rewrite root-relative static asset links to /mux/... and brand link to /app
+  // Rewrite remaining root-relative static asset links to /mux/... and brand link to /app.
   html = html
     .replace(/href="https:\/\/veratheon\.com"/g, 'href="/app"')
     .replace(/(href|src)="\/(?!mux\/)([^"]+\.(?:svg|png|ico|js|css))"/g, '$1="/mux/$2"');
@@ -126,15 +241,23 @@ function buildTemplate() {
   fs.writeFileSync(templateOut, ts, 'utf8');
 }
 
-// Clean and copy static assets into cloud/web/public/mux/
+// Clean output dir, build hashed bundles, and copy runtime-only static assets.
 fs.rmSync(muxOut, { recursive: true, force: true });
-copyDir(publicSrc, muxOut, SKIP_PUBLIC);
-copyDir(vendorSrc, path.join(muxOut, 'vendor'));
+const bundles = await buildBundles();
+for (const name of MUX_STATIC_FILES) {
+  const from = path.join(publicSrc, name);
+  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(muxOut, name));
+}
+copyDir(path.join(publicSrc, 'fonts'), path.join(muxOut, 'fonts'));
+copyDir(path.join(vendorSrc, 'hljs'), path.join(muxOut, 'vendor', 'hljs'));
 copyDir(path.join(iconsSrc, 'agents'), path.join(muxOut, 'icons', 'agents'));
 for (const name of ROOT_PWA_ICONS) {
   const from = path.join(publicSrc, name);
   if (fs.existsSync(from)) fs.copyFileSync(from, path.join(cloudPublic, name));
 }
-buildTemplate();
+buildTemplate(bundles);
 
-console.log('Synced multiplexer assets -> cloud/web/public/mux and cloud/web/lib/mux-template.ts');
+const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+console.log(
+  `Synced bundled multiplexer assets -> cloud/web/public/mux (${bundles.boot} ${kb(bundles.bootBytes)}, ${bundles.style} ${kb(bundles.styleBytes)}, ${bundles.app} ${kb(bundles.appBytes)})`,
+);

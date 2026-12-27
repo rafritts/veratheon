@@ -61,6 +61,7 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 			if hasColor {
 				s.host.SetColor(nextColor)
 			}
+			s.triggerCloudSync()
 			writeJSON(w, http.StatusOK, s.hostInfo())
 		default:
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
@@ -216,5 +217,6 @@ func (s *Server) handlePeers(w http.ResponseWriter, r *http.Request, parts []str
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
 		return
 	}
+	s.triggerCloudSync()
 	writeJSON(w, http.StatusOK, peerList())
 }

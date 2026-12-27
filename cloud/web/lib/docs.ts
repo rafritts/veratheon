@@ -313,7 +313,7 @@ Installing Veratheon provides two binaries:
 | --- | --- | --- |
 | \`host.json\` | \`0600\` | Persistent host ID, display name, and accent color. |
 | \`agent.json\` | \`0600\` | Local port and bearer token for \`POST /mcp\` and \`veratheon mcp\`. |
-| \`cloud.json\` | \`0600\` | Control plane URL, heartbeat token, and per-host \`browserToken\` (created by \`veratheon link\`, removed by \`veratheon unlink\`). |
+| \`cloud.json\` | \`0600\` | Control plane URL, host sync token, and per-host \`browserToken\` (created by \`veratheon link\`, removed by \`veratheon unlink\`). |
 | \`device-settings.json\` | \`0600\` | Per-device UI preferences (theme, font, key bar, sidebar width). |
 | \`server.log\` | \`0600\` | Background server output (read by \`veratheon logs\`). |`,
   },
@@ -335,7 +335,7 @@ Veratheon is built on a strict **zero-knowledge control plane** model: the cloud
 | tmux scrollback & session output | **Yes (100%)** | Never |
 | Local files, git diffs & pasted images | **Yes (100%)** | Never |
 | LLM CLI subscriptions & API keys (BYOS/BYOK) | **Yes (100%)** | Never |
-| Machine name, slug, color, OS, build ID, session counts, Tailscale HTTPS origin | Yes | Yes (metadata only) |
+| Machine name, slug, color, OS, build ID, Tailscale HTTPS origin | Yes | Yes (metadata only, synced on startup/changes) |
 | Per-host \`browser_token\` (RLS-protected) | Yes (\`~/.veratheon/cloud.json\`) | Yes (readable only by your authenticated account) |
 
 If you never run \`veratheon link\` (and never invoke the \`feedback\` MCP verb), the binary makes **zero** outbound requests to \`veratheon.com\`. When an agent calls \`feedback\`, it is strictly instructed never to send project data, source code, datasets, or secrets, and both client and server reject credential patterns automatically.

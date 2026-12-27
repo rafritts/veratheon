@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, Link2, RefreshCw, Server, ShieldAlert, ShieldCheck, Terminal, Trash2 } from 'lucide-react';
 import { CopyButton } from './CopyButton';
@@ -33,6 +33,18 @@ export interface HostRow {
   waiting_count: number;
   last_seen_at: string;
   peers?: PeerSummary[];
+  browser_token?: string;
+}
+
+interface LiveHostProbe {
+  state: 'checking' | 'online' | 'offline';
+  reason?: 'no-origin' | 'no-token' | 'unreachable';
+  sessionsCount?: number;
+  waitingCount?: number;
+  name?: string;
+  color?: string;
+  build?: string;
+  peers?: PeerSummary[];
 }
 
 interface UnlinkedPeer {
@@ -53,17 +65,110 @@ const COLOR_HEX: Record<string, string> = {
 };
 
 const TS_ORIGIN_RE = /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.ts\.net(?::\d{1,5})?$/i;
+const PROBE_TIMEOUT_MS = 4000;
+const PROBE_INTERVAL_MS = 15_000;
 
-function seenAgo(iso: string, nowMs: number | null): { label: string; online: boolean } {
-  if (nowMs === null) {
-    return { label: iso.slice(0, 10), online: false };
+function formatAgo(iso: string, nowMs: number | null): string {
+  if (!iso) return '—';
+  if (nowMs === null) return iso.slice(0, 10);
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '—';
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function offlineTooltip(reason?: LiveHostProbe['reason']): string {
+  if (reason === 'no-origin') {
+    return 'No Tailscale HTTPS address synced yet. Enable Tailscale Serve on this machine and check veratheon status.';
   }
-  const diffSec = Math.max(0, Math.floor((nowMs - new Date(iso).getTime()) / 1000));
-  const online = diffSec < 180;
-  if (diffSec < 60) return { label: 'just now', online };
-  if (diffSec < 3600) return { label: `${Math.floor(diffSec / 60)}m ago`, online };
-  if (diffSec < 86400) return { label: `${Math.floor(diffSec / 3600)}h ago`, online };
-  return { label: `${Math.floor(diffSec / 86400)}d ago`, online };
+  if (reason === 'no-token') {
+    return 'This machine has not synced a browser token yet. Restart Veratheon or run veratheon link.';
+  }
+  return 'Could not reach this machine directly over Tailscale. Check that the machine is awake, Veratheon is running (veratheon status), and Tailscale is connected on both devices.';
+}
+
+async function fetchHostJson(origin: string, path: string, token: string): Promise<Record<string, unknown> | null> {
+  try {
+    const init: RequestInit = {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: { 'X-Veratheon-Token': token },
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      init.signal = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+    }
+    const res = await fetch(`${origin}${path}`, init);
+    if (!res.ok) return null;
+    const data: unknown = await res.json();
+    return data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseLivePeers(raw: unknown): PeerSummary[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: PeerSummary[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    if (p.hidden || p.trusted === false) continue;
+    const hostId = typeof p.id === 'string' ? p.id.trim() : '';
+    const origin = typeof p.origin === 'string' ? p.origin.trim() : '';
+    if (!hostId || !TS_ORIGIN_RE.test(origin)) continue;
+    out.push({
+      host_id: hostId,
+      name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : hostId,
+      color: typeof p.color === 'string' ? p.color : '',
+      origin,
+      build: typeof p.build === 'string' ? p.build : '',
+      reachable: Boolean(p.reachable),
+      cloud_linked: typeof p.cloudLinked === 'boolean' ? p.cloudLinked : undefined,
+    });
+  }
+  return out;
+}
+
+async function probeHost(h: HostRow): Promise<LiveHostProbe> {
+  const safeOrigin = TS_ORIGIN_RE.test(h.origin || '') ? h.origin : '';
+  if (!safeOrigin) {
+    return { state: 'offline', reason: 'no-origin' };
+  }
+  const token = (h.browser_token || '').trim();
+  if (!token) {
+    return { state: 'offline', reason: 'no-token' };
+  }
+
+  const [sessData, peersData] = await Promise.all([
+    fetchHostJson(safeOrigin, '/api/sessions', token),
+    fetchHostJson(safeOrigin, '/api/peers', token),
+  ]);
+
+  if (!sessData) {
+    return { state: 'offline', reason: 'unreachable' };
+  }
+
+  const sessions = Array.isArray(sessData.sessions) ? sessData.sessions : [];
+  const waitingCount = sessions.filter(
+    (s) => s && typeof s === 'object' && (s as Record<string, unknown>).attention != null,
+  ).length;
+  const selfInfo =
+    peersData && peersData.self && typeof peersData.self === 'object'
+      ? (peersData.self as Record<string, unknown>)
+      : null;
+
+  return {
+    state: 'online',
+    sessionsCount: sessions.length,
+    waitingCount,
+    name: typeof selfInfo?.name === 'string' && selfInfo.name.trim() ? selfInfo.name.trim() : undefined,
+    color: typeof selfInfo?.color === 'string' ? selfInfo.color : undefined,
+    build: typeof sessData.build === 'string' && sessData.build.trim() ? sessData.build.trim() : undefined,
+    peers: peersData ? parseLivePeers(peersData.peers) : undefined,
+  };
 }
 
 export function HostsDashboard({
@@ -77,9 +182,12 @@ export function HostsDashboard({
 }) {
   const router = useRouter();
   const [hosts, setHosts] = useState<HostRow[]>(initialHosts);
+  const [liveById, setLiveById] = useState<Record<string, LiveHostProbe>>({});
+  const [probing, setProbing] = useState<boolean>(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string>('');
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const probeGenRef = useRef(0);
 
   useEffect(() => {
     setHosts(initialHosts);
@@ -91,18 +199,72 @@ export function HostsDashboard({
     return () => clearInterval(id);
   }, []);
 
-  const onlineCount = useMemo(
-    () => (nowMs === null ? null : hosts.filter((h) => seenAgo(h.last_seen_at, nowMs).online).length),
-    [hosts, nowMs],
-  );
+  const runProbes = useCallback(async (targets: HostRow[]) => {
+    const gen = ++probeGenRef.current;
+    if (targets.length === 0) {
+      setLiveById({});
+      setProbing(false);
+      return;
+    }
+    setProbing(true);
+    setLiveById((prev) => {
+      const next: Record<string, LiveHostProbe> = {};
+      for (const h of targets) {
+        next[h.id] = prev[h.id] || { state: 'checking' };
+      }
+      return next;
+    });
+
+    await Promise.all(
+      targets.map(async (h) => {
+        const result = await probeHost(h);
+        if (probeGenRef.current !== gen) return;
+        setLiveById((prev) => ({ ...prev, [h.id]: result }));
+      }),
+    );
+    if (probeGenRef.current === gen) {
+      setProbing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void runProbes(hosts);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void runProbes(hosts);
+      }
+    }, PROBE_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void runProbes(hosts);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [hosts, runProbes]);
+
+  const { onlineCount, checkingCount } = useMemo(() => {
+    let online = 0;
+    let checking = 0;
+    for (const h of hosts) {
+      const p = liveById[h.id];
+      if (!p || p.state === 'checking') checking++;
+      else if (p.state === 'online') online++;
+    }
+    return { onlineCount: online, checkingCount: checking };
+  }, [hosts, liveById]);
 
   // Collect Tailscale peers discovered by linked hosts that are NOT yet stored in public.hosts.
   const unlinkedPeers = useMemo<UnlinkedPeer[]>(() => {
     const linkedIds = new Set(hosts.map((h) => h.host_id));
     const byPeerId = new Map<string, UnlinkedPeer>();
     for (const gw of hosts) {
-      const gwOnline = seenAgo(gw.last_seen_at, nowMs).online;
-      const list = Array.isArray(gw.peers) ? gw.peers : [];
+      const probe = liveById[gw.id];
+      const gwOnline = probe?.state === 'online';
+      const list = probe?.peers ?? (Array.isArray(gw.peers) ? gw.peers : []);
       for (const peer of list) {
         if (!peer || !peer.host_id || linkedIds.has(peer.host_id)) continue;
         const prev = byPeerId.get(peer.host_id);
@@ -115,11 +277,17 @@ export function HostsDashboard({
         }
       }
     }
-    return [...byPeerId.values()].sort((a, b) =>
-      Number(Boolean(b.peer.reachable)) - Number(Boolean(a.peer.reachable)) ||
-      a.peer.name.localeCompare(b.peer.name, undefined, { sensitivity: 'base' }),
+    return [...byPeerId.values()].sort(
+      (a, b) =>
+        Number(Boolean(b.peer.reachable)) - Number(Boolean(a.peer.reachable)) ||
+        a.peer.name.localeCompare(b.peer.name, undefined, { sensitivity: 'base' }),
     );
-  }, [hosts, nowMs]);
+  }, [hosts, liveById]);
+
+  function handleRefresh() {
+    void runProbes(hosts);
+    router.refresh();
+  }
 
   async function removeHost(id: string, name: string) {
     if (!confirm(`Remove ${name} from your Veratheon account? (Your machine keeps running locally.)`)) return;
@@ -150,7 +318,7 @@ export function HostsDashboard({
             {hosts.length > 0 && (
               <>
                 {' '}· {hosts.length} linked
-                {onlineCount !== null ? ` (${onlineCount} online)` : ''}
+                {checkingCount === hosts.length ? ' (checking…)' : ` (${onlineCount} online)`}
               </>
             )}
             {unlinkedPeers.length > 0 && <> · {unlinkedPeers.length} unlinked on tailnet</>}
@@ -171,10 +339,10 @@ export function HostsDashboard({
           </Link>
           <button
             type="button"
-            onClick={() => router.refresh()}
+            onClick={handleRefresh}
             className="inline-flex items-center gap-1.5 rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[var(--dim)]" />
+            <RefreshCw className={`h-3.5 w-3.5 text-[var(--dim)] ${probing ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
@@ -205,11 +373,20 @@ export function HostsDashboard({
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {hosts.map((h) => {
-            const { label, online } = seenAgo(h.last_seen_at, nowMs);
+            const probe = liveById[h.id];
+            const state = probe?.state || 'checking';
+            const online = state === 'online';
+            const checking = state === 'checking';
+            const displayName = probe?.name || h.name;
+            const displayColor = probe?.color !== undefined ? probe.color : h.color;
+            const displayBuild = probe?.build || h.build;
             const safeOrigin = TS_ORIGIN_RE.test(h.origin || '') ? h.origin : '';
             const appHref = h.slug ? `/app/${encodeURIComponent(h.slug)}` : (safeOrigin || `http://127.0.0.1:${h.port || 8372}`);
             const directHref = safeOrigin || `http://127.0.0.1:${h.port || 8372}`;
-            const accentColor = COLOR_HEX[h.color] || (online ? 'var(--ok)' : 'var(--faint)');
+            const accentColor = COLOR_HEX[displayColor] || (online ? 'var(--ok)' : 'var(--faint)');
+            const sessionsCount = online ? (probe?.sessionsCount ?? 0) : null;
+            const waitingCount = online ? (probe?.waitingCount ?? 0) : 0;
+            const syncedLabel = formatAgo(h.last_seen_at, nowMs);
             return (
               <article
                 key={h.id}
@@ -220,41 +397,37 @@ export function HostsDashboard({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: nowMs === null ? 'var(--faint)' : online ? accentColor : 'var(--faint)' }}
-                        title={nowMs === null ? '' : online ? 'Online' : 'Offline'}
+                        style={{ backgroundColor: online ? accentColor : 'var(--faint)' }}
+                        title={checking ? 'Checking…' : online ? 'Online' : 'Offline'}
                       />
-                      <h2 className="truncate text-base font-semibold text-[var(--text-strong)]">{h.name}</h2>
+                      <h2 className="truncate text-base font-semibold text-[var(--text-strong)]">{displayName}</h2>
                     </div>
-                    {nowMs !== null && (
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] ${
-                          online
-                            ? 'border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)]'
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] ${
+                        online
+                          ? 'border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)]'
+                          : checking
+                            ? 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--dim)]'
                             : 'cursor-help border-[var(--line)] bg-[var(--panel-2)] text-[var(--dim)] underline decoration-dotted underline-offset-2'
-                        }`}
-                        title={
-                          online
-                            ? undefined
-                            : 'No heartbeat in the last 3 minutes. Check that the machine is online, Veratheon is running (veratheon status), and Tailscale is connected.'
-                        }
-                      >
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: online ? 'var(--ok)' : 'var(--faint)' }}
-                        />
-                        {online ? 'Online' : 'Offline'}
-                      </span>
-                    )}
+                      }`}
+                      title={online || checking ? undefined : offlineTooltip(probe?.reason)}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: online ? 'var(--ok)' : 'var(--faint)' }}
+                      />
+                      {checking ? 'Checking…' : online ? 'Online' : 'Offline'}
+                    </span>
                   </div>
 
                   <div className="mt-3 space-y-1.5 text-xs text-[var(--dim)]">
                     <div className="flex items-center justify-between">
                       <span>Sessions</span>
                       <span className="font-mono text-[var(--text)]">
-                        {h.sessions_count}
-                        {h.waiting_count > 0 && (
+                        {sessionsCount === null ? '—' : sessionsCount}
+                        {waitingCount > 0 && (
                           <span className="ml-2 rounded bg-[var(--warn)]/20 px-1.5 py-0.5 text-[11px] text-[var(--warn)]">
-                            {h.waiting_count} waiting
+                            {waitingCount} waiting
                           </span>
                         )}
                       </span>
@@ -274,12 +447,14 @@ export function HostsDashboard({
                     <div className="flex items-center justify-between gap-3">
                       <span className="shrink-0">System / Build</span>
                       <span className="min-w-0 truncate font-mono text-[var(--text)]">
-                        {[h.os, h.build].filter(Boolean).join(' · ') || '—'}
+                        {[h.os, displayBuild].filter(Boolean).join(' · ') || '—'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="shrink-0">Last seen</span>
-                      <span className="min-w-0 truncate font-mono text-[var(--text)]">{label}</span>
+                      <span className="shrink-0">{online ? 'Connection' : 'Last synced'}</span>
+                      <span className="min-w-0 truncate font-mono text-[var(--text)]">
+                        {online ? 'Direct (Tailscale)' : syncedLabel}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -299,7 +474,7 @@ export function HostsDashboard({
                         target="_blank"
                         rel="noopener noreferrer"
                         title={`Open direct Tailscale URL (${safeOrigin})`}
-                        aria-label={`Open ${h.name} directly`}
+                        aria-label={`Open ${displayName} directly`}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] text-[var(--dim)] hover:border-[var(--accent)] hover:text-[var(--text)]"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
@@ -310,8 +485,8 @@ export function HostsDashboard({
                   <button
                     type="button"
                     disabled={busyId === h.id}
-                    onClick={() => removeHost(h.id, h.name)}
-                    aria-label={`Remove ${h.name}`}
+                    onClick={() => removeHost(h.id, displayName)}
+                    aria-label={`Remove ${displayName}`}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] text-[var(--dim)] hover:border-[var(--bad)] hover:text-[var(--bad)] disabled:opacity-40"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -360,7 +535,7 @@ export function HostsDashboard({
                         <span>Seen via</span>
                         <span className="truncate font-mono text-[var(--text)]">
                           {gateway.name}
-                          {nowMs !== null && !gatewayOnline && ' (offline)'}
+                          {checkingCount < hosts.length && !gatewayOnline && ' (offline)'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">

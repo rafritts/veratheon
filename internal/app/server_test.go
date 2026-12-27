@@ -485,3 +485,84 @@ func TestHostUpdateEndpoint(t *testing.T) {
 		t.Fatal("expected restart hook to be invoked")
 	}
 }
+
+func TestCloudSyncOnlyOnChange(t *testing.T) {
+	var hits atomic.Int32
+	var status atomic.Int32
+	status.Store(http.StatusOK)
+
+	cloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/hosts/heartbeat" {
+			http.NotFound(w, r)
+			return
+		}
+		hits.Add(1)
+		w.WriteHeader(int(status.Load()))
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer cloudSrv.Close()
+
+	s := newTestServer(t)
+	if err := hostcfg.WriteJSON(s.ConfigDir(), "cloud.json", CloudConfig{
+		URL:          cloudSrv.URL,
+		Token:        "vth_host_sync_test",
+		BrowserToken: GenerateBrowserToken(),
+		HostID:       s.Host().ID(),
+	}); err != nil {
+		t.Fatalf("write cloud.json: %v", err)
+	}
+
+	ctx := context.Background()
+	// 1. First sync sends once.
+	if synced, retry := s.sendCloudSync(ctx, false); !synced || retry {
+		t.Fatalf("first sync got synced=%v retry=%v, want true/false", synced, retry)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected 1 hit after initial sync, got %d", hits.Load())
+	}
+
+	// 2. Unchanged metadata sends zero additional requests.
+	if synced, retry := s.sendCloudSync(ctx, false); synced || retry {
+		t.Fatalf("unchanged sync got synced=%v retry=%v, want false/false", synced, retry)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected still 1 hit when metadata unchanged, got %d", hits.Load())
+	}
+
+	// 3. Changing host name/color causes a new sync.
+	s.Host().SetName("renamed-box")
+	if synced, retry := s.sendCloudSync(ctx, false); !synced || retry {
+		t.Fatalf("renamed sync got synced=%v retry=%v, want true/false", synced, retry)
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("expected 2 hits after rename, got %d", hits.Load())
+	}
+
+	// 4. 503 signals retry and does not advance digest so subsequent attempt succeeds.
+	status.Store(http.StatusServiceUnavailable)
+	s.Host().SetColor("blue")
+	if synced, retry := s.sendCloudSync(ctx, false); synced || !retry {
+		t.Fatalf("503 sync got synced=%v retry=%v, want false/true", synced, retry)
+	}
+	status.Store(http.StatusOK)
+	if synced, retry := s.sendCloudSync(ctx, false); !synced || retry {
+		t.Fatalf("retry after 503 got synced=%v retry=%v, want true/false", synced, retry)
+	}
+	if hits.Load() != 4 {
+		t.Fatalf("expected 4 hits after 503 + retry, got %d", hits.Load())
+	}
+
+	// 5. 401 stops retrying for the same token until cloud.json changes.
+	status.Store(http.StatusUnauthorized)
+	s.Host().SetColor("green")
+	if synced, retry := s.sendCloudSync(ctx, false); synced || retry {
+		t.Fatalf("401 sync got synced=%v retry=%v, want false/false", synced, retry)
+	}
+	s.Host().SetColor("red")
+	if synced, retry := s.sendCloudSync(ctx, false); synced || retry {
+		t.Fatalf("post-401 sync with same token should be suppressed, got synced=%v retry=%v", synced, retry)
+	}
+	if hits.Load() != 5 {
+		t.Fatalf("expected 5 hits total (no retry after 401), got %d", hits.Load())
+	}
+}

@@ -357,86 +357,10 @@ func (s *Server) pollCloudLink(ctx context.Context, cancel context.CancelFunc, b
 			}
 			_ = os.Chmod(filepath.Join(s.cfg.ConfigDir, "cloud.json"), 0o600)
 			s.invalidateCloudCache()
-			s.sendCloudHeartbeat(ctx)
+			s.sendCloudSync(ctx, true)
 			s.logf("veratheon: linked host %q to %s", s.host.Name(), base)
 			return
 		default:
-			return
-		}
-	}
-}
-
-func (s *Server) sendCloudHeartbeat(ctx context.Context) {
-	cfg, ok := LoadCloudConfig(s.cfg.ConfigDir)
-	if !ok {
-		return
-	}
-	cfg = EnsureCloudBrowserToken(s.cfg.ConfigDir, cfg)
-	s.invalidateCloudCache()
-	list, _ := s.sessions.List(ctx, false)
-	waiting := 0
-	for _, sess := range list.Sessions {
-		if sess.Attention != nil {
-			waiting++
-		}
-	}
-	reach := s.reach.Get(false)
-	payload := map[string]any{
-		"name":          s.host.Name(),
-		"color":         s.host.Color(),
-		"origin":        reach.Address,
-		"reach_state":   reach.State,
-		"build":         s.cfg.Build.ID,
-		"os":            fmt.Sprintf("%s (%s)", runtime.GOOS, runtime.GOARCH),
-		"port":          s.Port(),
-		"sessions":      len(list.Sessions),
-		"waiting":       waiting,
-		"browser_token": cfg.BrowserToken,
-		"peers":         s.peers.CloudPeers(),
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.URL+"/api/hosts/heartbeat", bytes.NewReader(b))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+cfg.Token)
-	client := &http.Client{
-		Timeout: 8 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized {
-		s.logf("veratheon: cloud token rejected (run `veratheon link` to re-link)")
-	}
-}
-
-// startCloudHeartbeat periodically reports lightweight host metadata to the control plane
-// ONLY when <configDir>/cloud.json exists. Terminal I/O and files are never sent.
-func (s *Server) startCloudHeartbeat(ctx context.Context) {
-	s.peers.WhenVouched(5 * time.Second)
-	select {
-	case <-time.After(1 * time.Second):
-		s.sendCloudHeartbeat(ctx)
-	case <-ctx.Done():
-		return
-	}
-	t := time.NewTicker(60 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-t.C:
-			s.sendCloudHeartbeat(ctx)
-		case <-ctx.Done():
 			return
 		}
 	}

@@ -40,6 +40,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|mux/|mark\\.svg|favicon\\.ico|icon-512\\.png|install|llms\\.txt|api/docs/|api/hosts/|api/device/start|api/device/poll|api/feedback).*)',
+    '/((?!_next/static|_next/image|mux/|sw\\.js|manifest\\.webmanifest|mark\\.svg|favicon\\.ico|favicon-32\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|icon-maskable-512\\.png|install|llms\\.txt|api/docs/|api/hosts/|api/device/start|api/device/poll|api/feedback).*)',
   ],
 };

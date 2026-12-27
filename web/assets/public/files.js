@@ -58,16 +58,17 @@ const splitPath = (p) => { const i = p.lastIndexOf('/'); return i < 0 ? ['', p] 
 
 // ---------------------------------------------------------------- syntax highlighting
 
+const hljsUrl = (rel) => new URL(`./vendor/hljs/${rel}`, import.meta.url).href;
 let hljsP = null;
 const langP = new Map();
 async function highlighter(lang) {
   if (!lang) return null;
   if (!hljsP) {
-    hljsP = import('./vendor/hljs/core.js').then((m) => m.default).catch((err) => { hljsP = null; throw err; });
+    hljsP = import(hljsUrl('core.js')).then((m) => m.default).catch((err) => { hljsP = null; throw err; });
   }
   const hljs = await hljsP;
   if (!langP.has(lang)) {
-    const p = import(`./vendor/hljs/lang/${lang}.js`)
+    const p = import(hljsUrl(`lang/${lang}.js`))
       .then((m) => { hljs.registerLanguage(lang, m.default); })
       .catch((err) => { langP.delete(lang); throw err; });
     langP.set(lang, p);

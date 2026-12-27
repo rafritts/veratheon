@@ -117,6 +117,10 @@ type Server struct {
 	cloudAt         time.Time
 	cloudCfg        CloudConfig
 	cloudLinked     bool
+	cloudSyncCh     chan struct{}
+	cloudSyncDigest string
+	cloudSyncOrigin string
+	cloudRejectedTk string
 	cloudLinkMu     sync.Mutex
 	upd             updateState
 	cloudLinkClosed bool
@@ -218,6 +222,7 @@ func New(cfg Config) (*Server, error) {
 		pushedSeq:    map[string]int{},
 		tsIndex:      map[string]tailnetNodeMeta{},
 		ownFontFiles: map[string]string{},
+		cloudSyncCh:  make(chan struct{}, 1),
 	}
 
 	var storeRef atomic.Pointer[sessions.Store]
@@ -411,7 +416,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	} else {
 		s.logf("veratheon listening on http://127.0.0.1:%d (tmux: %s)", port, s.tmux.Bin)
 	}
-	go s.startCloudHeartbeat(ctx)
+	go s.startCloudSync(ctx)
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()

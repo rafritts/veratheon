@@ -74,16 +74,32 @@ const nextConfig: NextConfig = {
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com https://*.supabase.co; frame-ancestors 'none'",
       },
     ];
+    const appDashboardHeaders = [
+      { key: 'Cache-Control', value: 'no-store, private' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      {
+        key: 'Content-Security-Policy',
+        value:
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ts.net:*; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com https://*.supabase.co; frame-ancestors 'none'",
+      },
+    ];
     return [
       {
         source: '/(.*)',
         headers: baseHeaders,
       },
       {
-        // Exclude /app/<slug> (except /app/security) so the Route Handler's per-host
-        // strict CSP and Referrer-Policy: no-referrer are never overridden.
-        source: '/((?!app/(?!security(?:/|$))).*)',
+        // Exclude /app and /app/<slug> (handled separately below or by route.ts).
+        source: '/((?!app(?:/|$)).*)',
         headers: appDocHeaders,
+      },
+      {
+        source: '/app/security/:path*',
+        headers: appDocHeaders,
+      },
+      {
+        source: '/app',
+        headers: appDashboardHeaders,
       },
       {
         source: '/sw.js',
@@ -101,11 +117,31 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/mux/:path*',
-        headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=3600, stale-while-revalidate=86400' }],
+      },
+      {
+        source: '/mux/app-:hash.js',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/mux/boot-:hash.js',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/mux/style-:hash.css',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
       {
         source: '/mux/fonts/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
+        source: '/mux/vendor/hljs/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }],
+      },
+      {
+        source: '/mux/icons/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }],
       },
     ];
   },
