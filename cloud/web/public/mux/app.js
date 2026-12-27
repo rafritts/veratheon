@@ -826,7 +826,8 @@ new ResizeObserver(() => {
 }).observe(scroller);
 
 function isVirtualKeyboardDrop(vvW, vvH) {
-  const layoutDiff = window.innerHeight - vvH;
+  const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
+  const layoutDiff = layoutH - vvH;
   if (layoutDiff > 140) return layoutDiff;
   // Defense in depth: on browsers/WebViews that still shrink window.innerHeight when a
   // virtual keyboard appears (ignoring interactive-widget=resizes-visual), detect a pure
@@ -862,27 +863,34 @@ function applyViewport() {
   const vvH = Math.round(vv.height);
   const vvTop = Math.round(vv.offsetTop);
 
+  const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
   const widthChanged = fullViewportW !== 0 && Math.abs(fullViewportW - vvW) > 2;
   if (widthChanged || !fullViewportW) {
     fullViewportW = vvW;
-    fullViewportH = Math.max(window.innerHeight, vvH);
+    fullViewportH = Math.max(layoutH, vvH);
     kbDownRoom = null;
   } else {
     const coarse = isTouch();
     if (!coarse) {
       // Desktop vertical window resize: always track current height.
-      fullViewportH = Math.max(window.innerHeight, vvH);
-    } else if (Math.max(window.innerHeight, vvH) > fullViewportH) {
-      fullViewportH = Math.max(window.innerHeight, vvH);
+      fullViewportH = Math.max(layoutH, vvH);
+    } else if (Math.max(layoutH, vvH) > fullViewportH) {
+      fullViewportH = Math.max(layoutH, vvH);
     }
   }
 
   const kb = isVirtualKeyboardDrop(vvW, vvH);
   const kbOpen = kb > 140;
   const nextKbHeight = kbOpen ? Math.round(kb) : 0;
-  const heightChanged = lastVvH !== -1 && vvH !== lastVvH;
+  // On iOS standalone PWA (black-translucent + viewport-fit=cover), visualViewport.height
+  // omits the top safe-area inset (~59px) even while the keyboard is closed, leaving an
+  // empty gap under #keybar if we pin #app to vvH. Use full layout height whenever the
+  // virtual keyboard is closed.
+  const appH = kbOpen ? vvH : Math.max(layoutH, vvH);
+  const appTop = kbOpen ? vvTop : 0;
+  const heightChanged = lastVvH !== -1 && appH !== lastVvH;
 
-  if (vvH === lastVvH && vvTop === lastVvTop && kbOpen === lastKbOpen && nextKbHeight === kbHeight) {
+  if (appH === lastVvH && appTop === lastVvTop && kbOpen === lastKbOpen && nextKbHeight === kbHeight) {
     return;
   }
 
@@ -896,19 +904,20 @@ function applyViewport() {
   if (heightOnlyOnTouch) markKbAnimating();
 
   const wasPinned = scrollback?.pinned && scrollback?.atBottom;
-  lastVvH = vvH;
-  lastVvTop = vvTop;
+  lastVvH = appH;
+  lastVvTop = appTop;
   lastKbOpen = kbOpen;
   const prevKb = kbHeight;
   kbHeight = nextKbHeight;
 
-  app.style.height = `${vvH}px`;
-  app.style.transform = vvTop ? `translateY(${vvTop}px)` : '';
+  app.style.height = kbOpen ? `${vvH}px` : '';
+  app.style.bottom = kbOpen ? 'auto' : '0';
+  app.style.transform = appTop ? `translateY(${appTop}px)` : '';
   app.classList.toggle('kb-open', kbOpen);
   // Sheets lie outside #app: they keep to the visible area too (style.css .sheet-wrap).
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--vv-h', `${vvH}px`);
-  rootStyle.setProperty('--vv-top', `${vvTop}px`);
+  rootStyle.setProperty('--vv-h', kbOpen ? `${vvH}px` : '100%');
+  rootStyle.setProperty('--vv-top', `${appTop}px`);
   document.documentElement.classList.toggle('kb-open', kbOpen);
 
   if (kbHeight !== prevKb) {

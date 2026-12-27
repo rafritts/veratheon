@@ -29,24 +29,24 @@ export function BrandHeader({
   return (
     <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5 text-sm font-semibold tracking-wide text-[var(--text-strong)]">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          <Link href="/" className="flex shrink-0 items-center gap-2 text-sm font-semibold tracking-wide text-[var(--text-strong)] sm:gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/mark.svg" alt="" width={24} height={16} className="brand-mark" />
             <span>Veratheon</span>
           </Link>
           <span
-            className="truncate rounded border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 font-mono text-[10px] leading-tight text-[var(--dim)] select-all"
+            className="min-w-0 truncate rounded border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 font-mono text-[10px] leading-tight text-[var(--dim)] select-all"
             title={`Veratheon build ${APP_BUILD}`}
           >
             {APP_BUILD}
           </span>
         </div>
 
-        <nav className="flex items-center gap-2 sm:gap-3">
+        <nav className="flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
             href="/docs"
-            className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+            className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
               active === 'docs'
                 ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
                 : 'text-[var(--dim)] hover:text-[var(--text)]'
@@ -59,7 +59,7 @@ export function BrandHeader({
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--line)] bg-[var(--panel)] text-[var(--dim)] transition-colors hover:text-[var(--text)]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--line)] bg-[var(--panel)] text-[var(--dim)] transition-colors hover:text-[var(--text)]"
           >
             <Sun className="theme-sun h-4 w-4" aria-hidden="true" />
             <Moon className="theme-moon h-4 w-4" aria-hidden="true" />
@@ -69,9 +69,9 @@ export function BrandHeader({
             <>
               <Link
                 href="/app"
-                className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
                   active === 'app'
-                    ? 'bg-[var(--panel-2)] text-[var(--text-strong)] border border-[var(--line)]'
+                    ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
                     : 'text-[var(--dim)] hover:text-[var(--text)]'
                 }`}
               >
@@ -79,18 +79,18 @@ export function BrandHeader({
               </Link>
               <Link
                 href="/app/security"
-                className={`rounded-md px-3 py-1.5 text-xs font-medium ${
+                className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
                   active === 'security'
-                    ? 'bg-[var(--panel-2)] text-[var(--text-strong)] border border-[var(--line)]'
+                    ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
                     : 'text-[var(--dim)] hover:text-[var(--text)]'
                 }`}
               >
                 Security
               </Link>
-              <form action="/auth/signout" method="post">
+              <form action="/auth/signout" method="post" className="shrink-0">
                 <button
                   type="submit"
-                  className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-xs font-medium text-[var(--dim)] hover:text-[var(--text)]"
+                  className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--dim)] hover:text-[var(--text)] sm:px-3"
                 >
                   Sign out
                 </button>
@@ -99,13 +99,50 @@ export function BrandHeader({
           ) : (
             <Link
               href="/auth"
-              className="rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] sm:px-3.5"
             >
               Sign in
             </Link>
           )}
         </nav>
       </div>
+
+      <nav className="mx-auto flex max-w-5xl items-center gap-1.5 border-t border-[var(--line)]/60 px-4 py-1.5 sm:hidden">
+        {email && (
+          <>
+            <Link
+              href="/app"
+              className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                active === 'app'
+                  ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
+                  : 'text-[var(--dim)] hover:text-[var(--text)]'
+              }`}
+            >
+              Machines
+            </Link>
+            <Link
+              href="/app/security"
+              className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                active === 'security'
+                  ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
+                  : 'text-[var(--dim)] hover:text-[var(--text)]'
+              }`}
+            >
+              Security
+            </Link>
+          </>
+        )}
+        <Link
+          href="/docs"
+          className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+            active === 'docs'
+              ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
+              : 'text-[var(--dim)] hover:text-[var(--text)]'
+          }`}
+        >
+          Docs
+        </Link>
+      </nav>
     </header>
   );
 }

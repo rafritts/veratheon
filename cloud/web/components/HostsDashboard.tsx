@@ -259,27 +259,27 @@ export function HostsDashboard({
                         )}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span>Address</span>
-                      <span className="truncate font-mono text-[var(--text)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0">Address</span>
+                      <span className="min-w-0 truncate font-mono text-[var(--text)]">
                         {h.origin || `127.0.0.1:${h.port || 8372}`}
                       </span>
                     </div>
                     {h.slug && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span>Path</span>
-                        <span className="truncate font-mono text-[var(--text)]">/app/{h.slug}</span>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="shrink-0">Path</span>
+                        <span className="min-w-0 truncate font-mono text-[var(--text)]">/app/{h.slug}</span>
                       </div>
                     )}
-                    <div className="flex items-center justify-between">
-                      <span>System / Build</span>
-                      <span className="font-mono text-[var(--text)]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0">System / Build</span>
+                      <span className="min-w-0 truncate font-mono text-[var(--text)]">
                         {[h.os, h.build].filter(Boolean).join(' · ') || '—'}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span>Last seen</span>
-                      <span className="font-mono text-[var(--text)]">{label}</span>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0">Last seen</span>
+                      <span className="min-w-0 truncate font-mono text-[var(--text)]">{label}</span>
                     </div>
                   </div>
                 </div>
