@@ -22,6 +22,7 @@ veratheon start      # verifies Tailscale & auto-publishes HTTPS on :8372
 veratheon link       # optional: link this machine to veratheon.com
 veratheon mcp setup  # optional: connect Antigravity / Claude Code / Codex / Gemini
 veratheon tray on    # optional: macOS menu bar / Linux tray icon
+veratheon update     # self-update to the latest verified release (or click Update in the UI)
 ```
 
 Verify SLSA build provenance on any installed release binary:

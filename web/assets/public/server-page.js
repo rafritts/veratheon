@@ -11,7 +11,7 @@
 // that go collapse, the rest glide), text that changes cross-fades in place, numbers tick.
 // When the host stops answering, the last answer stays, greyed, under a line that says so.
 
-import { $, el, setText } from './ui.js';
+import { $, el, setText, toast } from './ui.js';
 import { icon } from './icon.js';
 import { iconEl } from './labels.js';
 import { createSurfaceView } from './edges.js';
@@ -22,7 +22,8 @@ import { ask } from './ask.js';
 import * as settings from './settings.js';
 import { platformName } from './keys.js';
 import { deviceId } from './agent.js';
-import { localHost, getHost, hostList, onHostsChange, setPresence, ago, remoteHostMode } from './hosts.js';
+import { freshReload } from './reload.js';
+import { localHost, getHost, hostList, onHostsChange, setPresence, ago, remoteHostMode, checkHostUpdate, updateHostBinary } from './hosts.js';
 import {
   uptime, when, stats, sessionWhat, sessionTitle, waitingWords, deviceWhere, deviceDoing, reachSummary, codeSpans,
   serviceWords, machineTailscaleWords, logLine, sessionPlace,
@@ -69,7 +70,7 @@ export function initServerPage(h) {
   onHostsChange(() => {
     // A page opened at another host's address before the peers were known: that host, once it is.
     if (view.open && waitingFor && getHost(waitingFor)) { const h = getHost(waitingFor); waitingFor = null; openServerPage(h, { record: false }); return; }
-    if (view.open && data) drawHosts();
+    if (view.open && data) { drawHosts(); drawServer(); }
   });
   // Which page this is, with every session-list read (hosts.js presenceQuery), so each host
   // can list the devices that have it open without a session.
@@ -137,6 +138,7 @@ export function openServerPage(h = localHost(), { record = true } = {}) {
   body.focus({ preventScroll: true });
   draw();
   poll();
+  checkHostUpdate(h);
 }
 
 export function closeServerPage({ fromHistory = false } = {}) {
@@ -625,25 +627,111 @@ function drawTailscale(animate) {
 
 // ---------------------------------------------------------------- the server
 
+let updateNoteText = '';
+let checkingUpdate = false;
+
+async function triggerServerUpdate() {
+  const h = host;
+  const u = h?.update;
+  if (!h || !u?.latest || h.updating) return;
+  const yes = await ask({
+    title: `Update ${h.name} to ${u.latest}?`,
+    text: 'Downloads the SHA-256 verified GitHub Release and restarts Veratheon. Your tmux sessions stay alive.',
+    ok: `Update to ${u.latest}`,
+  });
+  if (!yes || h !== host) return;
+  updateNoteText = 'Downloading & verifying…';
+  drawServer();
+  try {
+    const res = await updateHostBinary(h, {
+      onStatus: (msg) => {
+        if (h === host) { updateNoteText = msg; drawServer(); }
+      },
+    });
+    updateNoteText = res.installed ? `Updated to ${res.to}` : 'Already up to date.';
+    toast(res.installed ? `Updated ${h.name} to ${res.to}` : `${h.name} is already up to date`);
+    hooks.sessionsChanged?.(h);
+    poll();
+    if (res.installed && !remoteHostMode() && h.local) {
+      setTimeout(() => freshReload(res.build || res.to), 400);
+    }
+  } catch (e) {
+    updateNoteText = e.message || 'Update failed.';
+    toast(`Update failed: ${updateNoteText}`, 4000);
+  }
+  if (h === host) drawServer();
+}
+
+async function triggerCheckUpdate() {
+  const h = host;
+  if (!h || checkingUpdate || h.updating) return;
+  checkingUpdate = true;
+  updateNoteText = 'Checking GitHub Releases…';
+  drawServer();
+  try {
+    const info = await checkHostUpdate(h, { force: true });
+    if (h === host) {
+      if (!info) updateNoteText = 'Could not check for updates (older host or offline).';
+      else if (info.updateAvailable) updateNoteText = `${info.latest} is ready to install.`;
+      else updateNoteText = `Up to date (${info.latest}).`;
+    }
+  } finally {
+    checkingUpdate = false;
+    if (h === host) drawServer();
+  }
+}
+
 function drawServer() {
   const s = data.server;
   const now = hostNow();
+  const u = host?.update;
+  let updText = checkingUpdate ? 'Checking…' : 'Check to see latest release';
+  let updTone = '';
+  if (host?.updating) {
+    updText = updateNoteText || 'Updating…';
+    updTone = 'warn';
+  } else if (u?.updateAvailable) {
+    updText = u.canUpdate ? `${u.latest} available` : `${u.latest} available (${u.reason || 'run veratheon update'})`;
+    updTone = 'warn';
+  } else if (u?.latest) {
+    updText = `Up to date (${u.latest})`;
+    updTone = 'ok';
+  }
   const rows = [
     { k: 'Build', v: s.builtAt ? `${s.build} · built ${when(Date.parse(s.builtAt), now)}` : s.build, mono: true },
+    { k: 'Updates', v: updText, tone: updTone },
     { k: 'Running since', v: `${when(s.startedAt, now)} · up ${uptime(now - s.startedAt)}` },
     { k: 'Port', v: String(s.port), mono: true },
     { k: 'As the service', v: serviceWords(s.service) },
     { k: 'System', v: s.os },
     { k: 'Runtime', v: s.go || 'unknown', mono: true },
     { k: 'tmux', v: s.tmux || 'unknown', mono: true },
-    { k: 'MCP', v: s.mcp?.mounted ? `${s.mcp.endpoint} · veratheon\u00a0mcp` : 'Off', mono: true },
+    { k: 'MCP', v: s.mcp?.mounted ? `${s.mcp.endpoint} · veratheon\u00a0mcp\u00a0setup` : 'Off', mono: true },
     { k: 'Settings folder', v: s.configDir, mono: true },
   ];
   lists.server.update(rows.map((m) => ({ key: m.k, model: m })), DRAW.kv);
   const acts = $('#srv-server .srv-actions');
   if (!acts.childElementCount) {
-    acts.append(el('span', 'srv-act-note faint', 'Restart: veratheon restart, on the host.'));
+    const updBtn = el('button', 'btn small primary srv-upd-btn', 'Update');
+    updBtn.type = 'button';
+    updBtn.hidden = true;
+    updBtn.addEventListener('click', triggerServerUpdate);
+    const chkBtn = el('button', 'btn small srv-chk-btn', 'Check for updates');
+    chkBtn.type = 'button';
+    chkBtn.addEventListener('click', triggerCheckUpdate);
+    const note = el('span', 'srv-act-note faint');
+    acts.append(updBtn, chkBtn, note);
   }
+  const updBtn = acts.querySelector('.srv-upd-btn');
+  const chkBtn = acts.querySelector('.srv-chk-btn');
+  const note = acts.querySelector('.srv-act-note');
+  const showUpd = !!(host?.updating || (u?.updateAvailable && u?.canUpdate));
+  updBtn.hidden = !showUpd;
+  updBtn.disabled = !!host?.updating;
+  setText(updBtn, host?.updating ? 'Updating…' : (u?.latest ? `Update to ${u.latest}` : 'Update'));
+  chkBtn.disabled = !!(checkingUpdate || host?.updating);
+  setText(chkBtn, checkingUpdate ? 'Checking…' : 'Check for updates');
+  setText(note, updateNoteText || 'CLI: veratheon update · Restart: veratheon restart');
 }
 
 // ---------------------------------------------------------------- other hosts

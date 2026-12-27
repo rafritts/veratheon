@@ -51,7 +51,7 @@ import { createPlaces, isStrip, panelSide, filesSide, placeNow } from './places.
 import { revealInRow, AC_POSE, JUMP_POSE, SIZE_CHIP_POSE, UPDATE_CHIP_POSE, createSurfaceView } from './edges.js';
 import { crossfade } from './flip.js';
 import { initSettingsSheet, settingsOpen, closeSettings, refreshSettings, fontLoading, settingsJumpTo } from './settings-sheet.js';
-import { initHosts, sessionRef, localHost, hostList, connectedCount, startPeerRefresh, refreshPeers, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl } from './hosts.js';
+import { initHosts, sessionRef, localHost, hostList, connectedCount, startPeerRefresh, refreshPeers, multiHost, onHostsChange, getHost, sessionKey, remoteHostMode, cloudBackUrl, checkAllHostUpdates, updateHostBinary } from './hosts.js';
 import { ask } from './ask.js';
 import { createAgentChannel } from './agent.js';
 import { initHostsSheet } from './hosts-sheet.js';
@@ -2314,6 +2314,60 @@ function renderBuildBadges() {
     if (node.textContent !== text) node.textContent = text;
     if (node.title !== tip) node.title = tip;
   }
+  const updHost = updatableHost(activeHost);
+  for (const id of ['#side-update-btn', '#top-update-btn']) {
+    const btn = $(id);
+    if (!btn) continue;
+    if (!updHost) {
+      btn.hidden = true;
+      continue;
+    }
+    btn.hidden = false;
+    btn.disabled = !!updHost.updating;
+    const latest = updHost.update?.latest || '';
+    const label = updHost.updating
+      ? 'Updating…'
+      : (updHost === activeHost ? `Update ${latest}` : `Update ${updHost.name}`);
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.title = `Update ${updHost.name} to ${latest} (verified GitHub Release)`;
+  }
+}
+
+function updatableHost(preferred) {
+  if (preferred?.usable && preferred.state === 'connected' && (preferred.updating || (preferred.update?.updateAvailable && preferred.update?.canUpdate))) {
+    return preferred;
+  }
+  return hostList().find((h) => h.usable && h.state === 'connected' && (h.updating || (h.update?.updateAvailable && h.update?.canUpdate))) || null;
+}
+
+async function promptUpdateHost(h) {
+  if (!h || !h.update?.latest || h.updating) return;
+  const latest = h.update.latest;
+  const yes = await ask({
+    title: `Update ${h.name} to ${latest}?`,
+    text: 'Downloads the SHA-256 verified GitHub Release and restarts Veratheon. Your tmux sessions stay alive.',
+    ok: `Update to ${latest}`,
+  });
+  if (!yes) return;
+  toast(`Updating ${h.name} to ${latest}…`, 4000);
+  try {
+    const res = await updateHostBinary(h);
+    toast(res.installed ? `Updated ${h.name} to ${res.to}` : `${h.name} is already up to date`);
+    refreshSessions(h.id);
+    if (res.installed && !remoteHostMode() && h.local) {
+      setTimeout(() => freshReload(res.build || res.to), 400);
+    }
+  } catch (e) {
+    toast(`Update failed: ${e.message || 'error'}`, 4500);
+  }
+}
+
+for (const id of ['#side-update-btn', '#top-update-btn']) {
+  $(id)?.addEventListener('click', () => {
+    const activeHost = sessionRef(currentKey)?.host || localHost();
+    const h = updatableHost(activeHost);
+    if (h) promptUpdateHost(h);
+  });
 }
 renderBuildBadges();
 onHostsChange(renderBuildBadges);
@@ -2432,6 +2486,8 @@ document.addEventListener('visibilitychange', () => {
   schedulePoll();
   startPeerRefresh();
   startDeviceSync({ settings, hostList, onHostsChange });
+  setTimeout(() => { checkAllHostUpdates().catch(() => {}); }, 2500);
+  setInterval(() => { if (document.visibilityState === 'visible') checkAllHostUpdates().catch(() => {}); }, 30 * 60 * 1000);
   initNotify({ hostList, localHost, onHostsChange, refreshSettings, open: (key) => { if (sessionRef(key)) selectSession(key); } });
   let pick = sessionToResume();
   if (!pick && hostList().length > 1) {

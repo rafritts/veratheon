@@ -118,6 +118,7 @@ type Server struct {
 	cloudCfg        CloudConfig
 	cloudLinked     bool
 	cloudLinkMu     sync.Mutex
+	upd             updateState
 	cloudLinkClosed bool
 	cloudLinkCancel context.CancelFunc
 }

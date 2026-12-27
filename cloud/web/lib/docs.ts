@@ -95,6 +95,17 @@ veratheon link
 
 This runs an OAuth device-code flow in your browser and saves a host token to \`~/.veratheon/cloud.json\` (mode \`0600\`). Veratheon Cloud acts strictly as a lightweight machine directory — your browser still connects directly to your machine over Tailscale HTTPS.
 
+## 6. Updating Veratheon
+
+Updates are one command (or one click in the web UI):
+
+\`\`\`sh
+veratheon update          # downloads latest verified release & restarts the server
+veratheon update --check  # check if a newer release is available
+\`\`\`
+
+You can also update any connected machine directly from the browser via the **Update** pill in the sidebar footer, **Settings → Hosts**, or the **Server** page. Every update verifies the SHA-256 checksum against GitHub Releases, smoke-checks the binary before swapping it atomically, and keeps your tmux sessions alive across the restart.
+
 > Next: configure [Remote Access & Tailscale](/docs/remote-access) or connect your coding agents with the [Multiplexer MCP Server](/docs/mcp).`,
   },
   {
@@ -267,6 +278,7 @@ Installing Veratheon provides two binaries:
 | \`veratheon unlink\` | Revoke the host token on \`veratheon.com\` and delete \`~/.veratheon/cloud.json\`. |
 | \`veratheon mcp setup [clients...]\` | Auto-register Veratheon MCP in Antigravity, Claude Code, Codex, and Gemini CLI. |
 | \`veratheon mcp [status\\|remove]\` | Inspect or remove agent MCP registrations (or run the stdio bridge when piped). |
+| \`veratheon update [--check]\` | Download the latest SHA-256 verified release, install atomically, and restart the running server. |
 | \`veratheon tray [on\\|off\\|status]\` | Manage the native macOS menu bar / Linux tray helper. |
 | \`veratheon version\` | Print binary version and build metadata. |
 

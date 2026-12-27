@@ -2,7 +2,7 @@
 // few things the owner can change about them. Rename acts on the host itself (from any
 // door); hide, unhide, add and remove change the serving host's peer list.
 
-import { $, el, setText } from './ui.js';
+import { $, el, setText, toast } from './ui.js';
 import { icon } from './icon.js';
 import { ask } from './ask.js';
 import { show, hide } from './motion.js';
@@ -10,7 +10,8 @@ import { KeyedList, crossfade, enter, leave } from './flip.js';
 import { same } from './keyed.js';
 import { openServerPage } from './server-page.js';
 import { promptLinkHost } from './sessions.js';
-import { hostList, lastPeerReply, onHostsChange, peerAction, refreshPeers, renameHost, setHostLook, needsCloudLink, remoteHostMode, ago } from './hosts.js';
+import { freshReload } from './reload.js';
+import { hostList, lastPeerReply, onHostsChange, peerAction, refreshPeers, renameHost, setHostLook, needsCloudLink, remoteHostMode, ago, updateHostBinary } from './hosts.js';
 
 // The colours a host can have (hostcfg.HostColors on the server), in the order offered.
 const HOST_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'];
@@ -73,6 +74,23 @@ const ACTIONS = {
   },
   // The host's server page (server-page.js); Settings goes as it opens.
   server: (id) => { const h = hostList().find((x) => x.id === id); if (h) openServerPage(h); },
+  update: async (id) => {
+    const h = hostList().find((x) => x.id === id);
+    if (!h || !h.update?.latest || h.updating) return;
+    const latest = h.update.latest;
+    const yes = await ask({
+      title: `Update ${h.name} to ${latest}?`,
+      text: 'Downloads the SHA-256 verified GitHub Release and restarts Veratheon. Your tmux sessions stay alive.',
+      ok: `Update to ${latest}`,
+    });
+    if (!yes) return;
+    toast(`Updating ${h.name} to ${latest}…`, 4000);
+    const res = await updateHostBinary(h);
+    toast(res.installed ? `Updated ${h.name} to ${res.to}` : `${h.name} is already up to date`);
+    if (res.installed && !remoteHostMode() && h.local) {
+      setTimeout(() => freshReload(res.build || res.to), 400);
+    }
+  },
   link: (id) => promptLinkHost(id),
   remove: (origin) => peerAction('remove', { origin }),
   hide: (id) => peerAction('hide', { id }),
@@ -104,7 +122,11 @@ function actionsEl(actions) {
   const box = el('div', 'host-row-actions');
   for (const [label, act, arg, title] of actions) {
     if (act === 'color') box.append(colorEl(arg, title));
-    else box.append(button(label, () => ACTIONS[act](arg), title, act === 'rename'));
+    else {
+      const b = button(label, () => ACTIONS[act](arg), title, act === 'rename' || act === 'update');
+      if (act === 'update') b.classList.add('primary');
+      box.append(b);
+    }
   }
   return box;
 }
@@ -152,6 +174,9 @@ function hostRows(hosts, reply, stateWordsOf = stateWords) {
     const unlinked = needsCloudLink(h);
     const actions = [];
     if (unlinked) actions.push(['Link', 'link', h.id, 'Save this machine to your veratheon.com account']);
+    if (h.usable && h.state === 'connected' && h.update?.updateAvailable && h.update?.canUpdate) {
+      actions.push([h.updating ? 'Updating…' : `Update ${h.update.latest}`, 'update', h.id, `Update ${h.name} to ${h.update.latest}`]);
+    }
     if (h.usable) actions.push(['Server', 'server', h.id, 'Its sessions, devices, Tailscale and log']);
     if (h.usable && h.state !== 'unreachable') actions.push(['Rename', 'rename', h.id], ['Colour', 'color', h.id, h.color || '']);
     if (!h.local && !h.cloudManaged && manual.has(h.origin)) actions.push(['Remove', 'remove', h.origin, 'Take this address off the list']);

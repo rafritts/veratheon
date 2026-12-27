@@ -144,6 +144,8 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 			return
 		}
 		writeJSON(w, http.StatusOK, peers.Public(s.reach.Get(false)))
+	case "update":
+		s.handleHostUpdate(w, r, access)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
 	}

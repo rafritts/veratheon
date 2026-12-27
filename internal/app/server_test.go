@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"html"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
 	"github.com/rafritts/veratheon/internal/mux/peers"
+	"github.com/rafritts/veratheon/internal/updater"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -439,5 +441,47 @@ func TestRemoteCloudLinkFlow(t *testing.T) {
 	rec2 := doReq(s, http.MethodPost, "/api/host/cloud/link", "127.0.0.1:8372", "http://127.0.0.1:8372", map[string]any{})
 	if rec2.Code != http.StatusOK || !strings.Contains(rec2.Body.String(), `"alreadyLinked":true`) {
 		t.Fatalf("expected alreadyLinked:true on second link, got %d %s", rec2.Code, rec2.Body.String())
+	}
+}
+
+func TestHostUpdateEndpoint(t *testing.T) {
+	s := newTestServer(t)
+	restarted := make(chan string, 1)
+	s.upd.checkFn = func(_ context.Context, _ updater.CheckOptions) (*updater.CheckResult, error) {
+		return &updater.CheckResult{
+			Current:         "v0.1.4",
+			Latest:          "v0.1.5",
+			UpdateAvailable: true,
+			ReleaseURL:      "https://github.com/rafritts/veratheon/releases/tag/v0.1.5",
+			CanUpdate:       true,
+		}, nil
+	}
+	s.upd.installFn = func(_ context.Context, _ updater.InstallOptions) (*updater.InstallResult, error) {
+		return &updater.InstallResult{
+			FromVersion:     "v0.1.4",
+			ToVersion:       "v0.1.5",
+			TargetBin:       "/tmp/fake-veratheon",
+			Checksum:        strings.Repeat("a", 64),
+			Installed:       true,
+			VerifiedVersion: "veratheon v0.1.5",
+		}, nil
+	}
+	s.upd.onRestart = func(bin string) { restarted <- bin }
+
+	rec := doReq(s, http.MethodGet, "/api/host/update", "127.0.0.1:8372", "", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"updateAvailable":true`) {
+		t.Fatalf("GET /api/host/update got %d %s", rec.Code, rec.Body.String())
+	}
+	post := doReq(s, http.MethodPost, "/api/host/update", "127.0.0.1:8372", "http://127.0.0.1:8372", map[string]any{})
+	if post.Code != http.StatusOK || !strings.Contains(post.Body.String(), `"restarting":true`) {
+		t.Fatalf("POST /api/host/update got %d %s", post.Code, post.Body.String())
+	}
+	select {
+	case bin := <-restarted:
+		if bin != "/tmp/fake-veratheon" {
+			t.Fatalf("unexpected restart bin: %q", bin)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected restart hook to be invoked")
 	}
 }

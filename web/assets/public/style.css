@@ -636,9 +636,32 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 12px calc(6px + var(--sab));
   border-top: 1px solid var(--line);
   min-height: 28px;
+}
+.update-pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.update-pill:hover { background: var(--accent-soft-press); }
+.update-pill:disabled { opacity: .6; cursor: default; }
+.top-update { margin-right: 4px; }
+@media (min-width: 900px) {
+  .top-update { display: none; }
+  :root[data-side="collapsed"] .top-update,
+  :root:is([data-sessions="top"], [data-sessions="bottom"]) .top-update { display: inline-flex; }
 }
 .build-badge {
   font-family: var(--mono);

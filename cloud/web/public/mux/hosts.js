@@ -172,6 +172,8 @@ export class Host {
     this.relay = false;           // reached through another host's relay (loopback HTTP only)
     this.relayOnly = false;       // never directly (the page's origin is loopback HTTP)
     this.directTriedAt = 0;       // when the direct way was last tried while relayed
+    this.update = null;           // latest GET /api/host/update reply
+    this.updating = false;        // true while POST /api/host/update + restart is running
   }
 
   // The name of the host this one is reached through, or null when reached directly.
@@ -721,3 +723,83 @@ export async function setHostLook(host, look) {
   hostsChanged();
 }
 export const renameHost = (host, name) => setHostLook(host, { name });
+
+// Ask a host whether a newer verified GitHub Release is available (cached 15 min on the host).
+export async function checkHostUpdate(host, { force = false } = {}) {
+  if (!host || !host.usable || host.state === 'unreachable') return null;
+  try {
+    const r = await host.api(`/api/host/update${force ? '?force=1' : ''}`, { timeout: 15000 });
+    if (!r.ok) return null;
+    const info = await r.json();
+    if (!info || typeof info !== 'object') return null;
+    host.update = info;
+    hostsChanged();
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+export async function checkAllHostUpdates({ force = false } = {}) {
+  const targets = hostList().filter((h) => h.usable && h.state === 'connected');
+  await Promise.all(targets.map((h) => checkHostUpdate(h, { force })));
+}
+
+// Download, verify SHA-256, atomically install, and restart a host, then wait until it is back.
+export async function updateHostBinary(host, { version = '', force = false, onStatus } = {}) {
+  if (!host || host.updating) throw new Error('Update already in progress');
+  const prevBuild = host.build || '';
+  host.updating = true;
+  hostsChanged();
+  try {
+    onStatus?.('Downloading & verifying…');
+    const body = {};
+    if (version) body.version = version;
+    if (force) body.force = true;
+    const r = await host.api('/api/host/update', { method: 'POST', json: body, timeout: 180000 });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || `Update failed (HTTP ${r.status})`);
+    if (!data.installed) {
+      await checkHostUpdate(host, { force: true });
+      return data;
+    }
+    onStatus?.(`Restarting ${host.name}…`);
+    // Wait briefly for the server to begin restarting, then poll /api/build until the new build answers.
+    await new Promise((res) => setTimeout(res, 900));
+    const deadline = Date.now() + 35000;
+    let sawDown = false;
+    let fresh = null;
+    while (Date.now() < deadline) {
+      try {
+        const br = await host.api('/api/build', { timeout: 2000 });
+        if (br.ok) {
+          const b = await br.json().catch(() => null);
+          if (b?.id && (b.id !== prevBuild || sawDown || (data.to && b.version === data.to))) {
+            fresh = b;
+            break;
+          }
+        } else {
+          sawDown = true;
+        }
+      } catch {
+        sawDown = true;
+      }
+      await new Promise((res) => setTimeout(res, 700));
+    }
+    if (fresh?.id) host.build = fresh.id;
+    host.update = {
+      ...(host.update || {}),
+      current: data.to || fresh?.version || host.update?.current || '',
+      latest: data.to || host.update?.latest || '',
+      updateAvailable: false,
+      canUpdate: true,
+      updating: false,
+      restarting: false,
+    };
+    hostsChanged();
+    return { ...data, build: fresh?.id || host.build };
+  } finally {
+    host.updating = false;
+    hostsChanged();
+  }
+}

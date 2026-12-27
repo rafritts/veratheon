@@ -53,6 +53,8 @@ func main() {
 		err = cmdUnlink(args)
 	case "mcp":
 		err = cmdMCP(args)
+	case "update":
+		err = cmdUpdate(args)
 	case "tray":
 		err = cmdTray(args)
 	case "version", "-v", "--version":
@@ -84,6 +86,7 @@ Usage:
   veratheon unlink                  Unlink this machine from veratheon.com
   veratheon mcp setup [clients...]  Register Veratheon MCP in Antigravity / Claude / Codex / Gemini
   veratheon mcp [status|remove]     Inspect or remove MCP registrations (or run stdio bridge)
+  veratheon update [--check]        Update Veratheon to the latest verified release and restart
   veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
   veratheon version                 Print version info
 `)
