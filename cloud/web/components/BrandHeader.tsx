@@ -15,6 +15,8 @@ export function BrandHeader({
     const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
     const next = cur === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
+    const themeColor = next === 'light' ? '#f5f2ec' : '#101010';
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', themeColor));
     try {
       localStorage.setItem('veratheon.theme', next);
       const raw = localStorage.getItem('veratheon.settings');
@@ -25,7 +27,7 @@ export function BrandHeader({
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <Link href="/" className="flex shrink-0 items-center gap-2.5 text-sm font-semibold tracking-wide text-[var(--text-strong)]">

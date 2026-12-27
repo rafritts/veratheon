@@ -52,6 +52,10 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
   code,
   pre,
   .font-mono {

@@ -2446,6 +2446,9 @@ document.addEventListener('visibilitychange', () => {
   setTimeout(() => { checkAllHostUpdates().catch(() => {}); }, 2500);
   setInterval(() => { if (document.visibilityState === 'visible') checkAllHostUpdates().catch(() => {}); }, 30 * 60 * 1000);
   initNotify({ hostList, localHost, onHostsChange, refreshSettings, open: (key) => { if (sessionRef(key)) selectSession(key); } });
+  if (remoteHostMode() && window.isSecureContext && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
+  }
   let pick = sessionToResume();
   if (!pick && hostList().length > 1) {
     // Nothing here to open: wait for the other hosts' first answers (each bounded by its

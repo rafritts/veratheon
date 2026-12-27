@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ExternalLink, Link2, RefreshCw, Server, ShieldAlert, ShieldCheck, Terminal, Trash2 } from 'lucide-react';
 import { CopyButton } from './CopyButton';
+import { InstallAppButton } from './PwaRegister';
 
 export interface PeerSummary {
   host_id: string;
@@ -156,6 +157,7 @@ export function HostsDashboard({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <InstallAppButton />
           <Link
             href="/app/security"
             className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium ${

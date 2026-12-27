@@ -13,10 +13,12 @@ const publicSrc = path.join(webAssets, 'public');
 const vendorSrc = path.join(webAssets, 'vendor');
 const iconsSrc = path.join(webAssets, 'icons');
 
-const muxOut = path.join(root, 'cloud', 'web', 'public', 'mux');
+const cloudPublic = path.join(root, 'cloud', 'web', 'public');
+const muxOut = path.join(cloudPublic, 'mux');
 const templateOut = path.join(root, 'cloud', 'web', 'lib', 'mux-template.ts');
 
 const SKIP_PUBLIC = new Set(['index.html', 'sw.js', 'manifest.webmanifest']);
+const ROOT_PWA_ICONS = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png', 'favicon.ico'];
 
 function copyDir(src, dst, skipTop = new Set()) {
   fs.mkdirSync(dst, { recursive: true });
@@ -105,8 +107,8 @@ function buildTemplate() {
   const sprite = buildIconSprite();
   const fontsMeta = buildFontsMeta();
 
-  // Remove manifest link (so /app/[slug] doesn't hijack the main site manifest).
-  html = html.replace(/<link rel="manifest"[^>]*>\n?/g, '');
+  // Keep <link rel="manifest" href="/manifest.webmanifest"> so installing from /app/[slug]
+  // installs the unified veratheon.com PWA (start_url: /app).
 
   // Rewrite root-relative static asset links to /mux/... and brand link to /app
   html = html
@@ -129,6 +131,10 @@ fs.rmSync(muxOut, { recursive: true, force: true });
 copyDir(publicSrc, muxOut, SKIP_PUBLIC);
 copyDir(vendorSrc, path.join(muxOut, 'vendor'));
 copyDir(path.join(iconsSrc, 'agents'), path.join(muxOut, 'icons', 'agents'));
+for (const name of ROOT_PWA_ICONS) {
+  const from = path.join(publicSrc, name);
+  if (fs.existsSync(from)) fs.copyFileSync(from, path.join(cloudPublic, name));
+}
 buildTemplate();
 
 console.log('Synced multiplexer assets -> cloud/web/public/mux and cloud/web/lib/mux-template.ts');

@@ -1,14 +1,39 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { PwaRegister } from '@/components/PwaRegister';
 import './globals.css';
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#101010' },
+    { media: '(prefers-color-scheme: light)', color: '#f5f2ec' },
+  ],
+};
 
 export const metadata: Metadata = {
   title: 'Veratheon — Terminal Multiplexer & MCP Server',
   description:
     'Self-hosted pure-Go terminal multiplexer and MCP server. Bring your own machines and subscriptions.',
-  icons: { icon: '/mark.svg', apple: '/icon-512.png' },
+  applicationName: 'Veratheon',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Veratheon',
+    statusBarStyle: 'black-translucent',
+  },
+  icons: {
+    icon: [
+      { url: '/mark.svg', type: 'image/svg+xml' },
+      { url: '/favicon-32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
-const THEME_BOOT = `(function(){try{var s={};try{s=JSON.parse(localStorage.getItem('veratheon.settings'))||{};}catch(e){}var t=localStorage.getItem('veratheon.theme');if(t!=='light'&&t!=='dark'){t=(s.theme==='light'||s.theme==='dark')?s.theme:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}document.documentElement.dataset.theme=t;}catch(e){}})();`;
+const THEME_BOOT = `(function(){try{var s={};try{s=JSON.parse(localStorage.getItem('veratheon.settings'))||{};}catch(e){}var t=localStorage.getItem('veratheon.theme');if(t!=='light'&&t!=='dark'){t=(s.theme==='light'||s.theme==='dark')?s.theme:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}document.documentElement.dataset.theme=t;var c=t==='light'?'#f5f2ec':'#101010';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute('content',c);});}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -16,7 +41,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased">
+        <PwaRegister />
+        {children}
+      </body>
     </html>
   );
 }
