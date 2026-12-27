@@ -825,8 +825,14 @@ new ResizeObserver(() => {
   resizeSoon();
 }).observe(scroller);
 
+function isStandaloneApp() {
+  return !!window.matchMedia?.('(display-mode: standalone)').matches ||
+    !!window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    window.navigator.standalone === true;
+}
+
 function isVirtualKeyboardDrop(vvW, vvH) {
-  const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
+  const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0, app.clientHeight || 0);
   const layoutDiff = layoutH - vvH;
   if (layoutDiff > 140) return layoutDiff;
   // Defense in depth: on browsers/WebViews that still shrink window.innerHeight when a
@@ -863,7 +869,8 @@ function applyViewport() {
   const vvH = Math.round(vv.height);
   const vvTop = Math.round(vv.offsetTop);
 
-  const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
+  const standalone = isStandaloneApp();
+  const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0, lastKbOpen ? 0 : (app.clientHeight || 0));
   const widthChanged = fullViewportW !== 0 && Math.abs(fullViewportW - vvW) > 2;
   if (widthChanged || !fullViewportW) {
     fullViewportW = vvW;
@@ -883,9 +890,9 @@ function applyViewport() {
   const kbOpen = kb > 140;
   const nextKbHeight = kbOpen ? Math.round(kb) : 0;
   // On iOS standalone PWA (black-translucent + viewport-fit=cover), visualViewport.height
-  // omits the top safe-area inset (~59px) even while the keyboard is closed, leaving an
-  // empty gap under #keybar if we pin #app to vvH. Use full layout height whenever the
-  // virtual keyboard is closed.
+  // and position: fixed inset: 0 both omit the top safe-area inset (~57pt) while the keyboard
+  // is closed. Leave inline height/bottom unset when closed so CSS (100vh in standalone mode,
+  // inset: 0 in browser tabs) owns full height cleanly.
   const appH = kbOpen ? vvH : Math.max(layoutH, vvH);
   const appTop = kbOpen ? vvTop : 0;
   const heightChanged = lastVvH !== -1 && appH !== lastVvH;
@@ -911,12 +918,12 @@ function applyViewport() {
   kbHeight = nextKbHeight;
 
   app.style.height = kbOpen ? `${vvH}px` : '';
-  app.style.bottom = kbOpen ? 'auto' : '0';
+  app.style.bottom = kbOpen ? 'auto' : '';
   app.style.transform = appTop ? `translateY(${appTop}px)` : '';
   app.classList.toggle('kb-open', kbOpen);
   // Sheets lie outside #app: they keep to the visible area too (style.css .sheet-wrap).
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty('--vv-h', kbOpen ? `${vvH}px` : '100%');
+  rootStyle.setProperty('--vv-h', kbOpen ? `${vvH}px` : (standalone ? '100vh' : '100%'));
   rootStyle.setProperty('--vv-top', `${appTop}px`);
   document.documentElement.classList.toggle('kb-open', kbOpen);
 

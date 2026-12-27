@@ -203,7 +203,7 @@ export function HostsDashboard({
           </div>
         </section>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {hosts.map((h) => {
             const { label, online } = seenAgo(h.last_seen_at, nowMs);
             const safeOrigin = TS_ORIGIN_RE.test(h.origin || '') ? h.origin : '';
@@ -213,9 +213,9 @@ export function HostsDashboard({
             return (
               <article
                 key={h.id}
-                className="flex flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5"
+                className="flex min-w-0 flex-col justify-between rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5"
               >
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
@@ -284,7 +284,7 @@ export function HostsDashboard({
                   </div>
                 </div>
 
-                <div className="mt-5 flex items-center justify-between gap-2 border-t border-[var(--line)] pt-4">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4">
                   <div className="flex items-center gap-2">
                     <a
                       href={appHref}
@@ -331,16 +331,16 @@ export function HostsDashboard({
               Discovered via Tailscale peering, but not saved to your Veratheon account yet. Link a machine to keep it on this list even when other hosts are offline.
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {unlinkedPeers.map(({ peer, gateway, gatewayOnline }) => {
               const canOneClick = Boolean(gateway.slug && TS_ORIGIN_RE.test(gateway.origin || '') && peer.reachable);
               const linkHref = `/app/${encodeURIComponent(gateway.slug)}?link=${encodeURIComponent(peer.host_id)}`;
               return (
                 <article
                   key={peer.host_id}
-                  className="flex flex-col justify-between rounded-xl border border-[var(--warn)]/35 bg-[var(--panel)] p-5"
+                  className="flex min-w-0 flex-col justify-between rounded-xl border border-[var(--warn)]/35 bg-[var(--panel)] p-5"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
@@ -401,25 +401,25 @@ export function HostsDashboard({
         </section>
       )}
 
-      <section className="mt-8 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
+      <section className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Link another machine</h3>
           <p className="mt-1.5 text-xs text-[var(--dim)]">
             Register any Mac or Linux host running Veratheon to your account with a one-time device code:
           </p>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
-            <code className="text-xs text-[var(--text)]">veratheon link</code>
+            <code className="min-w-0 truncate text-xs text-[var(--text)]">veratheon link</code>
             <CopyButton text="veratheon link" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
+        <div className="min-w-0 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--dim)]">Multiplexer MCP server</h3>
           <p className="mt-1.5 text-xs text-[var(--dim)]">
             Auto-register Veratheon in Antigravity, Claude Code, Codex, or Gemini CLI (no repo clone needed):
           </p>
           <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
-            <code className="text-xs text-[var(--text)]">veratheon mcp setup</code>
+            <code className="min-w-0 truncate text-xs text-[var(--text)]">veratheon mcp setup</code>
             <CopyButton text="veratheon mcp setup" />
           </div>
         </div>

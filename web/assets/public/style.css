@@ -473,6 +473,13 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 body { position: fixed; inset: 0; }
+/* iOS standalone PWA (black-translucent + viewport-fit=cover): WebKit sizes height: 100%
+   and position: fixed inset: 0 short by the top safe-area inset (~57pt), leaving an empty
+   gap under #keybar. Explicit 100vh in standalone mode spans the full physical display. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body { height: 100vh; }
+  body { bottom: auto; height: 100vh; }
+}
 
 button {
   font: inherit;
@@ -547,6 +554,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   display: flex;
   padding-left: var(--sal);
   padding-right: var(--sar);
+}
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  #app { bottom: auto; height: 100vh; }
 }
 
 /* ---------- sidebar / drawer ---------- */
