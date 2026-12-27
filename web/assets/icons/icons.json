@@ -66,14 +66,6 @@
       "fluent": "DockLeft (E90C)",
       "adwaita": "sidebar-show-symbolic"
     },
-    "draft": {
-      "means": "Write a message before sending it",
-      "web": "pencil",
-      "sf": "square.and.pencil",
-      "material": "edit",
-      "fluent": "Edit (E70F)",
-      "adwaita": "document-edit-symbolic"
-    },
     "files": {
       "means": "Open the session's files",
       "web": "folder-open",

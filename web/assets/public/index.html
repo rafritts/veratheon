@@ -91,9 +91,6 @@
       <div class="top-actions">
         <span id="top-build" class="top-build build-badge" title="Veratheon build"></span>
         <button id="top-update-btn" class="top-update update-pill" type="button" hidden></button>
-        <button id="draft-btn" class="icon-btn" title="Draft a message" aria-label="Draft a message" hidden>
-          <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-draft"/></svg>
-        </button>
         <button id="files-btn" class="icon-btn" title="Files" aria-label="Files" aria-pressed="false" hidden><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-files"/></svg></button>
         <button id="mode-btn" class="ac-btn" role="switch" aria-checked="true" aria-label="Autocorrect">
           <span class="ac-label">Autocorrect</span><span class="ac-switch" aria-hidden="true"></span>
@@ -147,13 +144,12 @@
     <nav id="keybar" aria-label="Keys" data-press="own">
       <div class="keys">
         <!-- In the order a phone's first screenful wants for talking to an agent: Esc and the
-             keys that answer its prompts (↑ ↓ ⏎), then writing to it (Draft, Paste, an image),
+             keys that answer its prompts (↑ ↓ ⏎), then writing to it (Paste, an image),
              then the shell's. Keys an agent adds go before all of these (app.js). -->
         <button data-key="esc">Esc</button>
         <button data-key="up" data-repeat aria-label="Up">↑</button>
         <button data-key="down" data-repeat aria-label="Down">↓</button>
         <button data-key="enter" aria-label="Enter">⏎</button>
-        <button data-key="draft" id="draft-key" aria-label="Draft a message" title="Draft a message">Draft</button>
         <button data-key="paste">Paste</button>
         <button data-key="image" aria-label="Attach an image" title="Attach an image">
           <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-attach-image"/></svg>
@@ -248,23 +244,6 @@
     <div class="sheet-actions">
       <button type="button" id="settings-done" class="btn primary">Done</button>
     </div>
-    </div>
-  </div>
-</div>
-
-<div id="draft-sheet" class="sheet-wrap draft-wrap" hidden>
-  <div class="sheet-scrim"></div>
-  <div class="sheet draft-sheet" role="dialog" aria-labelledby="draft-title">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-body">
-      <div class="draft-head">
-        <h2 id="draft-title">Draft a message<span id="draft-to" class="draft-to"></span></h2>
-        <button type="button" id="draft-close" class="btn">Close</button>
-        <button type="button" id="draft-send" class="btn primary">Send<kbd id="draft-kbd" class="btn-kbd" hidden></kbd></button>
-      </div>
-      <textarea id="draft-text" rows="5" aria-labelledby="draft-title" placeholder="Write here, then Send. Enter starts a new line."
-        autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="enter" autocomplete="off"></textarea>
-      <p id="draft-why" class="draft-why" role="status" hidden></p>
     </div>
   </div>
 </div>

@@ -77,7 +77,6 @@ const agentSettings = () => settings.SETTINGS;
 //                              'auto': that session follows the Autocorrect setting again
 //   sessionChoice()            true if the session on screen has the switch's own choice
 //   unsent()                   true if the line at the cursor holds text typed here, not sent
-//   sending()                  true while a message the owner sent here waits for its Enter
 //   typeDraft(text)            type text at the cursor, marked as the agent's; false if it could not
 //   files                      the files panel (files.js)
 //   textView                   { open(), close(), isOpen() }
@@ -218,8 +217,6 @@ export function createAgentChannel(hooks) {
         case 'draft': {
           if (hooks.password()) refuse('The session is at a password prompt; nothing was typed.');
           if (hooks.unsent()) refuse('There is text on the line at the cursor that the owner has not sent; nothing was typed.');
-          // Its keys would be held until after the owner's Enter, and reach the host late.
-          if (hooks.sending()) refuse('A message the owner sent is still going in; nothing was typed.');
           const typed = hooks.typeDraft(String(args.text || ''));
           if (typed === 'cursor') refuse('With autocorrect on, this device cannot tell where the cursor is in what is running there, so nothing was typed. Try again at a shell prompt, or use notify op=link copy=... for the owner to paste.');
           if (!typed) refuse('The device is not connected to the session right now; nothing was typed.');

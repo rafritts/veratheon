@@ -2,7 +2,7 @@
 //
 // A choice is kept by the session's key (host and tmux id, hosts.js sessionKey), with the
 // session's creation time so a tmux id reused after a restart of tmux is not taken for the old
-// session (as drafts are, draft.js). A session with no choice follows the Autocorrect setting.
+// session. A session with no choice follows the Autocorrect setting.
 
 const KEY = 'veratheon.acSessions';
 

@@ -31,7 +31,6 @@ names are Segoe Fluent Icons glyph names with their code points.
 | `more-options` | The same action, with options first | `chevron-down` | `chevron.down` | `arrow_drop_down` | `ChevronDown (E70D)` | `pan-down-symbolic` |
 | `sessions` | Show the list of sessions (narrow screens) | `menu` | `list.bullet` | `menu` | `GlobalNavButton (E700)` | `open-menu-symbolic` |
 | `sidebar` | Hide or show the sessions sidebar (wide screens) | `panel-left` | `sidebar.left` | `side_navigation` | `DockLeft (E90C)` | `sidebar-show-symbolic` |
-| `draft` | Write a message before sending it | `pencil` | `square.and.pencil` | `edit` | `Edit (E70F)` | `document-edit-symbolic` |
 | `files` | Open the session's files | `folder-open` | `folder` | `folder_open` | `OpenFolderHorizontal (ED25)` | `folder-open-symbolic` |
 | `folder` | A folder, in a list of files | `folder` | `folder.fill` | `folder` | `Folder (E8B7)` | `folder-symbolic` |
 | `file` | A file, in a list of files | `file` | `doc` | `draft` | `Page (E7C3)` | `text-x-generic-symbolic` |

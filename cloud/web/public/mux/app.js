@@ -8,7 +8,6 @@
 //   hosts-sheet.js     the hosts section of the settings sheet
 //   clipboard.js       copy and paste
 //   attach.js          images pasted, dropped or picked: sent to the host, their paths pasted
-//   draft-sheet.js     the draft sheet: a message written whole, then sent (draft.js: its store)
 //   keys.js            platform, and the bytes each key sends
 //   title.js           the tab title and its attention notice
 //   settings-sheet.js  the settings sheet
@@ -40,9 +39,7 @@ import { isMac, ctrlify, ctrlChord, keySeq } from './keys.js';
 import { initClipboard, termSelection, doPaste, copyText } from './clipboard.js';
 import { classifyLink, linkLabel, siteMismatch } from './links.js';
 import { initAttach, pickImages } from './attach.js';
-import { initDrafts, openDraft, draftSessionChanged, pruneDrafts, draftOpen } from './draft-sheet.js';
 import { nextLine, rawLine } from './line-rule.js';
-import { InputHold } from './draft.js';
 import { updateTitle } from './title.js';
 import { createScreenSwitch } from './screen-switch.js';
 import { redrawHold } from './redraw-hold.js';
@@ -574,7 +571,6 @@ function connect() {
       setConn('open');
       redraw.release();
       screenSwitch.beforeSeed(); // a switch: the old screen fades out over what is written now
-      inputHold.flush(); // held while the connection was down: before anything typed since
       if (flushOnSeed) { flushOnSeed = false; inlineFlush(); }
       // The seed that follows starts with a full reset, so old content is replaced in
       // one write: no blank frame in between.
@@ -615,7 +611,6 @@ function connect() {
     ws = null;
     if (ended === 'ended' || ended === 'missing') {
       hideSwitchLoader();
-      inputHold.drop();
       setConn('closed', '');
       showNotice(ended === 'ended' ? 'This session has ended.' : 'That session no longer exists.',
         ['New session', quickNew], ['Sessions', openDrawerOrFocusList]);
@@ -689,23 +684,12 @@ function wsSend(obj) {
     else ownerKeyAt = Date.now();
   }
   if (!(ws && ws.readyState === WebSocket.OPEN)) return false;
-  const data = JSON.stringify(obj);
-  if (obj.t === 'in' && inputHold.take(data, obj.d)) return true;
-  return wsSendNow(data, obj);
-}
-// Input sent now, past the hold (draft.js InputHold: keys typed while a sent draft waits for
-// its Enter go after it). What goes is what the line at the cursor holds now (line-rule.js).
-function wsSendNow(data, obj = null) {
-  if (!(ws && ws.readyState === WebSocket.OPEN)) return false;
-  ws.send(data);
-  if (typeof data !== 'string') { line = rawLine(line); return true; }
-  try { obj ||= JSON.parse(data); } catch { return true; }
+  ws.send(JSON.stringify(obj));
   const by = obj.a ? 'agent' : 'owner';
   if (obj.t === 'in') line = nextLine(line, obj.d, by);
   else if (obj.t === 'send') line = nextLine(line, `${obj.text || ''}${obj.enter ? '\r' : ''}`, by);
   return true;
 }
-const inputHold = new InputHold(wsSendNow);
 // Whether this view is on screen: a session looked at in a visible tab no longer wants you
 // (the server clears its attention for every device). Repeated while visible, so a device
 // that drops off without a word soon stops counting as looking.
@@ -717,7 +701,8 @@ function wsSendBytes(str) {
   const u8 = new Uint8Array(str.length);
   for (let i = 0; i < str.length; i++) u8[i] = str.charCodeAt(i) & 0xff;
   ownerKeyAt = Date.now();
-  if (!inputHold.take(u8)) wsSendNow(u8);
+  ws.send(u8);
+  line = rawLine(line);
   return true;
 }
 
@@ -735,9 +720,6 @@ function selectSession(key, { explicit = true, inPlace = false } = {}) {
   // has not come yet still shows the one before, so the fade carries over to the next.
   screenSwitch.arm(!!currentKey && key !== currentKey && !ended && (seeded || screenSwitch.armed));
   claimNext = explicit;
-  // Input held for the old session goes to it, if it can, and never to the new one.
-  inputHold.finish(() => false);
-  inputHold.drop();
   disconnect();
   currentKey = key;
   ended = null;
@@ -760,7 +742,6 @@ function selectSession(key, { explicit = true, inPlace = false } = {}) {
   followAgent();
   followAutocorrect({ whenIdle: true }); // the new session's own choice
   filesPanel.sessionChanged(key);
-  draftSessionChanged(key);
   if (!inPlace) restoreFocus();
 }
 
@@ -1472,7 +1453,6 @@ function pressKey(name) {
   if (name === 'paste') { doPaste(); return; }
   if (name === 'image') { pickImages(); return; }
   if (name === 'newline') { insertLineBreak(); return; }
-  if (name === 'draft') { openDraft(); return; }
   const ctrl = ctrlArmed;
   if (ctrl) setCtrl(false);
   let seq = null;
@@ -1570,7 +1550,7 @@ requestAnimationFrame(updateKeybarEdges);
 // ---------------------------------------------------------------- keys with nothing focused
 
 const overlayOpen = () => newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() ||
-  draftOpen() || !$('#ask')?.hidden || app.classList.contains('drawer-open') || filesPanel.covering();
+  !$('#ask')?.hidden || app.classList.contains('drawer-open') || filesPanel.covering();
 const LOOSE_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft']);
 
 // Nothing focused (after selecting text, say): keys go where they would have gone. Capture
@@ -1606,7 +1586,7 @@ window.addEventListener('keydown', (e) => {
 // nothing of the key reaches the terminal, the field or the input method, and a number with
 // no session does nothing. They stand back, and the key goes on as usual, by the same rules
 // as other keys and an agent's switching (ownerBusy): while a sheet or the text view is up, a
-// row's menu or its confirmation is open, the focus is in the draft sheet, a dialog or an
+// row's menu or its confirmation is open, the focus is in a dialog or an
 // agent's card, or in the files panel with unsaved edits.
 function hotkeyBlocked() {
   if (newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() || menuOpen() || filesPanel.covering()) return true;
@@ -1693,32 +1673,6 @@ initAttach({
   connected: () => !!(ws && ws.readyState === WebSocket.OPEN),
   pastePath,
   dropArea: $('#term-wrap'),
-});
-
-// The draft sheet (draft-sheet.js) sends through the same paste, then presses Enter.
-initDrafts({
-  currentKey: () => currentKey,
-  sessionName: (key) => findSession(key)?.name || '',
-  created: (key) => findSession(key)?.created ?? null,
-  state: () => ({
-    connected: !!(ws && ws.readyState === WebSocket.OPEN),
-    ended: ended === 'ended' || ended === 'missing',
-    password: ttyWatch.password,
-    bracketed: !!term.modes.bracketedPasteMode,
-  }),
-  checkTty: askTty, // a password prompt: asked for while the sheet is open, in either typing mode
-  typedAtPrompt: () => (inlineOn() ? inlineShadow : ''),
-  // Keys typed from the paste until its Enter are held, and go after it (BUG-0014).
-  paste: (text) => { if (!pastePath(text)) return false; inputHold.start(); return true; },
-  // What was typed inline while held is already the next line's: its tracking stays.
-  enter: () => inputHold.finish(() => {
-    if (!inputHold.queue.length) inlineReset();
-    return wsSendNow(JSON.stringify({ t: 'in', d: '\r' }));
-  }),
-  onOutput: (fn) => { const d = term.onWriteParsed(fn); return () => d.dispose(); },
-  overlayOpen: () => overlayOpen() || menuOpen(),
-  noteFocus,
-  restoreFocus,
 });
 
 // ---------------------------------------------------------------- touch: taps, app scrolling
@@ -2168,8 +2122,6 @@ const BUSY_MS = 10000;
 // change of screen would cut off or misdirect), or null.
 function ownerBusy() {
   if (filesPanel.dirty) return 'the owner has unsaved edits in the files panel';
-  if (inputHold.waiting || inputHold.queue.length) return 'a message the owner sent is still going in';
-  if (draftOpen()) return 'the owner is writing in the draft sheet';
   if (line?.state === 'owner' || inlineShadow || inlineInput.value) return 'the owner has typed on the line and not sent it';
   if (Date.now() - ownerKeyAt < BUSY_MS) return 'the owner is typing on this device';
   return null;
@@ -2190,7 +2142,6 @@ const agent = createAgentChannel({
   },
   sessionChoice: () => !!sessionChoice(),
   unsent: () => line?.state === 'owner' || !!inlineShadow || !!inlineInput.value,
-  sending: () => inputHold.waiting || inputHold.queue.length > 0,
   busy: ownerBusy,
   password: () => !!ttyWatch.password,
   // With autocorrect on the draft goes in the field at the cursor, where the owner edits it as
@@ -2418,7 +2369,6 @@ initSessions({
   onList: (host, data, asOf) => {
     if (host.local) checkBuild(data.build); // a peer's build is its own business (its heading)
     if (sessionRef(currentKey)?.host === host) noteForeground(asOf);
-    pruneDrafts(host.id, data.sessions);
     acChoices.prune(host.id, data.sessions);
     closeSeen(getSessions());
   },
