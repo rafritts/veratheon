@@ -228,8 +228,13 @@ export function HostsDashboard({
                         className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] ${
                           online
                             ? 'border-[var(--ok)]/40 bg-[var(--ok)]/10 text-[var(--ok)]'
-                            : 'border-[var(--line)] bg-[var(--panel-2)] text-[var(--dim)]'
+                            : 'cursor-help border-[var(--line)] bg-[var(--panel-2)] text-[var(--dim)] underline decoration-dotted underline-offset-2'
                         }`}
+                        title={
+                          online
+                            ? undefined
+                            : 'No heartbeat in the last 3 minutes. Check that the machine is online, Veratheon is running (veratheon status), and Tailscale is connected.'
+                        }
                       >
                         <span
                           className="h-1.5 w-1.5 rounded-full"

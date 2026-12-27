@@ -2424,7 +2424,36 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* A long name leaves room for the state words ("updated · <build>", "via …"). */
 .host-head .host-name { max-width: 60%; }
 .host-state { flex: 1; min-width: 0; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.host-head.state-unreachable .host-state { color: var(--bad); opacity: .8; }
+.host-head.state-unreachable .host-state { color: var(--bad); opacity: .85; }
+.host-head.state-unreachable .host-state:hover,
+.host-head.state-unreachable .host-state:focus-visible { opacity: 1; }
+.host-row-state.state-bad, .srv-state.state-bad { color: var(--bad); }
+.has-tip {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+.has-tip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 3px; }
+.vtip {
+  position: fixed; left: 0; top: 0; z-index: 70;
+  width: max-content; max-width: min(310px, calc(100vw - 16px));
+  padding: 10px 12px; border-radius: 10px;
+  background: var(--float-bg); border: 1px solid var(--float-line);
+  box-shadow: var(--shadow-pop); pointer-events: none;
+  color: var(--text); font-size: 12px; line-height: 1.45;
+}
+.vtip-title { font-weight: 600; color: var(--text); }
+.vtip-sub {
+  margin-top: 2px; font-family: var(--mono); font-size: 11px; color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.vtip-body { color: var(--dim); }
+.vtip-list { margin: 7px 0 0; padding-left: 16px; color: var(--dim); display: flex; flex-direction: column; gap: 4px; }
+.vtip-code {
+  font-family: var(--mono); font-size: 11px; color: var(--text);
+  background: var(--tag-bg); padding: 1px 4px; border-radius: 4px;
+}
 .host-head.state-unlinked .host-state { color: var(--warn); opacity: .9; }
 button.host-reload { flex: 1; text-align: left; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; --press-scale: 1; }
 button.host-reload.pressed { color: var(--link-press); }

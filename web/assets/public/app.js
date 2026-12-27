@@ -33,7 +33,8 @@ import { SessionChoices } from './session-choice.js';
 import { History } from './history.js';
 import { LiveText } from './live.js';
 import { createFilesPanel } from './files.js';
-import { $, store, isTouch, narrowMq, toast, showNotice, hideNotice, reveal, pulseDot, NOTICE_DELAY } from './ui.js';
+import { $, store, isTouch, narrowMq, toast, showNotice, hideNotice, reveal, pulseDot, setTip, initTooltips, NOTICE_DELAY } from './ui.js';
+import { unreachableTip } from './listmodel.js';
 import { labelsFor } from './labels.js';
 import { isMac, ctrlify, ctrlChord, keySeq } from './keys.js';
 import { initClipboard, termSelection, doPaste, copyText } from './clipboard.js';
@@ -470,7 +471,12 @@ function setConn(state, label) {
   showConnLabel(label);
 }
 function showConnLabel(label) {
-  if (!label) { reveal(connLabel, false, { ...LABEL_POSE, onDone: () => { connLabel.textContent = ''; } }); return; }
+  if (!label) {
+    setTip(connLabel, null);
+    reveal(connLabel, false, { ...LABEL_POSE, onDone: () => { connLabel.textContent = ''; } });
+    return;
+  }
+  setTip(connLabel, label === 'unreachable' ? unreachableTip(localHost() || { name: 'this host' }) : null);
   if (connLabel.textContent && connLabel.textContent !== label && !connLabel.hidden) crossfade(connLabel, () => { connLabel.textContent = label; });
   else connLabel.textContent = label;
   reveal(connLabel, true, LABEL_POSE);
@@ -2248,6 +2254,7 @@ initSettingsSheet({
   beforeOpen: () => { if (!app.classList.contains('drawer-open')) noteFocus(); closeDrawer(); },
   afterClose: () => restoreFocus(),
 });
+initTooltips();
 initHostsSheet();
 initAgentsSheet();
 // The server page: from the sessions' header, Settings' hosts and /server.

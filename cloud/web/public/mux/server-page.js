@@ -11,7 +11,8 @@
 // that go collapse, the rest glide), text that changes cross-fades in place, numbers tick.
 // When the host stops answering, the last answer stays, greyed, under a line that says so.
 
-import { $, el, setText, toast } from './ui.js';
+import { $, el, setText, setTip, toast } from './ui.js';
+import { unreachableTip, unreachableSummary } from './listmodel.js';
 import { icon } from './icon.js';
 import { iconEl } from './labels.js';
 import { createSurfaceView } from './edges.js';
@@ -373,7 +374,10 @@ function drawBanner(animate) {
   const b = $('#srv-banner');
   let text = '';
   if (otherVersion) text = `${host.name} runs another version of Veratheon. Update it to see it here.`;
-  else if (fails >= FAILS_GONE) text = data ? `Can’t reach ${host.name}. Showing what it said at ${when(data.now + (host.skew || 0))}.` : `Can’t reach ${host.name}.`;
+  else if (fails >= FAILS_GONE) {
+    const hint = unreachableSummary(host);
+    text = data ? `${hint} Showing what it said at ${when(data.now + (host.skew || 0))}.` : hint;
+  }
   if (!text) { if (!b.hidden) { if (animate) hide(b); else b.hidden = true; } return; }
   if (b.textContent !== text) setText(b, text);
   if (b.hidden) { if (animate) show(b, { from: { y: -6, scale: 1, opacity: 0 } }); else b.hidden = false; }
@@ -514,6 +518,9 @@ const DRAW = {
       for (const [sel, key] of [['.srv-title', 'name'], ['.srv-state', 'state'], ['.srv-build', 'build'], ['.srv-count', 'count']]) {
         if (!prev || prev[key] !== m[key]) { const n = pick(sel); crossfade(n, () => setText(n, m[key]), animate); }
       }
+      const stateNode = pick('.srv-state');
+      setTip(stateNode, m.tip || null);
+      stateNode.classList.toggle('state-bad', !!m.unreachable);
       if (m.color) li.dataset.color = m.color; else delete li.dataset.color;
       li.querySelector('.btn').disabled = !m.canOpen;
     },
@@ -751,6 +758,8 @@ function drawHosts() {
         id: h.id, name: h.name, color: h.color || '',
         dot: { connected: 'open', connecting: 'connecting', unlinked: 'warn', unreachable: 'closed' }[h.state] || 'idle',
         state: h.state === 'connected' && h.via ? `connected via ${h.via}` : STATE[h.state] || 'unreachable',
+        unreachable: h.state === 'unreachable',
+        tip: h.state === 'unreachable' ? unreachableTip(h) : null,
         build: h.build || '',
         count: h.state === 'connected' || h.sessions.length ? `${h.sessions.length} session${h.sessions.length === 1 ? '' : 's'}` : '',
         canOpen: h.usable,
@@ -759,7 +768,17 @@ function drawHosts() {
   }
   for (const p of data.peers || []) {
     if (items.some((i) => i.key === p.id) || p.id === localHost()?.id || p.id === host.id) continue;
-    items.push({ key: p.id, model: { id: p.id, name: p.name, color: p.color || '', dot: p.reachable ? 'open' : 'closed', state: p.reachable ? `reached by ${host.name}` : `unreachable from ${host.name}`, build: p.build || '', count: '', canOpen: false } });
+    items.push({
+      key: p.id,
+      model: {
+        id: p.id, name: p.name, color: p.color || '',
+        dot: p.reachable ? 'open' : 'closed',
+        state: p.reachable ? `reached by ${host.name}` : `unreachable from ${host.name}`,
+        unreachable: !p.reachable,
+        tip: p.reachable ? null : unreachableTip({ name: p.name, origin: p.origin || '' }),
+        build: p.build || '', count: '', canOpen: false,
+      },
+    });
   }
   lists.hosts.update(items, DRAW.host);
   $('#srv-hosts').hidden = !items.length;

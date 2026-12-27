@@ -20,13 +20,48 @@ function hostStateText(h, ago) {
 // The state dot's colour for a host state.
 const HOST_DOT = { connected: 'open', connecting: 'connecting', unlinked: 'warn', unreachable: 'closed' };
 
+// Actionable troubleshooting hint shown when a host cannot be reached, so the user isn't
+// left staring at a bare "unreachable" badge.
+export function unreachableTip(h) {
+  const name = h?.name || 'this host';
+  const origin = h?.origin || '';
+  if (h?.forced === 'unreachable') {
+    return {
+      title: `${name} is not trusted by this host`,
+      sub: origin,
+      items: [
+        'Make sure both machines are signed into the same Tailscale account.',
+        'Link both machines to your Veratheon account with `veratheon link`.',
+      ],
+    };
+  }
+  return {
+    title: `Can’t reach ${name}`,
+    sub: origin,
+    items: [
+      'Is the machine online and Veratheon running? (`veratheon status`)',
+      'Is Tailscale connected on both this device and the host?',
+      'Check Tailscale Serve and DNS (no firewall or stale `/etc/hosts` entry).',
+    ],
+  };
+}
+
+export function unreachableSummary(h) {
+  const name = h?.name || 'this host';
+  if (h?.forced === 'unreachable') {
+    return `${name} is not trusted by this host. Make sure both machines share the same Tailscale and Veratheon account.`;
+  }
+  return `Can’t reach ${name}. Check that it’s online, Veratheon is running (veratheon status), and Tailscale is connected on both devices.`;
+}
+
 function headModel(h, ago) {
   const words = hostStateText(h, ago);
   let slot;
-  if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'Reload to connect directly to this host.' };
-  else if (h.state === 'unlinked') slot = { kind: 'words', text: words, title: `${h.name} was found on your tailnet but is not linked to your Veratheon account yet.` };
-  else if (h.state === 'update') slot = { kind: 'words', text: words, title: `${h.name} speaks another version of Veratheon${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.` };
-  else slot = { kind: 'words', text: words, title: '' };
+  if (h.state === 'reload') slot = { kind: 'reload', text: words, title: 'Reload to connect directly to this host.', tip: null };
+  else if (h.state === 'unlinked') slot = { kind: 'words', text: words, title: `${h.name} was found on your tailnet but is not linked to your Veratheon account yet.`, tip: null };
+  else if (h.state === 'update') slot = { kind: 'words', text: words, title: `${h.name} speaks another version of Veratheon${h.build ? ` (build ${h.build})` : ''}. Update it (or this host) to use it from here.`, tip: null };
+  else if (h.state === 'unreachable') slot = { kind: 'words', text: words, title: '', tip: unreachableTip(h) };
+  else slot = { kind: 'words', text: words, title: '', tip: null };
   return {
     kind: 'head',
     hostId: h.id,

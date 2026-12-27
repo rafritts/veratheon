@@ -115,3 +115,162 @@ export function pulseDot(dot, on) {
     { transform: 'scale(2.8)', opacity: 0 },
   ], { duration: ms, easing: easing('arrive'), iterations: stop() === 'reduced' ? 1 : Infinity }));
 }
+
+// Floating tooltip card for elements carrying a structured hint (e.g. unreachable hosts).
+// Rendered on document.body with position: fixed so sidebar/sheet scroll containers never clip it.
+let tipEl = null;
+let tipTarget = null;
+let tipTimer = 0;
+let tipShownAt = 0;
+let tipPinned = false;
+let tipInited = false;
+
+function appendCodeText(parent, text) {
+  const parts = String(text).split(/(`[^`]+`)/g);
+  for (const part of parts) {
+    if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
+      parent.append(el('code', 'vtip-code', part.slice(1, -1)));
+    } else if (part) {
+      parent.append(document.createTextNode(part));
+    }
+  }
+}
+
+function renderTip(tip) {
+  tipEl.textContent = '';
+  if (typeof tip === 'string') {
+    const p = el('div', 'vtip-body');
+    appendCodeText(p, tip);
+    tipEl.append(p);
+    return;
+  }
+  if (tip.title) tipEl.append(el('div', 'vtip-title', tip.title));
+  if (tip.sub) tipEl.append(el('div', 'vtip-sub', tip.sub));
+  if (tip.items?.length) {
+    const ul = el('ul', 'vtip-list');
+    for (const item of tip.items) {
+      const li = el('li');
+      appendCodeText(li, item);
+      ul.append(li);
+    }
+    tipEl.append(ul);
+  }
+}
+
+function placeTip(target) {
+  const was = tipEl.hidden;
+  tipEl.hidden = false;
+  const r = target.getBoundingClientRect();
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  const below = r.bottom + 8 + h <= window.innerHeight - 8 || r.top - 8 - h < 8;
+  const top = Math.max(8, Math.min(below ? r.bottom + 8 : r.top - h - 8, window.innerHeight - h - 8));
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  Object.assign(tipEl.style, {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    transformOrigin: `${Math.round(Math.max(12, Math.min(w - 12, r.left + r.width / 2 - left)))}px ${below ? 0 : h}px`,
+  });
+  if (was) {
+    tipEl.hidden = true;
+    show(tipEl, { from: { y: below ? -4 : 4, scale: 0.98, opacity: 0 }, arrive: 'fast' });
+  }
+}
+
+function showTip(target) {
+  if (!tipEl || !target?.isConnected || !target.__tip) return;
+  if (tipTarget && tipTarget !== target) tipTarget.removeAttribute('aria-describedby');
+  tipTarget = target;
+  target.setAttribute('aria-describedby', 'vtip');
+  renderTip(target.__tip);
+  placeTip(target);
+  tipShownAt = performance.now();
+}
+
+function hideTip(instant = false) {
+  clearTimeout(tipTimer);
+  tipPinned = false;
+  if (tipTarget) { tipTarget.removeAttribute('aria-describedby'); tipTarget = null; }
+  if (tipEl && !tipEl.hidden) {
+    tipShownAt = performance.now();
+    hide(tipEl, instant ? { instant: true } : { leave: 'fast' });
+  }
+}
+
+export function setTip(node, tip) {
+  if (!node) return;
+  const had = !!node.__tip;
+  node.__tip = tip || null;
+  if (tip) {
+    node.dataset.hasTip = '1';
+    node.classList.add('has-tip');
+    if (node.title) node.removeAttribute('title');
+    if (node.tagName !== 'BUTTON' && node.tagName !== 'A' && node.tabIndex < 0) node.tabIndex = 0;
+    if (tipTarget === node && tipEl && !tipEl.hidden) { renderTip(tip); placeTip(node); }
+  } else if (had || node.dataset.hasTip) {
+    delete node.dataset.hasTip;
+    node.classList.remove('has-tip');
+    if (node.tagName !== 'BUTTON' && node.tagName !== 'A') node.removeAttribute('tabindex');
+    if (tipTarget === node) hideTip(true);
+  }
+}
+
+export function initTooltips() {
+  if (tipInited) return;
+  tipInited = true;
+  tipEl = el('div', 'vtip');
+  tipEl.id = 'vtip';
+  tipEl.setAttribute('role', 'tooltip');
+  tipEl.hidden = true;
+  document.body.append(tipEl);
+
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const t = e.target?.closest?.('[data-has-tip]');
+    if (!t || !t.__tip) return;
+    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+    clearTimeout(tipTimer);
+    tipPinned = false;
+    const warm = !tipEl.hidden || performance.now() - tipShownAt < 250;
+    tipTimer = setTimeout(() => showTip(t), warm ? 0 : 160);
+  });
+
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse' || tipPinned) return;
+    const t = e.target?.closest?.('[data-has-tip]');
+    if (!t) return;
+    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => hideTip(), 90);
+  });
+
+  document.addEventListener('focusin', (e) => {
+    const t = e.target?.closest?.('[data-has-tip]');
+    if (!t || !t.__tip) return;
+    if (typeof t.matches === 'function' && !t.matches(':focus-visible')) return;
+    clearTimeout(tipTimer);
+    showTip(t);
+  });
+
+  document.addEventListener('focusout', (e) => {
+    if (tipTarget && e.target?.closest?.('[data-has-tip]') === tipTarget) hideTip();
+  });
+
+  document.addEventListener('click', (e) => {
+    const t = e.target?.closest?.('[data-has-tip]');
+    if (t && t.__tip) {
+      if (tipTarget === t && !tipEl.hidden && tipPinned) { hideTip(); return; }
+      clearTimeout(tipTimer);
+      tipPinned = true;
+      showTip(t);
+      return;
+    }
+    if (tipTarget) hideTip();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && tipEl && !tipEl.hidden) hideTip(true);
+  }, true);
+
+  window.addEventListener('scroll', () => { if (tipEl && !tipEl.hidden) hideTip(true); }, true);
+  window.addEventListener('resize', () => { if (tipEl && !tipEl.hidden) hideTip(true); });
+}

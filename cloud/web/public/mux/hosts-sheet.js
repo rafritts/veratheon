@@ -2,7 +2,8 @@
 // few things the owner can change about them. Rename acts on the host itself (from any
 // door); hide, unhide, add and remove change the serving host's peer list.
 
-import { $, el, setText, toast } from './ui.js';
+import { $, el, setText, setTip, toast } from './ui.js';
+import { unreachableTip } from './listmodel.js';
 import { icon } from './icon.js';
 import { ask } from './ask.js';
 import { show, hide } from './motion.js';
@@ -151,6 +152,8 @@ const draw = {
     if (!prev || prev.name !== m.name) crossfade(label, () => setText(label, m.name), animate);
     if (!prev || prev.color !== m.color) { if (m.color) li.dataset.color = m.color; else delete li.dataset.color; }
     if (!prev || prev.state !== m.state) crossfade(state, () => setText(state, m.state), animate);
+    if (!prev || !same(prev.tip, m.tip)) setTip(state, m.tip || null);
+    state.classList.toggle('state-bad', !!m.unreachable);
     if (!prev || prev.tag !== m.tag) {
       const tag = top.querySelector('.host-tag:not(.xf-ghost)');
       if (!m.tag) { if (tag) leave(tag, animate); }
@@ -185,7 +188,9 @@ function hostRows(hosts, reply, stateWordsOf = stateWords) {
     const state = h.local && !h.cloudManaged
       ? [h.state === 'connected' ? 'serving this page' : stateWordsOf(h), h.build].filter(Boolean).join(' · ')
       : [stateWordsOf(h), h.build, h.origin].filter(Boolean).join(' · ');
-    rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag, state, actions } });
+    const unreachable = h.state === 'unreachable';
+    const tip = unreachable ? unreachableTip(h) : null;
+    rows.push({ key: `o:${h.origin}`, model: { dot: DOT[h.state] || 'idle', name: h.name, color: h.color || '', tag, state, tip, unreachable, actions } });
   }
   if (!cloud) {
     // Hidden hosts, so they can be brought back.

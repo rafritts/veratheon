@@ -3,7 +3,7 @@
 // it from one model to the next, touching only what changed, and cross-fading text that
 // changes in place. Used by sessions.js.
 
-import { el, setText } from './ui.js';
+import { el, setText, setTip } from './ui.js';
 import { iconEl } from './labels.js';
 import { icon } from './icon.js';
 import { stop, duration } from './motion.js';
@@ -285,10 +285,12 @@ function patchHead(li, prev, m, animate, on) {
   if (changed.has('slot')) {
     if (slotKind(slot) === m.slot.kind) {
       crossfade(slot, () => setText(slot, m.slot.text), fade && slot.textContent !== m.slot.text);
-      if (m.slot.title) setTitle(slot, m.slot.title); else if (slot.title) slot.removeAttribute('title');
+      setTip(slot, m.slot.tip || null);
+      if (!m.slot.tip && m.slot.title) setTitle(slot, m.slot.title); else if (slot.title) slot.removeAttribute('title');
     } else {
       const n = slotEl(m.slot, on);
-      if (m.slot.title) n.title = m.slot.title;
+      setTip(n, m.slot.tip || null);
+      if (!m.slot.tip && m.slot.title) n.title = m.slot.title;
       swap(slot, n, fade);
     }
   }
