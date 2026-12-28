@@ -15,6 +15,15 @@ export async function generateMetadata({
   return {
     title: `${doc.title} — Veratheon Docs`,
     description: doc.description,
+    alternates: {
+      canonical: `/docs/${doc.slug}`,
+    },
+    openGraph: {
+      type: 'article',
+      url: `https://veratheon.com/docs/${doc.slug}`,
+      title: `${doc.title} — Veratheon Docs`,
+      description: doc.description,
+    },
   };
 }
 

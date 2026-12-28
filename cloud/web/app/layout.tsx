@@ -13,10 +13,28 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://veratheon.com'),
   title: 'Veratheon — Terminal Multiplexer & MCP Server',
   description:
-    'Self-hosted pure-Go terminal multiplexer and MCP server. Bring your own machines and subscriptions.',
+    'Self-hosted pure-Go terminal multiplexer over real tmux and MCP server. Open your terminals from any browser or phone over Tailscale — bring your own machines and subscriptions.',
   applicationName: 'Veratheon',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    url: 'https://veratheon.com',
+    siteName: 'Veratheon',
+    title: 'Veratheon — Terminal Multiplexer & MCP Server',
+    description:
+      'Self-hosted pure-Go terminal multiplexer over real tmux and MCP server. Run it on your own machines over Tailscale — your terminals and keys never leave your hardware.',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'Veratheon — Terminal Multiplexer & MCP Server',
+    description:
+      'Self-hosted pure-Go terminal multiplexer over real tmux and MCP server. Bring your own machines and subscriptions.',
+  },
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,

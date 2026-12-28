@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getMfaStatus } from '@/lib/mfa';
@@ -5,6 +6,11 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { DeviceApproveCard } from '@/components/DeviceApproveCard';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Link machine — Veratheon',
+  robots: { index: false, follow: false },
+};
 
 export default async function LinkMachinePage({
   searchParams,

@@ -6,6 +6,9 @@ import { DocsShell } from '@/components/DocsShell';
 export const metadata: Metadata = {
   title: 'Docs — Veratheon',
   description: DOCS[0].description,
+  alternates: {
+    canonical: `/docs/${DOCS[0].slug}`,
+  },
 };
 
 export default async function DocsIndexPage() {

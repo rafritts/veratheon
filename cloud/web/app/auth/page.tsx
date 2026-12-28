@@ -1,9 +1,15 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getMfaStatus } from '@/lib/mfa';
 import { BrandHeader } from '@/components/BrandHeader';
 import { AuthForm } from '@/components/AuthForm';
 import { sanitizeNextPath } from '@/lib/validate';
+
+export const metadata: Metadata = {
+  title: 'Sign in — Veratheon',
+  robots: { index: false, follow: false },
+};
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth: 'Sign-in was cancelled or refused by the identity provider. Please try again.',

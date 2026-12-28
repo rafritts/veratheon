@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -7,6 +8,11 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { HostsDashboard, type HostRow } from '@/components/HostsDashboard';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Machines — Veratheon',
+  robots: { index: false, follow: false },
+};
 
 export default async function AppDashboardPage() {
   const supabase = await createClient();
