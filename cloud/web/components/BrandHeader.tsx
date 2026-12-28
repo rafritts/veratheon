@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Moon, Sun } from 'lucide-react';
 import { APP_BUILD } from '@/lib/build';
+import { createClient } from '@/lib/supabase/client';
 
 export function BrandHeader({
   email,
@@ -11,6 +13,35 @@ export function BrandHeader({
   email?: string | null;
   active?: 'home' | 'app' | 'auth' | 'docs' | 'security';
 }) {
+  const [detectedEmail, setDetectedEmail] = useState<string | null>(email ?? null);
+
+  useEffect(() => {
+    if (email !== undefined) {
+      setDetectedEmail(email);
+      return;
+    }
+    if (typeof document === 'undefined' || !document.cookie.includes('sb-')) {
+      return;
+    }
+    let cancelled = false;
+    try {
+      const supabase = createClient();
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!cancelled) {
+            setDetectedEmail(data.session?.user?.email ?? null);
+          }
+        })
+        .catch(() => {});
+    } catch {}
+    return () => {
+      cancelled = true;
+    };
+  }, [email]);
+
+  const resolvedEmail = email !== undefined ? email : detectedEmail;
+
   function toggleTheme() {
     const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
     const next = cur === 'dark' ? 'light' : 'dark';
@@ -43,9 +74,9 @@ export function BrandHeader({
           </span>
         </div>
 
-        <nav className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <nav aria-label="Primary" className="flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
-            href="/docs"
+            href="/docs/getting-started"
             className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
               active === 'docs'
                 ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
@@ -65,7 +96,7 @@ export function BrandHeader({
             <Moon className="theme-moon h-4 w-4" aria-hidden="true" />
           </button>
 
-          {email ? (
+          {resolvedEmail ? (
             <>
               <Link
                 href="/app"
@@ -107,8 +138,8 @@ export function BrandHeader({
         </nav>
       </div>
 
-      <nav className="mx-auto flex max-w-5xl items-center gap-1.5 border-t border-[var(--line)]/60 px-4 py-1.5 sm:hidden">
-        {email && (
+      <nav aria-label="Mobile navigation" className="mx-auto flex max-w-5xl items-center gap-1.5 border-t border-[var(--line)]/60 px-4 py-1.5 sm:hidden">
+        {resolvedEmail && (
           <>
             <Link
               href="/app"
@@ -133,7 +164,7 @@ export function BrandHeader({
           </>
         )}
         <Link
-          href="/docs"
+          href="/docs/getting-started"
           className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
             active === 'docs'
               ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'

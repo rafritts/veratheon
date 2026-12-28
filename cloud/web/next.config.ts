@@ -52,6 +52,27 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.veratheon.com' }],
+        destination: 'https://veratheon.com/:path*',
+        permanent: true,
+      },
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'veratheon.vercel.app' }],
+        destination: 'https://veratheon.com/:path*',
+        permanent: true,
+      },
+      {
+        source: '/docs',
+        destination: '/docs/getting-started',
+        permanent: true,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

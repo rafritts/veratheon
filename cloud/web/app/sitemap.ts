@@ -1,20 +1,18 @@
 import type { MetadataRoute } from 'next';
 import { DOCS } from '@/lib/docs';
-
-const SITE = 'https://veratheon.com';
+import { SITE_UPDATED_AT, SITE_URL } from '@/lib/seo';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
   return [
     {
-      url: SITE,
-      lastModified: now,
+      url: SITE_URL,
+      lastModified: new Date(SITE_UPDATED_AT),
       changeFrequency: 'weekly',
       priority: 1,
     },
     ...DOCS.map((doc) => ({
-      url: `${SITE}/docs/${doc.slug}`,
-      lastModified: now,
+      url: `${SITE_URL}/docs/${doc.slug}`,
+      lastModified: new Date(doc.updatedAt),
       changeFrequency: 'weekly' as const,
       priority: doc.slug === 'getting-started' ? 0.9 : 0.8,
     })),

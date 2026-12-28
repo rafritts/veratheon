@@ -10,7 +10,7 @@ import { HostsDashboard, type HostRow } from '@/components/HostsDashboard';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Machines — Veratheon',
+  title: 'Machines',
   robots: { index: false, follow: false },
 };
 

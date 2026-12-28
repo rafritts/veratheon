@@ -7,7 +7,7 @@ import { AuthForm } from '@/components/AuthForm';
 import { sanitizeNextPath } from '@/lib/validate';
 
 export const metadata: Metadata = {
-  title: 'Sign in — Veratheon',
+  title: 'Sign in',
   robots: { index: false, follow: false },
 };
 
@@ -39,7 +39,7 @@ export default async function AuthPage({
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <BrandHeader active="auth" />
+      <BrandHeader email={null} active="auth" />
       <main className="px-4">
         <AuthForm nextPath={safeNext} initialError={safeError} />
       </main>

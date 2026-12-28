@@ -14,26 +14,43 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://veratheon.com'),
-  title: 'Veratheon — Terminal Multiplexer & MCP Server',
+  title: {
+    default: 'Veratheon — Self-Hosted tmux Web UI & MCP Server',
+    template: '%s — Veratheon',
+  },
   description:
-    'Self-hosted pure-Go terminal multiplexer over real tmux and MCP server. Open your terminals from any browser or phone over Tailscale — bring your own machines and subscriptions.',
+    'Self-hosted pure-Go tmux web UI and MCP server. Open real tmux sessions from any browser or phone over Tailscale — zero cloud relay, BYOS/BYOK.',
+  keywords: [
+    'tmux',
+    'tmux web ui',
+    'web terminal',
+    'terminal multiplexer',
+    'mobile tmux',
+    'self-hosted',
+    'tailscale',
+    'mcp server',
+    'pwa',
+    'claude code',
+    'codex',
+  ],
   applicationName: 'Veratheon',
   alternates: {
     canonical: '/',
   },
   openGraph: {
     type: 'website',
+    locale: 'en_US',
     url: 'https://veratheon.com',
     siteName: 'Veratheon',
-    title: 'Veratheon — Terminal Multiplexer & MCP Server',
+    title: 'Veratheon — Self-Hosted tmux Web UI & MCP Server',
     description:
-      'Self-hosted pure-Go terminal multiplexer over real tmux and MCP server. Run it on your own machines over Tailscale — your terminals and keys never leave your hardware.',
+      'Self-hosted pure-Go tmux web UI and MCP server. Open real tmux sessions from any browser or phone over Tailscale — zero cloud relay.',
   },
   twitter: {
-    card: 'summary',
-    title: 'Veratheon — Terminal Multiplexer & MCP Server',
+    card: 'summary_large_image',
+    title: 'Veratheon — Self-Hosted tmux Web UI & MCP Server',
     description:
-      'Self-hosted pure-Go terminal multiplexer over real tmux and MCP server. Bring your own machines and subscriptions.',
+      'Self-hosted pure-Go tmux web UI and MCP server over Tailscale. Zero cloud relay — bring your own machines and subscriptions.',
   },
   manifest: '/manifest.webmanifest',
   appleWebApp: {

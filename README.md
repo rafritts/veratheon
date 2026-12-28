@@ -1,8 +1,10 @@
 # Veratheon
 
-Self-hostable, single-binary pure-Go terminal multiplexer and MCP server.
+Self-hosted, single-binary pure-Go **tmux web UI**, mobile terminal multiplexer, and **7-verb MCP server** over Tailscale.
 
-- **Phone-first web terminal** backed by tmux 3.4+ control mode, live agent detection, attention cues, Web Push notifications, file/diff viewer & editor, pasted images, multi-host peers/relay, and automatic Tailscale HTTPS (`tailscale serve`).
+**[Website](https://veratheon.com)** · **[Documentation](https://veratheon.com/docs/getting-started)** · **[MCP Reference](https://veratheon.com/docs/mcp)** · **[Releases](https://github.com/rafritts/veratheon/releases)**
+
+- **Web & mobile tmux terminal (PWA)** backed by real `tmux 3.4+` control mode, live agent detection, attention cues, Web Push notifications, file/diff viewer & editor, pasted images, direct multi-host Tailscale peering, and automatic Tailscale HTTPS (`tailscale serve`).
 - **Multiplexer MCP server** (`veratheon mcp` over stdio + `POST /mcp` over Streamable HTTP): 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `notify`, `ask`, `feedback`) with explicit terminal write Grants and ground-truth status blocks.
 - **Veratheon brand**: 3:2 five-slanted-stripe flag mark, `#101010` dark and `#F5F2EC` light grounds, flat stripe accents, WCAG AA verified across all UI surfaces, syntax tokens, and all 16 ANSI colors.
 

@@ -4,6 +4,7 @@ export interface DocPage {
   shortTitle: string;
   description: string;
   section: 'Start' | 'Reference' | 'Trust';
+  updatedAt: string;
   markdown: string;
 }
 
@@ -16,6 +17,7 @@ export const DOCS: DocPage[] = [
     shortTitle: 'Quickstart',
     description: 'Install Veratheon on macOS or Linux, start the server, and open your terminals from any device.',
     section: 'Start',
+    updatedAt: '2026-12-28',
     markdown: `# Getting Started with Veratheon
 
 Veratheon is a self-hosted terminal multiplexer and MCP server compiled into a single pure-Go binary.
@@ -114,6 +116,7 @@ You can also update any connected machine directly from the browser via the **Up
     shortTitle: 'Remote Access',
     description: 'Access your hosts from any browser at veratheon.com/app/[hostname] with zero proxying.',
     section: 'Start',
+    updatedAt: '2026-12-28',
     markdown: `# Remote Access & Tailscale
 
 Veratheon never proxies your terminal traffic through cloud servers. Instead, your browser connects directly to your host over Tailscale HTTPS (\`https://<host>.<tailnet>.ts.net:8372\`) and WebSockets (\`wss://...\`).
@@ -168,6 +171,7 @@ Every machine you link via \`veratheon link\` connects directly and independentl
     shortTitle: 'MCP Server',
     description: 'Give Claude Code, Codex, and Antigravity direct control over sessions, files, device UI, and notifications.',
     section: 'Reference',
+    updatedAt: '2026-12-28',
     markdown: `# Multiplexer MCP Server
 
 Veratheon ships a lean 7-verb Model Context Protocol (MCP) server that gives AI coding agents structured control over your terminal multiplexer, open devices, files, diffs, and owner notifications.
@@ -257,6 +261,7 @@ In the Veratheon web UI under **Settings → Agents**, you can toggle:
     shortTitle: 'CLI Reference',
     description: 'Every veratheon subcommand, environment variable, companion binary, and ~/.veratheon file.',
     section: 'Reference',
+    updatedAt: '2026-12-28',
     markdown: `# CLI & Configuration Reference
 
 Installing Veratheon provides two binaries:
@@ -323,6 +328,7 @@ Installing Veratheon provides two binaries:
     shortTitle: 'Privacy & License',
     description: 'Zero-knowledge data boundary, three-layer host authentication, BYOS/BYOK, and Elastic License 2.0.',
     section: 'Trust',
+    updatedAt: '2026-12-28',
     markdown: `# Privacy, Security & License
 
 Veratheon is built on a strict **zero-knowledge control plane** model: the cloud layer helps you find and open your machines, while all actual work stays exclusively on your hardware.
@@ -372,6 +378,7 @@ See the verbatim [LICENSE](https://github.com/rafritts/veratheon/blob/main/LICEN
     shortTitle: 'FAQ',
     description: 'Straight answers on Local Network Access, privacy, BYOS/BYOK, Tailscale, licensing, and roadmap.',
     section: 'Trust',
+    updatedAt: '2026-12-28',
     markdown: `# Frequently Asked Questions
 
 ## Why did Chrome ask to "Access other devices on your local network"?
@@ -388,7 +395,7 @@ No. The self-hosted binary works 100% offline and standalone on \`http://127.0.0
 
 ## Does Veratheon see my terminal output, files, or LLM keys?
 
-No. Terminal streams, scrollback, files, git diffs, and your Claude/Codex/Antigravity credentials stay exclusively on your hardware. Even when linked via \`veratheon link\`, only lightweight host metadata (name, color, OS, build, session count, Tailscale origin, and RLS-protected browser token) is stored.
+No. Terminal streams, scrollback, files, git diffs, and your Claude/Codex/Antigravity credentials stay exclusively on your hardware. Even when linked via \`veratheon link\`, only lightweight host metadata (name, color, OS, build, Tailscale origin, and RLS-protected browser token) is stored.
 
 ## How does BYOS / BYOK work?
 

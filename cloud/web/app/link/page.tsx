@@ -8,7 +8,7 @@ import { DeviceApproveCard } from '@/components/DeviceApproveCard';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Link machine — Veratheon',
+  title: 'Link machine',
   robots: { index: false, follow: false },
 };
 
