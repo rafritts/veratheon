@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { cleanText, sha256Hex } from '@/lib/crypto';
+import { cleanText, randomToken, sha256Hex, slugifyHostName } from '@/lib/crypto';
 import { checkRateLimit, clientIPKey } from '@/lib/validate';
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 export async function POST(req: NextRequest) {
   if (!checkRateLimit(`dev-poll:${clientIPKey(req)}`, 60, 60_000)) {
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const admin = createAdminClient();
   const { data: row, error } = await admin
     .from('device_auth_codes')
-    .select('status, user_id, issued_token_once, expires_at')
+    .select('status, user_id, host_name, expires_at')
     .eq('device_code_hash', hash)
     .maybeSingle();
 
@@ -39,31 +39,39 @@ export async function POST(req: NextRequest) {
   if (row.status === 'pending') {
     return NextResponse.json({ status: 'pending' }, { headers: NO_STORE });
   }
-  if (row.status === 'approved' && row.issued_token_once && row.user_id) {
-    // Atomically mark consumed and erase the one-time plaintext token.
-    const { data: updated } = await admin
-      .from('device_auth_codes')
-      .update({ status: 'consumed', issued_token_once: null })
-      .eq('device_code_hash', hash)
-      .eq('status', 'approved')
-      .select('user_id')
-      .maybeSingle();
+  if (row.status === 'approved' && row.user_id) {
+    // Mint the host token in memory on poll so plaintext tokens never touch Postgres.
+    const hostToken = randomToken('vth_host_', 28);
+    const tokenHash = sha256Hex(hostToken);
+    const baseSlug = slugifyHostName(row.host_name || 'machine');
 
-    if (!updated) {
-      return NextResponse.json({ status: 'consumed' }, { status: 410, headers: NO_STORE });
+    const { data: rows, error: rpcErr } = await admin.rpc('consume_approved_device_code', {
+      p_device_code_hash: hash,
+      p_token_hash: tokenHash,
+      p_slug_base: baseSlug,
+    });
+
+    if (rpcErr) {
+      if (rpcErr.message?.includes('host_limit_reached')) {
+        return NextResponse.json(
+          { status: 'rejected', error: 'Host limit reached' },
+          { status: 409, headers: NO_STORE },
+        );
+      }
+      console.error('[device/poll] consume_approved_device_code failed:', rpcErr.code, rpcErr.message);
+      return NextResponse.json({ error: 'Could not finalize link' }, { status: 500, headers: NO_STORE });
     }
 
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('email')
-      .eq('id', row.user_id)
-      .maybeSingle();
+    const consumed = Array.isArray(rows) ? rows[0] : rows;
+    if (!consumed) {
+      return NextResponse.json({ status: 'consumed' }, { status: 410, headers: NO_STORE });
+    }
 
     return NextResponse.json(
       {
         status: 'approved',
-        token: row.issued_token_once,
-        email: profile?.email || '',
+        token: hostToken,
+        email: consumed.email || '',
       },
       { headers: NO_STORE },
     );

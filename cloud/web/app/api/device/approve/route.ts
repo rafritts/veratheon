@@ -2,10 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getMfaStatus } from '@/lib/mfa';
-import { cleanText, randomToken, sha256Hex, slugifyHostName } from '@/lib/crypto';
+import { cleanText } from '@/lib/crypto';
 import { checkRateLimit, isSameOriginRequest } from '@/lib/validate';
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 // GET /api/device/approve?code=... previews the requesting machine before approval
 // so the owner can verify host_name and OS (anti-phishing per RFC 8628 §5.4).
@@ -110,19 +110,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Code has already been used or expired' }, { status: 410, headers: NO_STORE });
   }
 
-  const hostToken = randomToken('vth_host_', 28);
-  const tokenHash = sha256Hex(hostToken);
-  const baseSlug = slugifyHostName(preview.host_name || 'machine');
-
   const { data: rows, error: rpcErr } = await admin.rpc('approve_device_code', {
     p_user_code: userCode,
     p_user_id: user.id,
-    p_token_hash: tokenHash,
-    p_issued_token: hostToken,
-    p_slug: baseSlug,
   });
 
   if (rpcErr) {
+    if (rpcErr.message?.includes('host_limit_reached')) {
+      return NextResponse.json(
+        { error: 'You have reached the maximum of 50 linked machines on this account.' },
+        { status: 409, headers: NO_STORE },
+      );
+    }
     console.error('[device/approve] approve_device_code failed:', rpcErr.code, rpcErr.message);
     return NextResponse.json({ error: 'Could not approve code' }, { status: 500, headers: NO_STORE });
   }

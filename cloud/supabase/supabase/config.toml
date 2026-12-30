@@ -15,12 +15,13 @@ major_version = 17
 enabled = true
 site_url = "https://veratheon.com"
 additional_redirect_urls = [
-  "https://www.veratheon.com/**",
-  "https://veratheon.com/**"
+  "https://veratheon.com/auth/callback",
+  "https://veratheon.com/auth/reset"
 ]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 enable_signup = true
+minimum_password_length = 8
 
 [auth.email]
 enabled = true
@@ -31,6 +32,12 @@ enable_confirmations = true
 enabled = true
 client_id = "env(GITHUB_VERATHEON_OAUTH_CLIENT_ID)"
 secret = "env(GITHUB_VERATHEON_OAUTH_CLIENT_SECRET)"
+
+[auth.external.google]
+enabled = true
+client_id = "env(GOOGLE_CLIENT_ID)"
+secret = "env(GOOGLE_CLIENT_SECRET)"
+skip_nonce_check = false
 
 [auth.mfa.totp]
 enroll_enabled = true
