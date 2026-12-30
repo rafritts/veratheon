@@ -473,10 +473,15 @@ html, body {
   -webkit-text-size-adjust: 100%;
 }
 body { position: fixed; inset: 0; }
+/* macOS Safari standalone Web App: reserve top inset for Liquid Glass window controls. */
+:root[data-mac-webapp="1"] {
+  --sat: max(env(safe-area-inset-top, 0px), 40px);
+}
+
 /* iOS standalone PWA (black-translucent + viewport-fit=cover): WebKit sizes height: 100%
    and position: fixed inset: 0 short by the top safe-area inset (~57pt), leaving an empty
-   gap under #keybar. Explicit 100vh in standalone mode spans the full physical display. */
-@media (display-mode: standalone), (display-mode: fullscreen) {
+   gap under #keybar. Explicit 100vh in touch standalone mode spans the full physical display. */
+@media ((display-mode: standalone) or (display-mode: fullscreen)) and (pointer: coarse) {
   html, body { height: 100vh; }
   body { bottom: auto; height: 100vh; }
 }
@@ -555,7 +560,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   padding-left: var(--sal);
   padding-right: var(--sar);
 }
-@media (display-mode: standalone), (display-mode: fullscreen) {
+@media ((display-mode: standalone) or (display-mode: fullscreen)) and (pointer: coarse) {
   #app { bottom: auto; height: 100vh; }
 }
 
@@ -3095,3 +3100,93 @@ button.host-reload.pressed { color: var(--link-press); }
   .srv-colpart { display: flex; flex-direction: column; min-width: 0; }
   .srv-sec-log { grid-column: 1 / -1; }
 }
+
+/* ---------- terminal find bar (find.js) ---------- */
+.find-layer { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; z-index: 4; }
+.find-mark {
+  position: absolute; border-radius: 2px;
+  background: var(--warn-halo);
+  box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+.find-mark.current {
+  background: color-mix(in srgb, var(--warn) 44%, transparent);
+  box-shadow: inset 0 0 0 1px var(--warn);
+}
+.find-bar {
+  position: absolute; top: 8px; right: 10px; z-index: 12;
+  display: flex; align-items: center; gap: 4px;
+  max-width: calc(100% - 20px);
+  padding: 5px 6px 5px 10px;
+  border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel); box-shadow: var(--shadow-pop);
+}
+.find-input {
+  width: 185px; max-width: 42vw; min-width: 0;
+  border: 0; background: transparent; color: var(--text-strong);
+  font: 13px/1.3 var(--sans); outline: none;
+}
+.find-input::placeholder { color: var(--faint); }
+.find-count {
+  min-width: 42px; text-align: right; padding: 0 4px;
+  font: 11px/1 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.find-count.empty { color: var(--bad); }
+.find-btn {
+  width: 28px; height: 28px; border-radius: 7px;
+  display: grid; place-items: center; color: var(--dim); flex: none;
+}
+.find-btn:hover:not(:disabled) { background: var(--hover-btn); color: var(--text); }
+.find-btn:disabled { opacity: .35; cursor: default; }
+.find-case { font: 600 12px/1 var(--mono); width: 28px; }
+.find-case.on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+
+/* ---------- quick switcher / command palette (palette.js) ---------- */
+.palette-wrap {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: calc(var(--sat) + 10vh) 14px 20px;
+}
+.palette-scrim { position: absolute; inset: 0; background: var(--scrim); }
+.palette {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 520px; max-height: min(68vh, 480px);
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 12px; border: 1px solid var(--line);
+  background: var(--panel); box-shadow: var(--shadow-sheet);
+}
+.palette-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--line);
+}
+.palette-input {
+  flex: 1; min-width: 0; border: 0; background: transparent;
+  color: var(--text-strong); font: 14px/1.35 var(--sans); outline: none;
+}
+.palette-input::placeholder { color: var(--faint); }
+.palette-kbd {
+  flex: none; padding: 2px 6px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--panel-2);
+  font: 11px/1.2 var(--mono); color: var(--dim);
+}
+.palette-list {
+  list-style: none; margin: 0; padding: 6px;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.palette-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+}
+.palette-item.active { background: var(--row-current); }
+.palette-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.palette-title { font-size: 13.5px; font-weight: 500; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-sub { font-size: 11.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-badge {
+  flex: none; font: 11px/1.2 var(--mono); padding: 2px 6px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--dim);
+}
+.palette-badge.warn { border-color: var(--warn-line); background: var(--warn-halo); color: var(--warn); }
+.palette-empty { padding: 24px 16px; text-align: center; font-size: 13px; color: var(--dim); }
+
+/* ---------- files upload button ---------- */
+.ftree-upload { height: 26px; padding: 0 9px; font-size: 12px; flex: none; }

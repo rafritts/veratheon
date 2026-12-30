@@ -48,4 +48,19 @@
   try {
     if (localStorage.getItem('veratheon.tabsCollapsed') === 'true') root.setAttribute('data-tabs', 'collapsed');
   } catch (e) {}
+
+  // macOS Safari "Add to Dock" standalone Web App overlays Liquid Glass traffic lights
+  // and navigation controls over the top ~40pt while reporting env(safe-area-inset-top)=0.
+  try {
+    var ua = navigator.userAgent || '';
+    if (
+      mq('(display-mode: standalone)') &&
+      /Macintosh/.test(ua) &&
+      /AppleWebKit/.test(ua) &&
+      !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR|Brave/.test(ua) &&
+      !(navigator.maxTouchPoints > 1)
+    ) {
+      root.setAttribute('data-mac-webapp', '1');
+    }
+  } catch (e) {}
 })();

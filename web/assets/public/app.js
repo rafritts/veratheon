@@ -64,6 +64,8 @@ import {
 } from './sessions.js';
 import { matchHotkey } from './session-hotkeys.js';
 import { freshReload, settle as settleReload } from './reload.js';
+import { createTerminalFind } from './find.js';
+import { createPalette } from './palette.js';
 
 // The build these assets came from: asked for before anything else, so it's the build that
 // served this page. Polls compare it with the server's current build. The same answer names
@@ -403,6 +405,32 @@ const liveText = new LiveText({
   pathKnown: (p) => (currentKey ? filesPanel.lookup(currentKey, p) : null),
   onHover: (link) => hoverNamed(link?.named ? link : null),
 });
+const termFind = createTerminalFind({
+  termWrap,
+  scroller,
+  historyEl: $('#history'),
+  liveEl: $('#live-text'),
+  scrollback,
+  term,
+  onClose: () => focusForMode(),
+});
+const palette = createPalette({
+  getSessions,
+  currentKey: () => currentKey,
+  hostList,
+  multiHost,
+  selectSession,
+  quickNew,
+  openNewSheet,
+  openFiles: (key) => { if (key === currentKey) claimSize(); filesPanel.open(key); },
+  openFind: () => { if (currentKey) termFind.open(termSelection() || ''); },
+  toggleTheme: () => $('#theme-btn')?.click(),
+  openSettings: () => $('#settings-btn')?.click(),
+  openServer: () => $('#server-btn')?.click(),
+  cloudBackUrl,
+  noteFocus,
+  restoreFocus,
+});
 jumpBtn.addEventListener('click', () => scrollback.toBottom());
 // xterm's own viewport stays at the bottom: the native scroller does the scrolling.
 term.onScroll(() => {
@@ -722,6 +750,7 @@ function selectSession(key, { explicit = true, inPlace = false } = {}) {
   claimNext = explicit;
   disconnect();
   currentKey = key;
+  termFind.reset();
   ended = null;
   retry = 0;
   seeded = false;
@@ -1566,6 +1595,7 @@ requestAnimationFrame(updateKeybarEdges);
 // ---------------------------------------------------------------- keys with nothing focused
 
 const overlayOpen = () => newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() ||
+  palette.isOpen() || termFind.isOpen() ||
   !$('#ask')?.hidden || app.classList.contains('drawer-open') || filesPanel.covering();
 const LOOSE_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft']);
 
@@ -1605,9 +1635,9 @@ window.addEventListener('keydown', (e) => {
 // row's menu or its confirmation is open, the focus is in a dialog or an
 // agent's card, or in the files panel with unsaved edits.
 function hotkeyBlocked() {
-  if (newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() || menuOpen() || filesPanel.covering()) return true;
+  if (newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() || menuOpen() || palette.isOpen() || filesPanel.covering()) return true;
   const a = document.activeElement;
-  if (a?.closest?.('.sheet, .sheet-wrap, .agent-card, [role="dialog"], [role="alertdialog"]')) return true;
+  if (a?.closest?.('.sheet, .sheet-wrap, .agent-card, .palette-wrap, #find-bar, [role="dialog"], [role="alertdialog"]')) return true;
   return !!(filesPanel.dirty && a && filesPanel.el?.contains(a));
 }
 let hotkeyUp = ''; // the digit whose keydown was taken: its keyup goes too
@@ -1626,6 +1656,50 @@ window.addEventListener('keyup', (e) => {
   hotkeyUp = '';
   e.preventDefault();
   e.stopImmediatePropagation();
+}, true);
+
+// Quick switcher (Cmd+K on macOS, Ctrl+Shift+K or Alt+K elsewhere) and terminal find
+// (Cmd+F on macOS, Ctrl+Shift+F elsewhere). Capture phase so xterm never swallows them.
+window.addEventListener('keydown', (e) => {
+  if (e.isComposing) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : '';
+  const openPalette = isMac
+    ? e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && k === 'k'
+    : ((e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) || (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey)) && k === 'k';
+  if (openPalette) {
+    if (newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() || !$('#ask')?.hidden) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    palette.toggle();
+    return;
+  }
+  const openFind = isMac
+    ? e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && k === 'f'
+    : e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && k === 'f';
+  if (openFind && currentKey) {
+    if (newSheetOpen() || settingsOpen() || textView.open || serverPageOpen() || palette.isOpen() || !$('#ask')?.hidden || filesPanel.covering()) return;
+    const a = document.activeElement;
+    if (a && filesPanel.el?.contains(a)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const sel = termSelection();
+    termFind.open(sel && !sel.includes('\n') ? sel : '');
+    return;
+  }
+  if (isMac && termFind.isOpen() && e.metaKey && !e.ctrlKey && !e.altKey && k === 'g') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    termFind.step(e.shiftKey ? -1 : 1);
+  }
+}, true);
+
+// Escape closes the palette or find bar before the terminal takes the key.
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (palette.isOpen()) { palette.close({ refocus: true }); e.preventDefault(); e.stopPropagation(); return; }
+  if (termFind.isOpen() && !newSheetOpen() && !settingsOpen() && !textView.open && !menuOpen()) {
+    termFind.close({ refocus: true }); e.preventDefault(); e.stopPropagation();
+  }
 }, true);
 
 // Escape closes the text view, before the terminal (which may still have the keyboard focus)
@@ -2381,6 +2455,7 @@ initSessions({
   restoreFocus,
   reconnect: reconnectFresh,
   openTextView,
+  openFind: () => { if (currentKey) termFind.open(termSelection() || ''); },
   openFiles: (key) => { if (key === currentKey) claimSize(); filesPanel.open(key); },
   onList: (host, data, asOf) => {
     if (host.local) checkBuild(data.build); // a peer's build is its own business (its heading)

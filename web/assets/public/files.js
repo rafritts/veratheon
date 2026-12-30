@@ -409,6 +409,7 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       h('span', { class: 'ftree-path', title: t.display }, h('bdi', {}, t.display)),
       t.parent ? iconBtn('folder-up', 16, 'Up one folder', () => reroot(t.parent)) : null,
       t.root !== t.cwd ? iconBtn('session-folder', 16, "Back to the session's folder", () => reroot(t.cwd)) : null,
+      btn('Upload', () => pickUpload(t.root), 'fbtn ftree-upload', { title: 'Upload files to this folder' }),
       iconBtn('refresh', 16, 'Refresh', () => refreshTree(), 'ftree-refresh'));
     wrap.append(head);
     const list = h('ul', { class: 'ftree-list', role: 'tree' });
@@ -418,6 +419,87 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     body.append(wrap);
     fm = folderMotion({ tree: wrap, scroller: body });
     return wrap;
+  }
+
+  async function downloadFile(path, name) {
+    const sid = st.sid;
+    if (!sid || !path) return;
+    try {
+      const hdrs = sessionHeaders(sid);
+      const init = { cache: 'no-store', credentials: 'omit' };
+      if (hdrs && Object.keys(hdrs).length) init.headers = hdrs;
+      const r = await fetch(filesUrl(sid, 'download', `?path=${enc(path)}`), init);
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${r.status}`);
+      }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name || splitPath(path)[1] || 'download';
+      a.rel = 'noopener';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      toast(`Could not download: ${e.message}`);
+    }
+  }
+
+  function pickUpload(dir) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.addEventListener('change', async () => {
+      const list = [...(input.files || [])];
+      if (!list.length) return;
+      await uploadFiles(dir, list);
+    });
+    input.click();
+  }
+
+  async function uploadFiles(dir, files) {
+    const sid = st.sid;
+    if (!sid) return;
+    let uploaded = 0;
+    for (const file of files) {
+      const send = async (overwrite) => {
+        const q = `?dir=${enc(dir)}&name=${enc(file.name)}${overwrite ? '&overwrite=1' : ''}`;
+        const headers = { 'Content-Type': 'application/octet-stream', ...sessionHeaders(sid) };
+        const r = await fetch(filesUrl(sid, 'upload', q), { method: 'POST', credentials: 'omit', headers, body: file });
+        const d = await r.json().catch(() => ({}));
+        return { ok: r.ok, status: r.status, data: d };
+      };
+      try {
+        let res = await send(false);
+        if (res.status === 409 && res.data?.exists) {
+          let confirmed = false;
+          await ask({
+            title: 'Overwrite file?',
+            text: `${file.name} already exists in this folder.`,
+            ok: 'Overwrite',
+            cancel: 'Skip',
+            danger: true,
+            run: () => { confirmed = true; },
+          });
+          if (!confirmed) continue;
+          res = await send(true);
+        }
+        if (!res.ok) {
+          toast(`Could not upload ${file.name}: ${res.data?.error || `HTTP ${res.status}`}`);
+          continue;
+        }
+        uploaded++;
+      } catch (e) {
+        toast(`Could not upload ${file.name}: ${e.message}`);
+      }
+    }
+    if (uploaded > 0) {
+      toast(uploaded === 1 ? `Uploaded ${files.length === 1 ? files[0].name : '1 file'}` : `Uploaded ${uploaded} files`);
+      if (st.view === 'browse') refreshTree();
+    }
   }
 
   // Up, home, or a folder shown as the root: read it, then cross-fade to it.
@@ -825,8 +907,9 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       const meta = [`${n} ${n === 1 ? 'line' : 'lines'}`, d.size != null ? fmtSize(d.size) : ''].filter(Boolean).join(' · ');
       if (meta) parts.push(h('span', { class: 'fmeta ffile-meta' }, meta));
     }
+    if (d.kind !== 'missing') parts.push(btn('Download', () => downloadFile(f.path, d.name), 'fbtn'));
     if (d.kind === 'text') parts.push(d.writable === false ? h('span', { class: 'fmeta' }, 'Read-only') : btn('Edit', () => startEdit(), 'fbtn primary'));
-    const sig = `${modes.map((m) => m[1]).join('|')}/${parts.at(-1)?.textContent || ''}`;
+    const sig = `${modes.map((m) => m[1]).join('|')}/${parts.slice(modes.length > 1 || d.kind === 'text' ? 1 : 0).map((p) => p.textContent).join(',')}`;
     const apply = () => {
       tools.textContent = '';
       tools.dataset.sig = sig;

@@ -16,5 +16,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly' as const,
       priority: doc.slug === 'getting-started' ? 0.9 : 0.8,
     })),
+    {
+      url: `${SITE_URL}/privacy`,
+      lastModified: new Date(SITE_UPDATED_AT),
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
+    {
+      url: `${SITE_URL}/terms`,
+      lastModified: new Date(SITE_UPDATED_AT),
+      changeFrequency: 'monthly',
+      priority: 0.4,
+    },
   ];
 }

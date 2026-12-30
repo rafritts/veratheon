@@ -659,6 +659,13 @@ function wireMenu() {
   });
   wireHold();
   $('#menu-open').addEventListener('click', () => { const id = menuSid; closeMenu(); if (id) ui.selectSession(id); });
+  $('#menu-find')?.addEventListener('click', () => {
+    const id = menuSid;
+    closeMenu();
+    closeDrawer();
+    if (id && id !== ui.currentKey()) ui.selectSession(id);
+    ui.openFind?.();
+  });
   $('#menu-select').addEventListener('click', () => ui.openTextView());
   $('#menu-files').addEventListener('click', () => {
     const id = menuSid;

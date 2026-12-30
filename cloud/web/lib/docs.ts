@@ -285,6 +285,7 @@ Installing Veratheon provides two binaries:
 | \`veratheon mcp [status\\|remove]\` | Inspect or remove agent MCP registrations (or run the stdio bridge when piped). |
 | \`veratheon update [--check]\` | Download the latest SHA-256 verified release, install atomically, and restart the running server. |
 | \`veratheon tray [on\\|off\\|status]\` | Manage the native macOS menu bar / Linux tray helper. |
+| \`veratheon uninstall [--purge]\` | Stop services, remove units/Tailscale Serve/MCP entries, and delete binaries (leaves tmux sessions intact). |
 | \`veratheon version\` | Print binary version and build metadata. |
 
 ## \`veratheon serve\` flags

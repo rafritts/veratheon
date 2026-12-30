@@ -58,7 +58,7 @@ export function BrandHeader({
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 pt-[var(--sat-cloud)] backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           <Link href="/" className="flex shrink-0 items-center gap-2 text-sm font-semibold tracking-wide text-[var(--text-strong)] sm:gap-2.5">

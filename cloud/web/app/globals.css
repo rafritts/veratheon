@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+:root {
+  --sat-cloud: env(safe-area-inset-top, 0px);
+}
+:root[data-mac-webapp="1"] {
+  --sat-cloud: max(env(safe-area-inset-top, 0px), 40px);
+}
+
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;

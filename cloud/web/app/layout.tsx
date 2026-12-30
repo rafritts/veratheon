@@ -68,7 +68,7 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_BOOT = `(function(){try{var s={};try{s=JSON.parse(localStorage.getItem('veratheon.settings'))||{};}catch(e){}var t=localStorage.getItem('veratheon.theme');if(t!=='light'&&t!=='dark'){t=(s.theme==='light'||s.theme==='dark')?s.theme:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}document.documentElement.dataset.theme=t;var c=t==='light'?'#f5f2ec':'#101010';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute('content',c);});}catch(e){}})();`;
+const THEME_BOOT = `(function(){try{var s={};try{s=JSON.parse(localStorage.getItem('veratheon.settings'))||{};}catch(e){}var t=localStorage.getItem('veratheon.theme');if(t!=='light'&&t!=='dark'){t=(s.theme==='light'||s.theme==='dark')?s.theme:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');}document.documentElement.dataset.theme=t;var c=t==='light'?'#f5f2ec':'#101010';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute('content',c);});var ua=navigator.userAgent||'';if(matchMedia('(display-mode: standalone)').matches&&/Macintosh/.test(ua)&&/AppleWebKit/.test(ua)&&!/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS|OPR|Brave/.test(ua)&&!(navigator.maxTouchPoints>1)){document.documentElement.setAttribute('data-mac-webapp','1');}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

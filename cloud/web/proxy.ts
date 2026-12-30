@@ -44,6 +44,7 @@ export const config = {
     '/app/:path*',
     '/auth/:path*',
     '/link/:path*',
+    '/api/account',
     '/api/mfa/:path*',
     '/api/device/approve',
     '/api/hosts/:path*',

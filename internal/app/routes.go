@@ -32,6 +32,7 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request, parts []stri
 	var body struct {
 		Subscription push.Subscription `json:"subscription"`
 		Endpoint     string            `json:"endpoint"`
+		Target       string            `json:"target"`
 		Title        string            `json:"title"`
 		Body         string            `json:"body"`
 		Key          string            `json:"key"`
@@ -55,11 +56,24 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request, parts []stri
 	case "unsubscribe":
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": s.push.Unsubscribe(body.Endpoint)})
 	case "forward":
-		if access != "peer" {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a page served by a peer asks for this"})
+		var target string
+		switch access {
+		case "peer":
+			target = peers.CanonicalOrigin(r.Header.Get("Origin"))
+		case "cloud":
+			target = peers.CanonicalOrigin(body.Target)
+			if target != "" && !s.peers.IsTrusted(target) {
+				s.peers.RefreshOnDemand()
+			}
+			if target == "" || target == s.selfOrigin() || !s.peers.IsTrusted(target) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Target is not a trusted peer"})
+				return
+			}
+		default:
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a page served by a peer or Veratheon Cloud asks for this"})
 			return
 		}
-		s.push.AddForward(peers.CanonicalOrigin(r.Header.Get("Origin")))
+		s.push.AddForward(target)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case "peer":
 		if access != "peer" {

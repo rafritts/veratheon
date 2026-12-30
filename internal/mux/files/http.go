@@ -64,6 +64,22 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, sid, op string)
 			return err
 		}
 		return s.serveRawImage(w, abs)
+	case op == "download" && r.Method == http.MethodGet:
+		abs, err := s.Resolve(cwd, q.Get("path"))
+		if err != nil {
+			return err
+		}
+		return s.serveDownload(w, abs)
+	case op == "upload" && r.Method == http.MethodPost:
+		dir, err := s.Resolve(cwd, q.Get("dir"))
+		if err != nil {
+			return err
+		}
+		res, err := s.Upload(dir, q.Get("name"), q.Get("overwrite") == "1", r.Body)
+		if err != nil {
+			return err
+		}
+		return writeJSON(res)
 	case op == "check" && r.Method == http.MethodPost:
 		var body struct {
 			Paths []string `json:"paths"`

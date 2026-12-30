@@ -57,6 +57,8 @@ func main() {
 		err = cmdUpdate(args)
 	case "tray":
 		err = cmdTray(args)
+	case "uninstall":
+		err = cmdUninstall(args)
 	case "version", "-v", "--version":
 		fmt.Printf("veratheon %s\n", fullBuildID())
 	case "help", "-h", "--help":
@@ -88,6 +90,7 @@ Usage:
   veratheon mcp [status|remove]     Inspect or remove MCP registrations (or run stdio bridge)
   veratheon update [--check]        Update Veratheon to the latest verified release and restart
   veratheon tray [on|off|status]    Show Veratheon in the macOS menu bar / Linux tray
+  veratheon uninstall [--purge]     Stop services, clean up Tailscale Serve, and uninstall
   veratheon version                 Print version info
 `)
 }

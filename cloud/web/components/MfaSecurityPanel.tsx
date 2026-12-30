@@ -26,7 +26,8 @@ export function MfaSecurityPanel({
   const [remainingCodes, setRemainingCodes] = useState(initialRemainingCodes);
   const [enrolling, setEnrolling] = useState(false);
   const [freshCodes, setFreshCodes] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState<'regen' | 'remove' | null>(null);
+  const [busy, setBusy] = useState<'regen' | 'remove' | 'delete' | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
   const [error, setError] = useState('');
 
   const enabled = factors.length > 0;
@@ -96,6 +97,29 @@ export function MfaSecurityPanel({
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove authenticator.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function deleteAccount() {
+    if (deleteConfirm.trim() !== 'DELETE') return;
+    setBusy('delete');
+    setError('');
+    try {
+      const res = await fetch('/api/account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE' }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || 'Could not delete account.');
+        return;
+      }
+      window.location.href = '/';
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete account.');
     } finally {
       setBusy(null);
     }
@@ -235,6 +259,38 @@ export function MfaSecurityPanel({
           </div>
         </section>
       )}
+
+      <section className="mt-8 rounded-xl border border-[var(--bad)]/35 bg-[var(--panel)] p-5">
+        <div className="flex items-start gap-3">
+          <Trash2 className="mt-0.5 h-5 w-5 shrink-0 text-[var(--bad)]" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-semibold text-[var(--text-strong)]">Delete account</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--dim)]">
+              Permanently delete your <span className="font-mono text-[var(--text)]">veratheon.com</span> account, linked machine directory, host tokens, and 2FA settings. Your self-hosted machines and tmux sessions keep running untouched; run <code className="text-[var(--text)]">veratheon unlink</code> on any host to remove its local cloud config.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <input
+                type="text"
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                placeholder="Type DELETE to confirm"
+                aria-label="Type DELETE to confirm account deletion"
+                autoComplete="off"
+                className="w-48 rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 font-mono text-xs text-[var(--text-strong)] placeholder:text-[var(--faint)] focus:border-[var(--bad)] focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={busy !== null || deleteConfirm.trim() !== 'DELETE'}
+                onClick={deleteAccount}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--bad)] bg-[var(--bad)]/15 px-3 py-1.5 text-xs font-semibold text-[var(--bad)] hover:bg-[var(--bad)]/25 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {busy === 'delete' ? 'Deleting…' : 'Delete account permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

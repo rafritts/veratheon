@@ -1,7 +1,11 @@
 // Veratheon Cloud PWA service worker.
-// Deliberately caches nothing: every request goes straight to the network (and cross-origin
-// Tailscale host traffic is never intercepted). Only top-level same-origin navigations get
-// a clean offline fallback page when the network is unreachable.
+// Caches no app data: every network request goes straight to the network (and cross-origin
+// Tailscale host traffic is never intercepted). Handles:
+//   1. Clean offline fallback for same-origin navigations.
+//   2. Zero-knowledge Web Push notifications pushed directly from your Tailscale hosts.
+
+const META_CACHE = 'veratheon-sw-meta';
+const BASE_PATH_KEY = '/__veratheon_app_path';
 
 const OFFLINE_HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -40,8 +44,75 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
+async function saveBasePath(path) {
+  if (typeof path !== 'string' || !/^\/app\/[A-Za-z0-9_-]+$/.test(path)) return;
+  try {
+    const cache = await caches.open(META_CACHE);
+    await cache.put(BASE_PATH_KEY, new Response(path, { headers: { 'Content-Type': 'text/plain' } }));
+  } catch {}
+}
+
+async function readBasePath() {
+  try {
+    const cache = await caches.open(META_CACHE);
+    const res = await cache.match(BASE_PATH_KEY);
+    const txt = res ? (await res.text()).trim() : '';
+    if (/^\/app\/[A-Za-z0-9_-]+$/.test(txt)) return txt;
+  } catch {}
+  return '/app';
+}
+
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('message', (e) => {
+  if (e.data?.t === 'veratheon-base' && typeof e.data.path === 'string') {
+    e.waitUntil(saveBasePath(e.data.path));
+  }
+});
+
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch { m = {}; }
+  const title = typeof m.title === 'string' && m.title ? m.title : 'Veratheon';
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof m.body === 'string' ? m.body : '',
+      tag: typeof m.tag === 'string' ? m.tag : undefined,
+      renotify: !!m.renotify && typeof m.tag === 'string',
+      icon: '/icon-192.png',
+      data: {
+        key: typeof m.key === 'string' ? m.key : '',
+        url: typeof m.url === 'string' && m.url.startsWith('/?') ? m.url : '/',
+      },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { key = '' } = e.notification.data || {};
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const appWins = wins.filter((c) => {
+      try { return new URL(c.url).pathname.startsWith('/app/'); } catch { return false; }
+    });
+    const win =
+      appWins.find((c) => c.focused) ||
+      appWins.find((c) => c.visibilityState === 'visible') ||
+      appWins[0];
+    if (win) {
+      try {
+        await win.focus();
+        if (key) win.postMessage({ t: 'veratheon-open', key });
+        return;
+      } catch {}
+    }
+    const base = await readBasePath();
+    const target = key && base.startsWith('/app/') ? `${base}?s=${encodeURIComponent(key)}` : base;
+    await self.clients.openWindow(target);
+  })());
+});
 
 self.addEventListener('fetch', (e) => {
   if (e.request.mode !== 'navigate') return;
