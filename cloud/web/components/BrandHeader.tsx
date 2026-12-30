@@ -118,7 +118,16 @@ export function BrandHeader({
               >
                 Security
               </Link>
-              <form action="/auth/signout" method="post" className="shrink-0">
+              <form
+                action="/auth/signout"
+                method="post"
+                className="shrink-0"
+                onSubmit={() => {
+                  try {
+                    navigator.serviceWorker?.controller?.postMessage({ t: 'veratheon-signout' });
+                  } catch {}
+                }}
+              >
                 <button
                   type="submit"
                   className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--dim)] hover:text-[var(--text)] sm:px-3"

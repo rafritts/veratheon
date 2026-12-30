@@ -82,17 +82,40 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
+    let supabaseHttps = 'https://*.supabase.co';
+    let supabaseWss = 'wss://*.supabase.co';
+    try {
+      const raw = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+      if (raw) {
+        const u = new URL(raw);
+        if (u.protocol === 'https:' && u.host) {
+          supabaseHttps = `https://${u.host}`;
+          supabaseWss = `wss://${u.host}`;
+        }
+      }
+    } catch {}
+
     const baseHeaders = [
       { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
     ];
     const appDocHeaders = [
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
       {
         key: 'Content-Security-Policy',
         value:
-          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com https://*.supabase.co; frame-ancestors 'none'",
+          `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${supabaseHttps} ${supabaseWss}; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com ${supabaseHttps}; frame-ancestors 'none'`,
+      },
+    ];
+    const sensitivePageHeaders = [
+      { key: 'Cache-Control', value: 'no-store, private' },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      {
+        key: 'Content-Security-Policy',
+        value:
+          `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${supabaseHttps} ${supabaseWss}; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com ${supabaseHttps}; frame-ancestors 'none'`,
       },
     ];
     const appDashboardHeaders = [
@@ -101,8 +124,11 @@ const nextConfig: NextConfig = {
       {
         key: 'Content-Security-Policy',
         value:
-          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ts.net:*; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com https://*.supabase.co; frame-ancestors 'none'",
+          `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${supabaseHttps} ${supabaseWss} https://*.ts.net:*; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com ${supabaseHttps}; frame-ancestors 'none'`,
       },
+    ];
+    const svgSandboxHeaders = [
+      { key: 'Content-Security-Policy', value: "default-src 'none'; sandbox" },
     ];
     return [
       {
@@ -115,12 +141,44 @@ const nextConfig: NextConfig = {
         headers: appDocHeaders,
       },
       {
+        source: '/auth',
+        headers: sensitivePageHeaders,
+      },
+      {
+        source: '/auth/:path*',
+        headers: sensitivePageHeaders,
+      },
+      {
+        source: '/link',
+        headers: sensitivePageHeaders,
+      },
+      {
+        source: '/link/:path*',
+        headers: sensitivePageHeaders,
+      },
+      {
+        source: '/app/security',
+        headers: sensitivePageHeaders,
+      },
+      {
         source: '/app/security/:path*',
-        headers: appDocHeaders,
+        headers: sensitivePageHeaders,
       },
       {
         source: '/app',
         headers: appDashboardHeaders,
+      },
+      {
+        source: '/mark.svg',
+        headers: svgSandboxHeaders,
+      },
+      {
+        source: '/mux/favicon.svg',
+        headers: svgSandboxHeaders,
+      },
+      {
+        source: '/mux/icons/agents/:name.svg',
+        headers: svgSandboxHeaders,
       },
       {
         source: '/sw.js',

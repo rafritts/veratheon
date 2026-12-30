@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { bearerToken, sha256Hex } from '@/lib/crypto';
 import { checkRateLimit, clientIPKey } from '@/lib/validate';
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 export async function POST(req: NextRequest) {
   if (!checkRateLimit(`revoke:${clientIPKey(req)}`, 30, 60_000)) {

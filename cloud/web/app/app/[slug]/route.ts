@@ -125,16 +125,22 @@ export async function GET(
 
   const selfPath = `/app/${slug}${req.nextUrl.search}`;
 
+  const redirectNoStore = (url: string) => {
+    const res = NextResponse.redirect(url);
+    res.headers.set('Cache-Control', 'no-store, private');
+    return res;
+  };
+
   if (!user) {
-    return NextResponse.redirect(`${requestOrigin(req)}/auth?next=${encodeURIComponent(selfPath)}`);
+    return redirectNoStore(`${requestOrigin(req)}/auth?next=${encodeURIComponent(selfPath)}`);
   }
 
   const mfa = await getMfaStatus(supabase, user);
   if (mfa.requiresChallenge) {
-    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa?next=${encodeURIComponent(selfPath)}`);
+    return redirectNoStore(`${requestOrigin(req)}/auth/mfa?next=${encodeURIComponent(selfPath)}`);
   }
   if (!mfa.hasMfa && !(await isMfaPromptDismissed(user.id))) {
-    return NextResponse.redirect(`${requestOrigin(req)}/auth/mfa/setup?next=${encodeURIComponent(selfPath)}`);
+    return redirectNoStore(`${requestOrigin(req)}/auth/mfa/setup?next=${encodeURIComponent(selfPath)}`);
   }
 
   const admin = createAdminClient();

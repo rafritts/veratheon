@@ -46,7 +46,12 @@ export function sanitizeNextPath(raw: string | null | undefined, fallback = '/ap
   try {
     const parsed = new URL(raw, 'https://veratheon.invalid');
     if (parsed.origin !== 'https://veratheon.invalid') return fallback;
-    if (parsed.pathname === '/auth' || parsed.pathname.startsWith('/auth/')) return fallback;
+    if (
+      (parsed.pathname === '/auth' || parsed.pathname.startsWith('/auth/')) &&
+      parsed.pathname !== '/auth/reset'
+    ) {
+      return fallback;
+    }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return fallback;
@@ -86,18 +91,34 @@ export function clientIPKey(req: NextRequest): string {
 }
 
 type WindowBucket = { count: number; resetAt: number };
-const buckets = new Map<string, WindowBucket>();
+const namespaces = new Map<string, Map<string, WindowBucket>>();
+const MAX_BUCKETS_PER_NAMESPACE = 2048;
+const MAX_NAMESPACES = 64;
 
 /**
  * Lightweight per-instance sliding-window limiter (defense-in-depth alongside Vercel WAF).
+ * Buckets are isolated by key prefix ("ns:subject") so high-volume public routes
+ * cannot FIFO-evict sensitive auth/MFA lockout counters.
  */
 export function checkRateLimit(key: string, limit: number, windowMs: number): boolean {
+  const sep = key.indexOf(':');
+  const ns = sep > 0 ? key.slice(0, sep) : 'default';
+  let buckets = namespaces.get(ns);
+  if (!buckets) {
+    if (namespaces.size >= MAX_NAMESPACES) {
+      const oldestNs = namespaces.keys().next().value;
+      if (oldestNs !== undefined) namespaces.delete(oldestNs);
+    }
+    buckets = new Map<string, WindowBucket>();
+    namespaces.set(ns, buckets);
+  }
+
   const now = Date.now();
-  if (buckets.size >= 4096) {
+  if (buckets.size >= MAX_BUCKETS_PER_NAMESPACE) {
     for (const [k, b] of buckets) {
       if (now >= b.resetAt) buckets.delete(k);
     }
-    if (buckets.size >= 4096) {
+    if (buckets.size >= MAX_BUCKETS_PER_NAMESPACE) {
       const oldest = buckets.keys().next().value;
       if (oldest !== undefined) buckets.delete(oldest);
     }
@@ -110,4 +131,8 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
   if (cur.count >= limit) return false;
   cur.count += 1;
   return true;
+}
+
+export function _resetRateLimitForTests(): void {
+  namespaces.clear();
 }

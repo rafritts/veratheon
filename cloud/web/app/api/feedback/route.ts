@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 const VALID_KINDS = new Set(['bug', 'friction', 'suggestion']);
 const VALID_AREAS = new Set(['', 'mcp', 'terminal', 'ui', 'mobile', 'tailscale', 'cli', 'cloud', 'other']);
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 // Reject obvious credential / secret leaks so agents cannot accidentally upload keys.
 const SECRET_PATTERNS: RegExp[] = [
@@ -17,6 +18,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/,
   /\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b/,
   /\bvth_(?:host|brw|dev)_[A-Za-z0-9_-]{16,}\b/,
+  /\btskey-[A-Za-z0-9_-]{16,}\b/,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
   /\bAIza[0-9A-Za-z_-]{35}\b/,
   /\bsbp_[0-9a-f]{32,}\b/,
@@ -84,12 +86,12 @@ async function resolveCaller(req: NextRequest): Promise<CallerAuth> {
 // unauthenticated prompt-injection poisoning.
 export async function GET(req: NextRequest) {
   if (!checkRateLimit(`fb-get:${clientIPKey(req)}`, 60, 60_000)) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
   const caller = await resolveCaller(req);
   if (!caller.ok) {
-    return NextResponse.json({ error: caller.error }, { status: caller.status });
+    return NextResponse.json({ error: caller.error }, { status: caller.status, headers: NO_STORE });
   }
   const { userId } = caller;
 
@@ -102,44 +104,44 @@ export async function GET(req: NextRequest) {
     .limit(50);
 
   if (error) {
-    return NextResponse.json({ error: 'Could not load feedback list' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not load feedback list' }, { status: 500, headers: NO_STORE });
   }
 
   return NextResponse.json(
     { reports: data ?? [] },
-    { headers: { 'Cache-Control': 'no-store' } },
+    { headers: NO_STORE },
   );
 }
 
 // POST /api/feedback records a product bug/friction report from an authenticated host/user.
 export async function POST(req: NextRequest) {
   if (!checkRateLimit(`fb-post:${clientIPKey(req)}`, 20, 60_000)) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
   const caller = await resolveCaller(req);
   if (!caller.ok) {
-    return NextResponse.json({ error: caller.error }, { status: caller.status });
+    return NextResponse.json({ error: caller.error }, { status: caller.status, headers: NO_STORE });
   }
   if (!caller.viaBearer) {
     if (!isSameOriginRequest(req)) {
-      return NextResponse.json({ error: 'Cross-origin request refused' }, { status: 403 });
+      return NextResponse.json({ error: 'Cross-origin request refused' }, { status: 403, headers: NO_STORE });
     }
     const ct = req.headers.get('content-type') || '';
     if (!ct.toLowerCase().includes('application/json')) {
-      return NextResponse.json({ error: 'Expected application/json' }, { status: 415 });
+      return NextResponse.json({ error: 'Expected application/json' }, { status: 415, headers: NO_STORE });
     }
   }
   const { userId } = caller;
   if (!checkRateLimit(`fb-user:${userId}`, 30, 3_600_000)) {
-    return NextResponse.json({ error: 'Feedback submission limit reached; try again later' }, { status: 429 });
+    return NextResponse.json({ error: 'Feedback submission limit reached; try again later' }, { status: 429, headers: NO_STORE });
   }
 
   let body: Record<string, unknown> = {};
   try {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400, headers: NO_STORE });
   }
 
   // Always mint report IDs server-side to prevent collision/overwrite confusion.
@@ -157,13 +159,13 @@ export async function POST(req: NextRequest) {
   const agent = cleanText(body.agent, 48);
 
   if (!title || !steps) {
-    return NextResponse.json({ error: 'title and steps are required' }, { status: 400 });
+    return NextResponse.json({ error: 'title and steps are required' }, { status: 400, headers: NO_STORE });
   }
 
   if (containsSecret(id, title, steps, expected, actual, build, os, agent)) {
     return NextResponse.json(
       { error: 'Refused: report looks like it contains a secret or credential. Remove all keys/tokens/project data and resend only reproduction steps.' },
-      { status: 400 },
+      { status: 400, headers: NO_STORE },
     );
   }
 
@@ -187,11 +189,11 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error || !data) {
-    return NextResponse.json({ error: 'Could not save feedback' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not save feedback' }, { status: 500, headers: NO_STORE });
   }
 
   return NextResponse.json(
     { ok: true, report: data },
-    { status: 201, headers: { 'Cache-Control': 'no-store' } },
+    { status: 201, headers: NO_STORE },
   );
 }

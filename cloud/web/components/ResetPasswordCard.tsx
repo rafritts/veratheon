@@ -30,6 +30,7 @@ export function ResetPasswordCard({ email }: { email: string }) {
         setError(updateErr.message);
         return;
       }
+      await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
       router.push('/app');
       router.refresh();
     } catch (err) {

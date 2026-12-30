@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getMfaStatus, setMfaPromptDismissed } from '@/lib/mfa';
 import { checkRateLimit, isSameOriginRequest } from '@/lib/validate';
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 export async function POST(req: NextRequest) {
   if (!isSameOriginRequest(req)) {

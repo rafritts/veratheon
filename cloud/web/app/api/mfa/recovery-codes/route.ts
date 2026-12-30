@@ -9,7 +9,7 @@ import {
 } from '@/lib/mfa';
 import { checkRateLimit, isSameOriginRequest } from '@/lib/validate';
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 export async function GET() {
   const supabase = await createClient();
@@ -18,6 +18,10 @@ export async function GET() {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: 'Sign in first' }, { status: 401, headers: NO_STORE });
+  }
+
+  if (!checkRateLimit(`mfa-codes-get:${user.id}`, 30, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
   const mfa = await getMfaStatus(supabase, user);
@@ -74,6 +78,10 @@ export async function DELETE(req: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: 'Sign in first' }, { status: 401, headers: NO_STORE });
+  }
+
+  if (!checkRateLimit(`mfa-codes-del:${user.id}`, 10, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
   const mfa = await getMfaStatus(supabase, user);

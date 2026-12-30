@@ -10,7 +10,7 @@ import {
 } from '@/lib/mfa';
 import { checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
 
-const NO_STORE = { 'Cache-Control': 'no-store' };
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 /**
  * Consumes a single-use recovery code for an aal1 user locked out of their
@@ -93,7 +93,8 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Invalidate remaining recovery codes since all TOTP factors were reset, and prompt re-enrollment.
+  // Invalidate remaining recovery codes since all TOTP factors were reset, revoke other
+  // sessions, and prompt re-enrollment.
   try {
     await deleteAllRecoveryCodes(user.id);
     await setMfaPromptDismissed(user, false);
@@ -103,6 +104,9 @@ export async function POST(req: NextRequest) {
       { status: 500, headers: NO_STORE },
     );
   }
+
+  await supabase.auth.signOut({ scope: 'others' }).catch(() => {});
+  console.warn('[mfa/recover] MFA factors reset via recovery code for user:', user.id);
 
   return NextResponse.json({ ok: true, remaining: 0 }, { headers: NO_STORE });
 }

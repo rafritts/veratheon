@@ -48,5 +48,6 @@ export const config = {
     '/api/mfa/:path*',
     '/api/device/approve',
     '/api/hosts/:path*',
+    '/api/feedback',
   ],
 };

@@ -29,8 +29,9 @@ function parseAal(v: string | null | undefined): 'aal1' | 'aal2' | null {
  * (always call `supabase.auth.getUser()` before calling this).
  */
 export async function getMfaStatus(supabase: SupabaseClient, user: User): Promise<MfaStatus> {
-  const verifiedTotpFactors = (user.factors ?? [])
-    .filter((f) => f.factor_type === 'totp' && f.status === 'verified')
+  const verifiedFactors = (user.factors ?? []).filter((f) => f.status === 'verified');
+  const verifiedTotpFactors = verifiedFactors
+    .filter((f) => f.factor_type === 'totp')
     .map((f) => ({
       id: f.id,
       friendlyName: f.friendly_name || 'Authenticator app',
@@ -39,7 +40,7 @@ export async function getMfaStatus(supabase: SupabaseClient, user: User): Promis
 
   const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   const currentLevel = parseAal(aalData?.currentLevel);
-  const hasMfa = verifiedTotpFactors.length > 0;
+  const hasMfa = verifiedFactors.length > 0;
   const nextLevel: 'aal1' | 'aal2' | null = hasMfa ? 'aal2' : currentLevel;
   const requiresChallenge = hasMfa && currentLevel !== 'aal2';
 

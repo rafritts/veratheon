@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test": "esbuild lib/__tests__/validate.test.ts --bundle --platform=node --format=esm --alias:@=. --outfile=.test-validate.mjs && node --test .test-validate.mjs; status=$?; rm -f .test-validate.mjs; exit $status",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

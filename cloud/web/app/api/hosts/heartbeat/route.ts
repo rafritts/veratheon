@@ -6,6 +6,7 @@ import { checkRateLimit, clientIPKey, validateBrowserToken, validateTailscaleOri
 
 const VALID_COLORS = new Set(['', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink']);
 const HOST_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
+const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
 interface HeartbeatPeer {
   host_id: string;
@@ -46,22 +47,26 @@ function sanitizePeers(raw: unknown): HeartbeatPeer[] | null {
 
 export async function POST(req: NextRequest) {
   if (!checkRateLimit(`hb:${clientIPKey(req)}`, 120, 60_000)) {
-    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
   const token = bearerToken(req);
   if (!token) {
-    return NextResponse.json({ error: 'Missing bearer token' }, { status: 401 });
+    return NextResponse.json({ error: 'Missing bearer token' }, { status: 401, headers: NO_STORE });
+  }
+
+  const tokenHash = sha256Hex(token);
+  if (!checkRateLimit(`hb-tok:${tokenHash.slice(0, 16)}`, 60, 60_000)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
   let body: Record<string, unknown> = {};
   try {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400, headers: NO_STORE });
   }
 
   const admin = createAdminClient();
-  const tokenHash = sha256Hex(token);
   const { data: tok } = await admin
     .from('host_tokens')
     .select('id, user_id, host_id, revoked_at')
@@ -69,7 +74,7 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (!tok || tok.revoked_at) {
-    return NextResponse.json({ error: 'Invalid or revoked host token' }, { status: 401 });
+    return NextResponse.json({ error: 'Invalid or revoked host token' }, { status: 401, headers: NO_STORE });
   }
 
   const name = cleanText(body.name, 64) || tok.host_id;
@@ -78,7 +83,7 @@ export async function POST(req: NextRequest) {
   const rawOrigin = cleanText(body.origin, 240);
   const origin = validateTailscaleOrigin(rawOrigin);
   if (origin === null) {
-    return NextResponse.json({ error: 'origin must be an https://*.ts.net address' }, { status: 400 });
+    return NextResponse.json({ error: 'origin must be an https://*.ts.net address' }, { status: 400, headers: NO_STORE });
   }
   const reachState = cleanText(body.reach_state, 40) || 'unknown';
   const build = cleanText(body.build, 40);
@@ -88,7 +93,7 @@ export async function POST(req: NextRequest) {
   const waitingCount = typeof body.waiting === 'number' && body.waiting >= 0 ? Math.min(9999, Math.trunc(body.waiting)) : 0;
   const browserToken = cleanText(body.browser_token, 128);
   if (browserToken && !validateBrowserToken(browserToken)) {
-    return NextResponse.json({ error: 'Invalid browser_token format' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid browser_token format' }, { status: 400, headers: NO_STORE });
   }
   const peers = sanitizePeers(body.peers);
   const now = new Date().toISOString();
@@ -131,11 +136,11 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (error) {
-    return NextResponse.json({ error: 'Could not update host' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not update host' }, { status: 500, headers: NO_STORE });
   }
   if (!host) {
-    return NextResponse.json({ error: 'Host was removed; run `veratheon link` to re-link' }, { status: 401 });
+    return NextResponse.json({ error: 'Host was removed; run `veratheon link` to re-link' }, { status: 401, headers: NO_STORE });
   }
 
-  return NextResponse.json({ ok: true, host });
+  return NextResponse.json({ ok: true, host }, { headers: NO_STORE });
 }
