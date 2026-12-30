@@ -45,16 +45,6 @@ var (
 		"": true, "mcp": true, "terminal": true, "ui": true, "mobile": true,
 		"tailscale": true, "cli": true, "cloud": true, "other": true,
 	}
-	secretPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`),
-		regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr|glpat)_[A-Za-z0-9_-]{20,}\b`),
-		regexp.MustCompile(`\b(?:github_pat|sbp|sb_secret)_[A-Za-z0-9_]{16,}\b`),
-		regexp.MustCompile(`\b(?:sk-(?:proj-|ant-|live-|test-)?|vth_(?:host|brw)_)[A-Za-z0-9_-]{16,}\b`),
-		regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{35}\b`),
-		regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b`),
-		regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}\b|://[^\s:@/]+:[^\s@/]+@`),
-		regexp.MustCompile(`(?i)\b(?:authorization:\s*)?bearer\s+\S{12,}|/(?:Users|home)/[A-Za-z0-9._-]+/`),
-	}
 	wordRe     = regexp.MustCompile(`[a-z0-9]+`)
 	stopWords  = map[string]bool{"the": true, "and": true, "for": true, "with": true, "when": true, "that": true, "this": true, "from": true, "into": true, "does": true, "not": true, "cant": true, "cannot": true, "veratheon": true}
 	feedbackMu sync.Mutex
@@ -202,11 +192,14 @@ func (s *Server) handleFeedback(ctx context.Context, c Caller, op string, args m
 			actual = cleaned
 		}
 
-		if looksLikeSecret(title, steps, expected, actual) {
+		if s.containsLiveSecret(title, steps, expected, actual) {
 			return "", false, obs.E(obs.BadRequest,
 				"Refused: report appears to contain an API key, token, or private key. NEVER send project data, source code, datasets, or secrets — redact everything and send only generic reproduction steps.",
 				nil,
 			)
+		}
+		if !s.feedbackLimit.allow() {
+			return "", false, obs.E(obs.BadRequest, "Too many feedback reports submitted recently. Wait a minute before sending another.", nil)
 		}
 
 		existing := s.mergedFeedback(ctx)
@@ -284,10 +277,14 @@ func (s *Server) dispatchFeedbackAsync(report FeedbackReport) {
 		}
 		resp, err := client.Do(req)
 		if err != nil {
+			s.app.Logf("veratheon: feedback delivery failed: %v", err)
 			return
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			s.app.Logf("veratheon: feedback delivery returned HTTP %d", resp.StatusCode)
+		}
 	}()
 }
 
@@ -376,17 +373,6 @@ func mergeFeedbackLists(primary, secondary []FeedbackReport) []FeedbackReport {
 		out = out[:50]
 	}
 	return out
-}
-
-func looksLikeSecret(fields ...string) bool {
-	for _, f := range fields {
-		for _, re := range secretPatterns {
-			if re.MatchString(f) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func significantWords(s string) map[string]bool {

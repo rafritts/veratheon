@@ -233,7 +233,20 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	access := s.originAccess(r)
+	var access string
+	if isWS {
+		if ticket := strings.TrimSpace(r.URL.Query().Get("ticket")); ticket != "" {
+			tAccess, ok := s.wsTickets.Consume(ticket, peers.CanonicalOrigin(r.Header.Get("Origin")))
+			if !ok {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin request refused"})
+				return
+			}
+			access = tAccess
+		}
+	}
+	if access == "" {
+		access = s.originAccess(r)
+	}
 	if access == "cloud" {
 		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 	}
@@ -272,7 +285,7 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 		rest = stripTokenQuery(rest)
 	}
 	if isWS {
-		peers.RelayUpgrade(w, r, *target, rest, origin)
+		s.relays.Upgrade(w, r, *target, rest, origin)
 		return
 	}
 	peers.RelayHTTP(w, r, *target, rest, origin)

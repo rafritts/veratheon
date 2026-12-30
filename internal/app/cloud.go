@@ -54,9 +54,11 @@ func LoadCloudConfig(configDir string) (CloudConfig, bool) {
 	if cfg.URL == "" {
 		cfg.URL = DefaultCloudURL
 	}
-	if cfg.Token == "" {
+	cleanURL, ok := ValidateCloudURL(cfg.URL)
+	if !ok || cfg.Token == "" {
 		return CloudConfig{}, false
 	}
+	cfg.URL = cleanURL
 	return cfg, true
 }
 
@@ -161,10 +163,11 @@ func stripTokenQuery(raw string) string {
 		return raw
 	}
 	q := u.Query()
-	if !q.Has("token") {
+	if !q.Has("token") && !q.Has("ticket") {
 		return raw
 	}
 	q.Del("token")
+	q.Del("ticket")
 	u.RawQuery = q.Encode()
 	return u.RequestURI()
 }
@@ -178,8 +181,27 @@ type CloudLinkStart struct {
 	ExpiresIn               int    `json:"expires_in,omitempty"`
 }
 
+// ValidateCloudURL enforces HTTPS for non-loopback Veratheon Cloud base URLs.
+func ValidateCloudURL(raw string) (string, bool) {
+	v := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if v == "" {
+		return "", false
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || u.User != nil {
+		return "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	isLocal := host == "127.0.0.1" || host == "localhost" || host == "::1"
+	if scheme == "https" || (scheme == "http" && isLocal) {
+		return v, true
+	}
+	return "", false
+}
+
 func cloudBaseURL() string {
-	if v := strings.TrimRight(strings.TrimSpace(os.Getenv("VERATHEON_CLOUD_URL")), "/"); v != "" {
+	if v, ok := ValidateCloudURL(os.Getenv("VERATHEON_CLOUD_URL")); ok {
 		return v
 	}
 	return DefaultCloudURL
@@ -275,7 +297,7 @@ func (s *Server) startCloudLink(reqCtx context.Context, relink bool) (CloudLinkS
 		prev()
 	}
 
-	go s.pollCloudLink(pollCtx, cancel, base, start.DeviceCode, interval)
+	go s.pollCloudLink(pollCtx, cancel, base, start.DeviceCode, interval, relink)
 
 	return CloudLinkStart{
 		UserCode:                start.UserCode,
@@ -297,7 +319,7 @@ func sameCloudOrigin(raw, expectedBase string) bool {
 	return strings.EqualFold(u.Scheme, bu.Scheme) && strings.EqualFold(u.Host, bu.Host)
 }
 
-func (s *Server) pollCloudLink(ctx context.Context, cancel context.CancelFunc, base, deviceCode string, interval time.Duration) {
+func (s *Server) pollCloudLink(ctx context.Context, cancel context.CancelFunc, base, deviceCode string, interval time.Duration, relink bool) {
 	defer cancel()
 	client := &http.Client{
 		Timeout: 10 * time.Second,
@@ -343,6 +365,11 @@ func (s *Server) pollCloudLink(ctx context.Context, cancel context.CancelFunc, b
 			tok := strings.TrimSpace(poll.Token)
 			if tok == "" {
 				return
+			}
+			if !relink {
+				if _, already := LoadCloudConfig(s.cfg.ConfigDir); already {
+					return
+				}
 			}
 			cfg := CloudConfig{
 				URL:          base,

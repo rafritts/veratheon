@@ -384,9 +384,9 @@ func (s *Service) Save(abs, version, text string) (map[string]any, error) {
 	}
 	data := joinText(text, cur["eol"].(string), cur["bom"].(bool), cur["finalNewline"].(bool))
 	mode := os.FileMode(cur["mode"].(uint32))
-	rb := make([]byte, 5)
+	rb := make([]byte, 8)
 	_, _ = rand.Read(rb)
-	tmp := filepath.Join(filepath.Dir(real), fmt.Sprintf(".%s.veratheon-%s.tmp", filepath.Base(real), hex.EncodeToString(rb)))
+	tmp := filepath.Join(filepath.Dir(real), fmt.Sprintf(".veratheon-save-%s.tmp", hex.EncodeToString(rb)))
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return nil, fsErr(err, "file")

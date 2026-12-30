@@ -45,3 +45,59 @@ func TestFeedbackEnvOverridesCloudAndStdioBatch(t *testing.T) {
 		t.Fatalf("expected batch response on stdout, got: %q", out.String())
 	}
 }
+
+func TestFeedbackLiveSecretAndRateLimit(t *testing.T) {
+	srv, _, tok := setupUnified(t)
+	if err := hostcfg.WriteJSON(srv.ConfigDir(), "cloud.json", app.CloudConfig{
+		URL:          "https://veratheon.com",
+		Token:        "custom-cloud-token-12345678",
+		BrowserToken: "custom-browser-token-98765432",
+		HostID:       srv.Host().ID(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Live host token must be blocked even if it does not match a prefix regex.
+	resp := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op": "create", "title": "Token check", "steps": "leaked " + tok,
+		}},
+	})
+	if txt, isErr := callText(t, resp); !isErr || !strings.Contains(txt, "NEVER send project data") {
+		t.Fatalf("expected live hostToken refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+	// Tailscale auth keys must be blocked.
+	respTS := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op": "create", "title": "Tailscale key check", "steps": "used tskey-auth-k1234567890abcdef12345",
+		}},
+	})
+	if txt, isErr := callText(t, respTS); !isErr || !strings.Contains(txt, "NEVER send project data") {
+		t.Fatalf("expected tskey refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+	// Rate limit kicks in after feedbackRateLimit submissions within a minute.
+	for i := 0; i < feedbackRateLimit; i++ {
+		r := mcpRPC(t, srv, tok, "", map[string]any{
+			"jsonrpc": "2.0", "id": 10 + i, "method": "tools/call",
+			"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+				"op": "create", "duplicate_ok": true,
+				"title": "Distinct bug report number " + string(rune('A'+i)),
+				"steps": "Repro step",
+			}},
+		})
+		if txt, isErr := callText(t, r); isErr {
+			t.Fatalf("submission %d unexpectedly failed: %s", i, txt)
+		}
+	}
+	over := mcpRPC(t, srv, tok, "", map[string]any{
+		"jsonrpc": "2.0", "id": 99, "method": "tools/call",
+		"params": map[string]any{"name": "feedback", "arguments": map[string]any{
+			"op": "create", "duplicate_ok": true,
+			"title": "Over limit report", "steps": "Repro step",
+		}},
+	})
+	if txt, isErr := callText(t, over); !isErr || !strings.Contains(txt, "Too many feedback reports") {
+		t.Fatalf("expected rate limit refusal, got isErr=%v txt=%s", isErr, txt)
+	}
+}

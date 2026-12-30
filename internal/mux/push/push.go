@@ -11,16 +11,13 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
-	"github.com/rafritts/veratheon/internal/obs"
 )
 
 const (
@@ -137,6 +134,7 @@ func NewSender(cfg Config) (*Sender, error) {
 	client := cfg.Client
 	if client == nil {
 		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.Proxy = nil
 		if !cfg.AllowHTTP {
 			dialer := &net.Dialer{
 				Timeout:   5 * time.Second,
@@ -464,23 +462,4 @@ func (s *Sender) Send(ctx context.Context, msg Message, topic, urgency, onlyEndp
 		s.Unsubscribe(ep)
 	}
 	return sent
-}
-
-var cgnatPrefix = netip.MustParsePrefix("100.64.0.0/10")
-
-func blockPrivateDial(_ string, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return obs.E(obs.BadRequest, "push: invalid dial address", err)
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return obs.E(obs.BadRequest, "push: invalid dial ip", err)
-	}
-	addr = addr.Unmap()
-	if addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() ||
-		addr.IsMulticast() || addr.IsUnspecified() || cgnatPrefix.Contains(addr) {
-		return obs.E(obs.BadRequest, "push: non-public target address refused", nil)
-	}
-	return nil
 }

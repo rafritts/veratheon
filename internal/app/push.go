@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/push"
@@ -48,6 +49,43 @@ func (s *Server) pushMessageFor(sess sessions.Session) push.Message {
 		Key:   key,
 		URL:   "/?s=" + url.QueryEscape(key),
 	}
+}
+
+type pushCoalescer struct {
+	mu      sync.Mutex
+	running bool
+	pending bool
+}
+
+// Logf writes a diagnostic line to the server's log ring and callback.
+func (s *Server) Logf(format string, args ...any) {
+	if s.logf != nil {
+		s.logf(format, args...)
+	}
+}
+
+func (s *Server) scheduleAnnounceAttention() {
+	s.pushQ.mu.Lock()
+	s.pushQ.pending = true
+	if s.pushQ.running {
+		s.pushQ.mu.Unlock()
+		return
+	}
+	s.pushQ.running = true
+	s.pushQ.mu.Unlock()
+	go func() {
+		for {
+			s.pushQ.mu.Lock()
+			if !s.pushQ.pending {
+				s.pushQ.running = false
+				s.pushQ.mu.Unlock()
+				return
+			}
+			s.pushQ.pending = false
+			s.pushQ.mu.Unlock()
+			s.announceAttention()
+		}
+	}()
 }
 
 func (s *Server) announceAttention() {

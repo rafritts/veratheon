@@ -80,6 +80,10 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request, parts []stri
 			writeBodyErr(w, err, "")
 			return
 		}
+		if access == "peer" && body.Relink {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Peers cannot relink an already-linked host"})
+			return
+		}
 		res, err := s.startCloudLink(r.Context(), body.Relink)
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})

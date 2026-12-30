@@ -62,21 +62,30 @@ if [ -n "\$VERSION" ]; then
     v*) ;;
     *) VERSION="v\$VERSION" ;;
   esac
-  if ! printf '%s' "\$VERSION" | grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+([-.][A-Za-z0-9.]+)?\$'; then
-    echo "veratheon: invalid VERATHEON_VERSION '\$VERSION' (expected e.g. v0.1.0)." >&2
-    exit 1
-  fi
-  BASE_URL="https://github.com/\${REPO}/releases/download/\${VERSION}"
 else
-  BASE_URL="https://github.com/\${REPO}/releases/latest/download"
+  LATEST_URL="\$(curl --proto '=https' --tlsv1.2 -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/\${REPO}/releases/latest")"
+  VERSION="\${LATEST_URL##*/tag/}"
 fi
+
+if ! printf '%s' "\$VERSION" | grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)?\$'; then
+  echo "veratheon: invalid release version '\$VERSION' (expected e.g. v0.1.6)." >&2
+  exit 1
+fi
+BASE_URL="https://github.com/\${REPO}/releases/download/\${VERSION}"
 
 ASSET="veratheon_\${OS}_\${ARCH}.tar.gz"
 WORK="\$(mktemp -d "\$HOME/.veratheon-install.XXXXXX")"
 chmod 700 "\$WORK"
-trap 'rm -rf "\$WORK"' EXIT INT TERM
+STAGE_BIN=""
+STAGE_TRAY=""
+cleanup() {
+  rm -rf "\$WORK"
+  [ -n "\$STAGE_BIN" ] && rm -f "\$STAGE_BIN"
+  [ -n "\$STAGE_TRAY" ] && rm -f "\$STAGE_TRAY"
+}
+trap cleanup EXIT INT TERM
 
-echo "Downloading \${ASSET}..."
+echo "Downloading \${ASSET} (\${VERSION})..."
 curl --proto '=https' --tlsv1.2 -fsSL "\${BASE_URL}/\${ASSET}" -o "\$WORK/\$ASSET"
 curl --proto '=https' --tlsv1.2 -fsSL "\${BASE_URL}/checksums.txt" -o "\$WORK/checksums.txt"
 
@@ -100,19 +109,37 @@ if [ "\${VERATHEON_VERIFY_ATTESTATION:-0}" = "1" ]; then
 fi
 
 tar -xzf "\$WORK/\$ASSET" -C "\$WORK" veratheon veratheon-tray
+for b in veratheon veratheon-tray; do
+  if [ ! -f "\$WORK/\$b" ] || [ -L "\$WORK/\$b" ]; then
+    echo "veratheon: extracted \$b is not a regular file." >&2
+    exit 1
+  fi
+done
 
 mkdir -p "\$PREFIX"
-install -m 755 "\$WORK/veratheon" "\$PREFIX/.veratheon.new.\$\$"
-mv -f "\$PREFIX/.veratheon.new.\$\$" "\$PREFIX/veratheon"
-install -m 755 "\$WORK/veratheon-tray" "\$PREFIX/.veratheon-tray.new.\$\$"
-mv -f "\$PREFIX/.veratheon-tray.new.\$\$" "\$PREFIX/veratheon-tray"
+STAGE_BIN="\$(mktemp "\$PREFIX/.veratheon.new.XXXXXX")"
+STAGE_TRAY="\$(mktemp "\$PREFIX/.veratheon-tray.new.XXXXXX")"
+cp "\$WORK/veratheon" "\$STAGE_BIN"
+chmod 755 "\$STAGE_BIN"
+mv -f "\$STAGE_BIN" "\$PREFIX/veratheon"
+STAGE_BIN=""
+cp "\$WORK/veratheon-tray" "\$STAGE_TRAY"
+chmod 755 "\$STAGE_TRAY"
+mv -f "\$STAGE_TRAY" "\$PREFIX/veratheon-tray"
+STAGE_TRAY=""
 echo "Installed veratheon and veratheon-tray to \$PREFIX"
+
+xml_escape() {
+  printf '%s' "\$1" | sed -e 's/&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g' -e 's/"/\\&quot;/g' -e "s/'/\\&apos;/g"
+}
 
 case "\$OS" in
   darwin)
     PLIST="\$HOME/Library/LaunchAgents/com.veratheon.server.plist"
     mkdir -p "\$(dirname "\$PLIST")"
     install -d -m 700 "\$HOME/.veratheon"
+    XML_PREFIX="\$(xml_escape "\$PREFIX")"
+    XML_HOME="\$(xml_escape "\$HOME")"
     cat >"\$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -121,16 +148,17 @@ case "\$OS" in
   <key>Label</key><string>com.veratheon.server</string>
   <key>ProgramArguments</key>
   <array>
-    <string>\$PREFIX/veratheon</string>
+    <string>\$XML_PREFIX/veratheon</string>
     <string>serve</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>\$HOME/.veratheon/server.log</string>
-  <key>StandardErrorPath</key><string>\$HOME/.veratheon/server.log</string>
+  <key>StandardOutPath</key><string>\$XML_HOME/.veratheon/server.log</string>
+  <key>StandardErrorPath</key><string>\$XML_HOME/.veratheon/server.log</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:\$PREFIX</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:\$XML_PREFIX</string>
+    <key>VERATHEON_SERVICE</key><string>launchd</string>
   </dict>
 </dict>
 </plist>
@@ -147,6 +175,7 @@ Description=Veratheon terminal multiplexer and MCP server
 After=network-online.target
 
 [Service]
+Environment=VERATHEON_SERVICE=systemd
 ExecStart="\$PREFIX/veratheon" serve
 StandardOutput=append:\$HOME/.veratheon/server.log
 StandardError=append:\$HOME/.veratheon/server.log
@@ -163,6 +192,11 @@ EOF
     echo "Wrote systemd user unit: \$UNIT"
     ;;
 esac
+
+if "\$PREFIX/veratheon" status 2>/dev/null | grep -q '^Server:[[:space:]]*running'; then
+  echo "Restarting running Veratheon server..."
+  "\$PREFIX/veratheon" restart || true
+fi
 
 INSTALLED_VER="\$("\$PREFIX/veratheon" version 2>/dev/null || true)"
 echo ""

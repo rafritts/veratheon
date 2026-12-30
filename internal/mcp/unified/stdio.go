@@ -90,6 +90,9 @@ func RunStdio(ctx context.Context, opts StdioOptions) error {
 		if v := EnvSession(); v != "" {
 			req.Header.Set("X-Veratheon-Session", v)
 		}
+		if v := EnvSessionToken(); v != "" {
+			req.Header.Set("X-Veratheon-Session-Token", v)
+		}
 		if v := os.Getenv("TMUX"); v != "" {
 			req.Header.Set("X-Veratheon-Tmux", v)
 		}

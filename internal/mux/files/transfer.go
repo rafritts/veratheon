@@ -83,6 +83,7 @@ func (s *Service) Upload(dir, rawName string, overwrite bool, body io.Reader) (m
 		return nil, fsErr(err, "directory")
 	}
 	dst := filepath.Join(realDir, name)
+	mode := os.FileMode(0o644)
 	if info, err := os.Lstat(dst); err == nil {
 		if info.IsDir() {
 			return nil, httpErr(http.StatusBadRequest, "A folder with that name already exists", nil)
@@ -90,14 +91,17 @@ func (s *Service) Upload(dir, rawName string, overwrite bool, body io.Reader) (m
 		if !overwrite {
 			return nil, httpErr(http.StatusConflict, "A file with that name already exists", map[string]any{"exists": true})
 		}
+		if p := info.Mode().Perm(); p != 0 {
+			mode = p
+		}
 	} else if !os.IsNotExist(err) {
 		return nil, fsErr(err, "file")
 	}
 
-	rb := make([]byte, 5)
+	rb := make([]byte, 8)
 	_, _ = rand.Read(rb)
-	tmp := filepath.Join(realDir, fmt.Sprintf(".%s.veratheon-%s.tmp", name, hex.EncodeToString(rb)))
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	tmp := filepath.Join(realDir, fmt.Sprintf(".veratheon-upload-%s.tmp", hex.EncodeToString(rb)))
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if err != nil {
 		return nil, fsErr(err, "file")
 	}
@@ -112,14 +116,27 @@ func (s *Service) Upload(dir, rawName string, overwrite bool, body io.Reader) (m
 		_ = os.Remove(tmp)
 		return nil, httpErr(http.StatusRequestEntityTooLarge, "File is too large to upload here (50 MB cap)", nil)
 	}
+	_ = f.Chmod(mode)
 	_ = f.Sync()
 	if err := f.Close(); err != nil {
 		_ = os.Remove(tmp)
 		return nil, fsErr(err, "file")
 	}
-	if err := os.Rename(tmp, dst); err != nil {
+	if overwrite {
+		if err := os.Rename(tmp, dst); err != nil {
+			_ = os.Remove(tmp)
+			return nil, fsErr(err, "file")
+		}
+	} else {
+		// Atomic non-overwrite: os.Link fails with EEXIST if dst appeared during upload.
+		if err := os.Link(tmp, dst); err != nil {
+			_ = os.Remove(tmp)
+			if os.IsExist(err) {
+				return nil, httpErr(http.StatusConflict, "A file with that name already exists", map[string]any{"exists": true})
+			}
+			return nil, fsErr(err, "file")
+		}
 		_ = os.Remove(tmp)
-		return nil, fsErr(err, "file")
 	}
 	return map[string]any{
 		"path":    dst,

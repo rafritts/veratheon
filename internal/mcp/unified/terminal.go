@@ -109,7 +109,7 @@ func (s *Server) handleTerminal(ctx context.Context, c Caller, op string, args m
 		if err != nil {
 			return "", false, err
 		}
-		if own == nil || own.ID != sess.ID {
+		if own == nil || !own.Verified || own.ID != sess.ID {
 			if err := s.requireTerminalWriteGrant(fmt.Sprintf("terminal op=read of %s, another session than this agent's own,", sess.Name), "read"); err != nil {
 				return "", false, err
 			}

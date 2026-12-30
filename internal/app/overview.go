@@ -18,11 +18,22 @@ import (
 const overviewVersion = 1
 
 func detectServiceKind() string {
-	if os.Getenv("INVOCATION_ID") != "" {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("VERATHEON_SERVICE"))) {
+	case "systemd":
 		return "systemd"
-	}
-	if xpc := os.Getenv("XPC_SERVICE_NAME"); xpc != "" && xpc != "0" {
+	case "launchd":
 		return "launchd"
+	}
+	if runtime.GOOS == "darwin" {
+		if os.Getenv("XPC_SERVICE_NAME") == "com.veratheon.server" {
+			return "launchd"
+		}
+		return ""
+	}
+	if runtime.GOOS == "linux" && os.Getenv("INVOCATION_ID") != "" {
+		if b, err := os.ReadFile("/proc/self/cgroup"); err == nil && strings.Contains(string(b), "veratheon.service") {
+			return "systemd"
+		}
 	}
 	return ""
 }

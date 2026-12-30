@@ -22,7 +22,7 @@ var pushKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}/\$\d+$`)
 // ContentSecurityPolicy builds the per-response CSP allowing self and trusted peers.
 func ContentSecurityPolicy(peerOrigins []string) string {
 	connect := []string{"'self'"}
-	img := []string{"'self'", "data:"}
+	img := []string{"'self'", "data:", "blob:"}
 	for _, o := range peerOrigins {
 		connect = append(connect, o)
 		if strings.HasPrefix(o, "https://") {
@@ -257,6 +257,12 @@ func (s *Server) handleAPIRoute(w http.ResponseWriter, r *http.Request) {
 		s.handlePush(w, r, parts, access)
 	case "sessions":
 		s.handleSessions(w, r, parts)
+	case "ws-ticket":
+		if len(parts) != 2 {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
+			return
+		}
+		s.handleWSTicket(w, r, access)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
 	}
@@ -368,4 +374,24 @@ func truncStr(s string, max int) string {
 		return s
 	}
 	return string(r[:max])
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	b, _ := json.Marshal(v)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	setSecHeaders(w.Header(), nil)
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
+}
+
+func clampDim(raw string, def, max int) int {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 2 {
+		return def
+	}
+	if n > max {
+		return max
+	}
+	return n
 }

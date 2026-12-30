@@ -65,16 +65,25 @@ func MachineOf(r *http.Request) string {
 	if ip == nil || !ip.IsLoopback() {
 		return ""
 	}
-	xff := r.Header.Get("X-Forwarded-For")
+	xff := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
 	if xff == "" {
 		return ""
 	}
 	parts := strings.Split(xff, ",")
-	last := strings.TrimSpace(parts[len(parts)-1])
-	if net.ParseIP(last) == nil {
-		return ""
+	for i := len(parts) - 1; i >= 0; i-- {
+		s := strings.TrimSpace(parts[i])
+		if s == "" {
+			continue
+		}
+		if h, _, err := net.SplitHostPort(s); err == nil {
+			s = h
+		}
+		s = strings.Trim(s, "[]")
+		if parsed := net.ParseIP(s); parsed != nil {
+			return strings.ToLower(parsed.String())
+		}
 	}
-	return strings.ToLower(last)
+	return ""
 }
 
 func goodSettingVal(v any) bool {

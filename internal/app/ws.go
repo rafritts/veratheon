@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/rafritts/veratheon/internal/mux/control"
+	"github.com/rafritts/veratheon/internal/mux/peers"
 	"github.com/rafritts/veratheon/internal/mux/sessions"
 )
 
@@ -47,12 +49,22 @@ func (c *wsClient) Close(code int, reason string) error {
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
-	access := s.originAccess(r)
+	q := r.URL.Query()
+	var access string
+	if ticket := strings.TrimSpace(q.Get("ticket")); ticket != "" {
+		tAccess, ok := s.wsTickets.Consume(ticket, peers.CanonicalOrigin(r.Header.Get("Origin")))
+		if !ok {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		access = tAccess
+	} else {
+		access = s.originAccess(r)
+	}
 	if access != "same" && access != "peer" && access != "cloud" {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	q := r.URL.Query()
 	sid := q.Get("s")
 	if !sessions.IDRe.MatchString(sid) {
 		http.Error(w, "Bad Request", http.StatusBadRequest)

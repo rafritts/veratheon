@@ -566,3 +566,43 @@ func TestCloudSyncOnlyOnChange(t *testing.T) {
 		t.Fatalf("expected 5 hits total (no retry after 401), got %d", hits.Load())
 	}
 }
+
+func TestWSTicketSingleUseAndOriginBound(t *testing.T) {
+	s := newTestServer(t)
+	rec := doReq(s, http.MethodPost, "/api/ws-ticket", "127.0.0.1:8372", "http://127.0.0.1:8372", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/ws-ticket status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Ticket    string `json:"ticket"`
+		ExpiresIn int    `json:"expiresIn"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.Ticket == "" || out.ExpiresIn != 30 {
+		t.Fatalf("unexpected ws-ticket response: %s", rec.Body.String())
+	}
+	// Wrong origin must fail and consume the ticket.
+	if _, ok := s.wsTickets.Consume(out.Ticket, "https://evil.example"); ok {
+		t.Fatal("ticket accepted for wrong origin")
+	}
+	// Replaying consumed ticket fails even for the right origin.
+	if _, ok := s.wsTickets.Consume(out.Ticket, "http://127.0.0.1:8372"); ok {
+		t.Fatal("consumed ticket accepted on replay")
+	}
+	// Fresh ticket succeeds once for matching origin and then fails on replay.
+	rec2 := doReq(s, http.MethodPost, "/api/ws-ticket", "127.0.0.1:8372", "http://127.0.0.1:8372", nil)
+	out.Ticket = ""
+	_ = json.Unmarshal(rec2.Body.Bytes(), &out)
+	if access, ok := s.wsTickets.Consume(out.Ticket, "http://127.0.0.1:8372"); !ok || access != "same" {
+		t.Fatalf("fresh ticket consume failed: ok=%v access=%q", ok, access)
+	}
+	if _, ok := s.wsTickets.Consume(out.Ticket, "http://127.0.0.1:8372"); ok {
+		t.Fatal("fresh ticket replayed after consume")
+	}
+	// Plaintext non-loopback cloud URL must be rejected.
+	if _, ok := ValidateCloudURL("http://veratheon.com"); ok {
+		t.Fatal("non-loopback http cloud URL should be rejected")
+	}
+	if _, ok := ValidateCloudURL("https://veratheon.com"); !ok {
+		t.Fatal("https cloud URL should be accepted")
+	}
+}

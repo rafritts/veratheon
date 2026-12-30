@@ -22,25 +22,6 @@ import (
 	"github.com/rafritts/veratheon/internal/mux/peers"
 )
 
-func pidFile(dir string) string { return filepath.Join(dir, "server.pid") }
-func logFile(dir string) string { return filepath.Join(dir, "server.log") }
-
-func readPID(dir string) int {
-	b, err := os.ReadFile(pidFile(dir))
-	if err != nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
-	return n
-}
-
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	return syscall.Kill(pid, 0) == nil
-}
-
 func cmdStart(args []string) error {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
 	defListen, defServe := defaultPorts()
@@ -52,9 +33,11 @@ func cmdStart(args []string) error {
 	if err := os.MkdirAll(*configDir, 0o700); err != nil {
 		return err
 	}
-	if pid := readPID(*configDir); pidAlive(pid) {
+	if pid := readPID(*configDir); isVeratheonPID(pid) {
 		fmt.Printf("Veratheon is already running (pid %d).\n", pid)
 		return nil
+	} else if pid > 0 {
+		_ = os.Remove(pidFile(*configDir))
 	}
 	if probeRunning(*port) {
 		fmt.Printf("Veratheon is already listening on http://127.0.0.1:%d.\n", *port)
@@ -85,6 +68,7 @@ func cmdStart(args []string) error {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {
+				_ = os.Remove(pidFile(*configDir))
 				if err := runQuick(5*time.Second, "launchctl", "load", "-w", plist); err != nil {
 					return fmt.Errorf("launchctl load failed: %w", err)
 				}
@@ -98,6 +82,7 @@ func cmdStart(args []string) error {
 		if runtime.GOOS == "linux" && systemdUserActive() {
 			unit := systemdUnitPath()
 			if _, err := os.Stat(unit); err == nil {
+				_ = os.Remove(pidFile(*configDir))
 				_ = runQuick(3*time.Second, "systemctl", "--user", "reset-failed", "veratheon.service")
 				if err := runQuick(5*time.Second, "systemctl", "--user", "restart", "veratheon.service"); err != nil {
 					return fmt.Errorf("systemctl start failed: %w", err)
@@ -315,7 +300,7 @@ func cmdStop(args []string) error {
 		}
 	}
 	pid := readPID(*configDir)
-	if !pidAlive(pid) {
+	if !isVeratheonPID(pid) {
 		_ = os.Remove(pidFile(*configDir))
 		if stoppedService {
 			// launchctl unload returns asynchronously while the server finishes Close().

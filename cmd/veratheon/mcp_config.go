@@ -169,10 +169,48 @@ func formatCodexSection(bin string, mcpArgs []string) string {
 	return fmt.Sprintf("[mcp_servers.veratheon]\ncommand = %s\nargs = [%s]\n", strconv.Quote(bin), strings.Join(quoted, ", "))
 }
 
+func stripTOMLComment(line string) string {
+	inSingle := false
+	inDouble := false
+	escaped := false
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if inDouble {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+				continue
+			}
+			if c == '"' {
+				inDouble = false
+			}
+			continue
+		}
+		if inSingle {
+			if c == '\'' {
+				inSingle = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inDouble = true
+		case '\'':
+			inSingle = true
+		case '#':
+			return line[:i]
+		}
+	}
+	return line
+}
+
 func findTOMLSection(lines []string, header string) (start, end int) {
 	start = -1
 	for i, line := range lines {
-		trim := strings.TrimSpace(line)
+		trim := strings.TrimSpace(stripTOMLComment(line))
 		if start < 0 {
 			if trim == header {
 				start = i

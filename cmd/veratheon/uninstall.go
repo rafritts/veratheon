@@ -27,13 +27,16 @@ func cmdUninstall(args []string) error {
 		return err
 	}
 
+	defaultDir := isDefaultConfigDir(*configDir)
 	_, servePort := defaultPorts()
 	fmt.Println("This will uninstall Veratheon from this machine:")
-	fmt.Println("  - Stop the Veratheon server and menu bar / tray app")
-	fmt.Println("  - Remove launchd / systemd service units")
-	fmt.Printf("  - Turn off Tailscale Serve on HTTPS port %d\n", servePort)
+	fmt.Println("  - Stop the Veratheon server")
+	if defaultDir {
+		fmt.Println("  - Stop menu bar / tray app and remove launchd / systemd service units")
+		fmt.Printf("  - Turn off Tailscale Serve on HTTPS port %d\n", servePort)
+		fmt.Println("  - Remove Veratheon MCP entries from local coding agents")
+	}
 	fmt.Println("  - Unlink this machine from Veratheon Cloud (if linked)")
-	fmt.Println("  - Remove Veratheon MCP entries from local coding agents")
 	if !*keepBins {
 		fmt.Println("  - Delete veratheon and veratheon-tray binaries")
 	}
@@ -55,11 +58,13 @@ func cmdUninstall(args []string) error {
 		}
 	}
 
-	// 1. Stop tray & remove tray autostart.
-	if bin := findTrayBinary(); bin != "" {
-		_ = cmdTray([]string{"off"})
+	// 1. Stop tray & remove tray autostart (default config dir only).
+	if defaultDir {
+		if bin := findTrayBinary(); bin != "" {
+			_ = cmdTray([]string{"off"})
+		}
+		removeTrayAutostart()
 	}
-	removeTrayAutostart()
 
 	// 2. Unlink from Veratheon Cloud if linked.
 	if _, linked := app.LoadCloudConfig(*configDir); linked {
@@ -68,20 +73,23 @@ func cmdUninstall(args []string) error {
 		}
 	}
 
-	// 3. Remove MCP registrations from local coding agents.
-	_ = cmdMCP([]string{"remove"})
+	// 3. Remove MCP registrations from local coding agents (default config dir only).
+	if defaultDir {
+		_ = cmdMCP([]string{"remove"})
+	}
 
 	// 4. Stop server and remove service units.
 	_ = cmdStop([]string{"--config-dir", *configDir})
-	removeServiceUnits()
-
-	// 5. Turn off Tailscale Serve on Veratheon's HTTPS port only.
-	if ts := peers.FindTailscale(); ts != "" {
-		_ = runQuick(8*time.Second, ts, "serve", "--https="+strconv.Itoa(servePort), "off")
+	if defaultDir {
+		removeServiceUnits()
+		// 5. Turn off Tailscale Serve on Veratheon's HTTPS port only.
+		if ts := peers.FindTailscale(); ts != "" {
+			_ = runQuick(8*time.Second, ts, "serve", "--https="+strconv.Itoa(servePort), "off")
+		}
 	}
 
 	// 6. Remove binaries.
-	if !*keepBins {
+	if defaultDir && !*keepBins {
 		removeInstalledBinaries()
 	}
 
@@ -178,13 +186,34 @@ func removeInstalledBinaries() {
 	}
 }
 
+func isDefaultConfigDir(dir string) bool {
+	a, err1 := filepath.Abs(strings.TrimSpace(dir))
+	b, err2 := filepath.Abs(hostcfg.DefaultConfigDir())
+	if err1 != nil || err2 != nil {
+		return filepath.Clean(dir) == filepath.Clean(hostcfg.DefaultConfigDir())
+	}
+	return filepath.Clean(a) == filepath.Clean(b)
+}
+
 func removeConfigDir(dir string) error {
-	clean := filepath.Clean(strings.TrimSpace(dir))
+	raw := strings.TrimSpace(dir)
+	if raw == "" {
+		return fmt.Errorf("refusing to delete empty path")
+	}
+	abs, err := filepath.Abs(raw)
+	if err != nil {
+		return fmt.Errorf("resolve path %q: %w", dir, err)
+	}
+	clean := filepath.Clean(abs)
 	if clean == "" || clean == "/" || clean == "." {
 		return fmt.Errorf("refusing to delete unsafe path %q", dir)
 	}
-	if home, err := os.UserHomeDir(); err == nil && filepath.Clean(home) == clean {
-		return fmt.Errorf("refusing to delete home directory %q", dir)
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		homeClean := filepath.Clean(home)
+		sep := string(filepath.Separator)
+		if clean == homeClean || strings.HasPrefix(homeClean+sep, clean+sep) {
+			return fmt.Errorf("refusing to delete home or ancestor directory %q", dir)
+		}
 	}
 	return os.RemoveAll(clean)
 }

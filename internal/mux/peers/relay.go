@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
@@ -177,8 +178,91 @@ func RelayHTTP(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest, o
 	_, _ = io.Copy(w, resp.Body)
 }
 
+const maxRelayUpgrades = 64
+
+// RelayTracker caps concurrent hijacked WebSocket relays and closes them on shutdown.
+type RelayTracker struct {
+	mu     sync.Mutex
+	closed bool
+	active int
+	conns  map[net.Conn]struct{}
+}
+
+// NewRelayTracker creates a bounded tracker for peer WebSocket relays.
+func NewRelayTracker() *RelayTracker {
+	return &RelayTracker{conns: map[net.Conn]struct{}{}}
+}
+
+func (rt *RelayTracker) tryAcquire() bool {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.closed || rt.active >= maxRelayUpgrades {
+		return false
+	}
+	rt.active++
+	return true
+}
+
+func (rt *RelayTracker) release() {
+	rt.mu.Lock()
+	if rt.active > 0 {
+		rt.active--
+	}
+	rt.mu.Unlock()
+}
+
+func (rt *RelayTracker) track(c net.Conn) bool {
+	rt.mu.Lock()
+	if rt.closed {
+		rt.mu.Unlock()
+		_ = c.Close()
+		return false
+	}
+	rt.conns[c] = struct{}{}
+	rt.mu.Unlock()
+	return true
+}
+
+func (rt *RelayTracker) untrack(c net.Conn) {
+	rt.mu.Lock()
+	delete(rt.conns, c)
+	rt.mu.Unlock()
+}
+
+// Close terminates all active hijacked relay connections and rejects new ones.
+func (rt *RelayTracker) Close() {
+	rt.mu.Lock()
+	rt.closed = true
+	conns := make([]net.Conn, 0, len(rt.conns))
+	for c := range rt.conns {
+		conns = append(conns, c)
+	}
+	rt.conns = map[net.Conn]struct{}{}
+	rt.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}
+
+// Upgrade hijacks a WebSocket upgrade request and tunnels it transparently to peer,
+// bounded and tracked by rt.
+func (rt *RelayTracker) Upgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest, origin string) {
+	relayUpgrade(rt, w, r, peer, rest, origin)
+}
+
 // RelayUpgrade hijacks a WebSocket upgrade request and tunnels it transparently to peer.
 func RelayUpgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest, origin string) {
+	relayUpgrade(nil, w, r, peer, rest, origin)
+}
+
+func relayUpgrade(rt *RelayTracker, w http.ResponseWriter, r *http.Request, peer RelayTarget, rest, origin string) {
+	if rt != nil {
+		if !rt.tryAcquire() {
+			http.Error(w, "Too many open relay connections", http.StatusTooManyRequests)
+			return
+		}
+		defer rt.release()
+	}
 	u, err := url.Parse(peer.Origin)
 	if err != nil {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
@@ -255,6 +339,19 @@ func RelayUpgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest
 		_ = upConn.Close()
 		return
 	}
+	if rt != nil {
+		if !rt.track(upConn) || !rt.track(clientConn) {
+			rt.untrack(upConn)
+			rt.untrack(clientConn)
+			_ = upConn.Close()
+			_ = clientConn.Close()
+			return
+		}
+		defer func() {
+			rt.untrack(upConn)
+			rt.untrack(clientConn)
+		}()
+	}
 
 	var respBuf strings.Builder
 	respBuf.WriteString("HTTP/1.1 101 Switching Protocols\r\n")
@@ -295,9 +392,18 @@ func RelayUpgrade(w http.ResponseWriter, r *http.Request, peer RelayTarget, rest
 		_, _ = io.Copy(upConn, clientConn)
 		done <- struct{}{}
 	}()
-	<-done
+	gotOne := false
+	select {
+	case <-done:
+		gotOne = true
+	case <-r.Context().Done():
+	}
 	_ = clientConn.Close()
 	_ = upConn.Close()
+	if !gotOne {
+		<-done
+	}
+	<-done
 }
 
 func writeRelayJSON(w http.ResponseWriter, status int, v any) {

@@ -67,10 +67,11 @@ func ReadAgentFile(configDir string) (AgentCred, error) {
 
 // Caller holds the resolved identity of an MCP request (multiplexer session).
 type Caller struct {
-	Session string
-	Tmux    string
-	Pane    string
-	Client  string
+	Session      string
+	SessionToken string
+	Tmux         string
+	Pane         string
+	Client       string
 }
 
 // ResolveCaller validates bearer authentication and extracts session context.
@@ -82,10 +83,11 @@ func ResolveCaller(h http.Header, hostToken string) (Caller, error) {
 	}
 
 	c := Caller{
-		Session: strings.TrimSpace(h.Get("X-Veratheon-Session")),
-		Tmux:    strings.TrimSpace(h.Get("X-Veratheon-Tmux")),
-		Pane:    strings.TrimSpace(h.Get("X-Veratheon-Pane")),
-		Client:  strings.TrimSpace(h.Get("X-Veratheon-Client")),
+		Session:      strings.TrimSpace(h.Get("X-Veratheon-Session")),
+		SessionToken: strings.TrimSpace(h.Get("X-Veratheon-Session-Token")),
+		Tmux:         strings.TrimSpace(h.Get("X-Veratheon-Tmux")),
+		Pane:         strings.TrimSpace(h.Get("X-Veratheon-Pane")),
+		Client:       strings.TrimSpace(h.Get("X-Veratheon-Client")),
 	}
 
 	hostOK := hostToken != "" && bearer != "" && subtle.ConstantTimeCompare([]byte(bearer), []byte(hostToken)) == 1
@@ -101,4 +103,9 @@ func ResolveCaller(h http.Header, hostToken string) (Caller, error) {
 // EnvSession returns VERATHEON_SESSION.
 func EnvSession() string {
 	return os.Getenv("VERATHEON_SESSION")
+}
+
+// EnvSessionToken returns VERATHEON_SESSION_TOKEN.
+func EnvSessionToken() string {
+	return os.Getenv("VERATHEON_SESSION_TOKEN")
 }

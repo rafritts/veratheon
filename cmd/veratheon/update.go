@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/mux/hostcfg"
@@ -72,15 +73,20 @@ func cmdUpdate(args []string) error {
 	if *noRestart {
 		return nil
 	}
+	defListen, _ := defaultPorts()
 	port := readAgentPort(*configDir)
 	if port <= 0 {
-		port, _ = defaultPorts()
+		port = defListen
 	}
-	if !probeRunning(port) && !pidAlive(readPID(*configDir)) {
+	if !probeRunning(port) && !isVeratheonPID(readPID(*configDir)) {
 		return nil
 	}
 	fmt.Println("Restarting running Veratheon server...")
-	cmd := exec.Command(res.TargetBin, "restart", "--config-dir", *configDir)
+	restartArgs := []string{"restart", "--config-dir", *configDir}
+	if port != defListen {
+		restartArgs = append(restartArgs, "--port", strconv.Itoa(port))
+	}
+	cmd := exec.Command(res.TargetBin, restartArgs...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()

@@ -9,11 +9,12 @@ import (
 )
 
 const (
-	quietDuration = 5 * time.Second
-	minWork       = 8 * time.Second
-	inputGrace    = 2 * time.Second
-	syncEvery     = 3 * time.Second
-	visibleTTL    = 45 * time.Second
+	quietDuration  = 5 * time.Second
+	minWork        = 8 * time.Second
+	inputGrace     = 2 * time.Second
+	notifyCooldown = time.Second
+	syncEvery      = 3 * time.Second
+	visibleTTL     = 45 * time.Second
 )
 
 // State is the public attention payload returned in session listings.
@@ -41,6 +42,7 @@ type sessWatch struct {
 	panes       map[string]*paneActivity
 	att         *State
 	lastInput   time.Time
+	lastNotify  time.Time
 	bellPending bool
 }
 

@@ -61,6 +61,14 @@ func Install(ctx context.Context, opts InstallOptions) (*InstallResult, error) {
 		if err != nil {
 			return nil, err
 		}
+		if !opts.Force && opts.CurrentVersion != "" && CompareVersions(opts.CurrentVersion, tag) >= 0 {
+			return &InstallResult{
+				FromVersion: opts.CurrentVersion,
+				ToVersion:   tag,
+				TargetBin:   targetBin,
+				Installed:   false,
+			}, nil
+		}
 	} else {
 		chk, cerr := Check(ctx, CheckOptions{
 			CurrentVersion:  opts.CurrentVersion,
@@ -141,6 +149,9 @@ func Install(ctx context.Context, opts InstallOptions) (*InstallResult, error) {
 			return nil, obs.E(obs.Internal, fmt.Sprintf("downloaded binary failed version check: %s", strings.TrimSpace(string(out))), verr)
 		}
 		verifiedVer = strings.TrimSpace(string(out))
+		if !strings.Contains(verifiedVer, tag) {
+			return nil, obs.E(obs.Internal, fmt.Sprintf("downloaded binary reported %q instead of expected %s", verifiedVer, tag), nil)
+		}
 	}
 
 	if err := atomicInstall(stagedBin, targetBin); err != nil {

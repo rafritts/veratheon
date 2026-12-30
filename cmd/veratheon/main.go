@@ -125,6 +125,15 @@ func cmdServe(args []string) error {
 		}
 	}
 
+	lockF, err := acquireServerLock(*configDir)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = syscall.Flock(int(lockF.Fd()), syscall.LOCK_UN)
+		_ = lockF.Close()
+	}()
+
 	servePort := resolveServePort(*port, *peerPort)
 	srv, err := app.New(app.Config{
 		ConfigDir:     *configDir,

@@ -28,7 +28,7 @@ const (
 	maxBinaryBytes        = 80 << 20
 )
 
-var versionTagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.]+)?$`)
+var versionTagRe = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
 
 // CheckResult reports whether a newer official GitHub Release is available.
 type CheckResult struct {
@@ -207,10 +207,29 @@ func ResolveTargetBin() string {
 	return ""
 }
 
+func allowedReleaseRedirectHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "github.com" || h == "api.github.com" ||
+		strings.HasSuffix(h, ".githubusercontent.com") ||
+		strings.HasSuffix(h, ".github.com")
+}
+
 func newSecureClient(timeout time.Duration) *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-	return &http.Client{Transport: tr, Timeout: timeout}
+	return &http.Client{
+		Transport: tr,
+		Timeout:   timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 6 {
+				return obs.E(obs.Internal, "too many redirects", nil)
+			}
+			if !strings.EqualFold(req.URL.Scheme, "https") || !allowedReleaseRedirectHost(req.URL.Hostname()) {
+				return obs.E(obs.BadRequest, fmt.Sprintf("refused redirect to untrusted host %q", req.URL.Host), nil)
+			}
+			return nil
+		},
+	}
 }
 
 func checkWritableDir(targetBin string) (bool, string) {

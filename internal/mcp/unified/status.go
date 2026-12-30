@@ -2,6 +2,7 @@ package unified
 
 import (
 	"context"
+	"crypto/subtle"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -29,7 +30,8 @@ var (
 
 type sessInfo struct {
 	sessions.Session
-	Key string
+	Key      string
+	Verified bool
 }
 
 func (s *Server) listSessionsWithKeys(ctx context.Context) ([]sessInfo, error) {
@@ -50,11 +52,27 @@ func (s *Server) listSessionsWithKeys(ctx context.Context) ([]sessInfo, error) {
 	return out, nil
 }
 
+func (s *Server) verifyCallerSession(ctx context.Context, c Caller, sess *sessInfo) *sessInfo {
+	if sess == nil || c.SessionToken == "" {
+		return sess
+	}
+	secrets, err := s.app.Sessions().SessionSecrets(ctx)
+	if err == nil {
+		if want := secrets[sess.ID]; want != "" && len(want) == len(c.SessionToken) &&
+			subtle.ConstantTimeCompare([]byte(c.SessionToken), []byte(want)) == 1 {
+			cp := *sess
+			cp.Verified = true
+			return &cp
+		}
+	}
+	return sess
+}
+
 func (s *Server) callerSession(ctx context.Context, c Caller, list []sessInfo) (*sessInfo, error) {
 	if c.Session != "" {
 		for i := range list {
 			if list[i].Key == c.Session {
-				return &list[i], nil
+				return s.verifyCallerSession(ctx, c, &list[i]), nil
 			}
 		}
 		shown := "?"
@@ -69,7 +87,7 @@ func (s *Server) callerSession(ctx context.Context, c Caller, list []sessInfo) (
 			if err == nil && len(rows) > 0 && len(rows[0]) == 3 && rows[0][0] == m[1] && rows[0][1] == m[2] {
 				for i := range list {
 					if list[i].ID == rows[0][2] {
-						return &list[i], nil
+						return s.verifyCallerSession(ctx, c, &list[i]), nil
 					}
 				}
 			}
@@ -256,7 +274,7 @@ func (s *Server) statusBlock(ctx context.Context, sess *sessInfo, list []sessInf
 		out = append(out, pad("session")+sess.Name+"  "+sess.Path+agTxt)
 		if sess.Attention != nil {
 			said := ""
-			if sess.Attention.By == "agent" || hub.Terminals() || (own != nil && own.ID == sess.ID) {
+			if sess.Attention.By == "agent" || hub.Terminals() || (own != nil && own.Verified && own.ID == sess.ID) {
 				said = sess.Attention.Text
 			}
 			if said == "" {

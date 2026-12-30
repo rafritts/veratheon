@@ -100,6 +100,11 @@ func (s *Server) handleDevice(ctx context.Context, c Caller, op string, args map
 			}
 			return "", false, obs.E(obs.BadRequest, fmt.Sprintf("device op=%s is for the session this agent runs in, and this agent is not in an identified session.", op), nil)
 		}
+		if !own.Verified {
+			if err := s.requireTerminalWriteGrant(fmt.Sprintf("device op=%s without a verified session token", op), "changed"); err != nil {
+				return "", false, err
+			}
+		}
 		if op == "clear" {
 			s.app.Hub().SetKeys(sess.ID, nil)
 			s.app.Hub().Broadcast(sess.ID, "note", map[string]any{}, byMap(who, "removed its keys from the key bar"))

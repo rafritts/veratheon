@@ -5,6 +5,7 @@ package sessions
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -152,6 +153,13 @@ func NewSessionKey() string {
 	return string(b)
 }
 
+// NewSessionSecret generates a 32-character random capability token for a session.
+func NewSessionSecret() string {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
 // InvalidateCache clears the short-lived session list cache.
 func (s *Store) InvalidateCache() {
 	s.cacheMu.Lock()
@@ -230,6 +238,21 @@ func (s *Store) SessionKeys(ctx context.Context) (map[string]string, error) {
 	return keys, nil
 }
 
+// SessionSecrets returns tmux session ID -> per-session secret token (never listed publicly).
+func (s *Store) SessionSecrets(ctx context.Context) (map[string]string, error) {
+	rows, err := s.Owned(ctx, "@veratheon_secret")
+	if err != nil {
+		return nil, err
+	}
+	secrets := make(map[string]string, len(rows))
+	for _, r := range rows {
+		if len(r) > 1 && len(r[1]) >= 24 {
+			secrets[r[0]] = r[1]
+		}
+	}
+	return secrets, nil
+}
+
 // CleanTitle strips spinner/status glyphs and suppresses default host/path/agent titles.
 func CleanTitle(raw, hostShort string, ag *agents.Agent) *string {
 	trimmed := strings.TrimSpace(raw)
@@ -283,12 +306,15 @@ func (s *Store) Create(ctx context.Context, in CreateInput) (Created, error) {
 		sname = fmt.Sprintf("veratheon-new-%x", rb)
 	}
 	key := NewSessionKey()
+	secret := NewSessionSecret()
 	args := []string{
 		"new-session", "-d", "-P", "-F", tmux.FieldsFormat([]string{"session_id", "session_name"}),
 		"-e", "VERATHEON_SESSION=" + key,
+		"-e", "VERATHEON_SESSION_TOKEN=" + secret,
 		"-s", sname, "-c", dir,
 		";", "set-option", "-t", "=" + sname + ":", "@veratheon", s.tag,
 		";", "set-option", "-t", "=" + sname + ":", "@veratheon_key", key,
+		";", "set-option", "-t", "=" + sname + ":", "@veratheon_secret", secret,
 	}
 	out, err := s.tmux.Run(ctx, args, tmux.RunOpts{StartsServer: true})
 	if err != nil {

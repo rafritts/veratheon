@@ -40,7 +40,10 @@ func cmdLink(args []string) error {
 		return err
 	}
 
-	base := strings.TrimRight(strings.TrimSpace(*cloudURL), "/")
+	base, ok := app.ValidateCloudURL(*cloudURL)
+	if !ok {
+		return fmt.Errorf("invalid cloud URL %q: must use https:// (or http:// on loopback)", *cloudURL)
+	}
 	h := hostcfg.LoadHost(*configDir)
 	client := &http.Client{
 		Timeout: 15 * time.Second,

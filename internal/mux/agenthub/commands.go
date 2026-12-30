@@ -178,15 +178,39 @@ func (h *Hub) NoteCaller(agent, session string) {
 		name = "An agent"
 	}
 	sess, _ := CleanText(session, 64, false)
+	now := time.Now()
+	nowMs := now.UnixMilli()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if len(h.callers) >= callersMax {
+		cutoff := now.Add(-callersWindow).UnixMilli()
+		for k, v := range h.callers {
+			if v.At < cutoff {
+				delete(h.callers, k)
+			}
+		}
+		for len(h.callers) >= callersMax*2 {
+			oldestKey := ""
+			var oldestAt int64
+			for k, v := range h.callers {
+				if oldestKey == "" || v.At < oldestAt {
+					oldestKey = k
+					oldestAt = v.At
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(h.callers, oldestKey)
+		}
+	}
 	c := h.callers[name]
 	if c == nil {
 		c = &CallerSummary{Agent: name}
 		h.callers[name] = c
 	}
 	c.Session = sess
-	c.At = time.Now().UnixMilli()
+	c.At = nowMs
 	c.Calls++
 }
 

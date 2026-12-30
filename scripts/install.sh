@@ -35,11 +35,17 @@ if [ -x "$ROOT/bin/veratheon-tray" ]; then
 fi
 echo "Installed $INSTALLED to $PREFIX"
 
+xml_escape() {
+  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e "s/'/\&apos;/g"
+}
+
 case "$(uname -s)" in
   Darwin)
     PLIST="$HOME/Library/LaunchAgents/com.veratheon.server.plist"
     mkdir -p "$(dirname "$PLIST")"
     install -d -m 700 "$HOME/.veratheon"
+    XML_PREFIX="$(xml_escape "$PREFIX")"
+    XML_HOME="$(xml_escape "$HOME")"
     cat >"$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -48,16 +54,17 @@ case "$(uname -s)" in
   <key>Label</key><string>com.veratheon.server</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$PREFIX/veratheon</string>
+    <string>$XML_PREFIX/veratheon</string>
     <string>serve</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/.veratheon/server.log</string>
-  <key>StandardErrorPath</key><string>$HOME/.veratheon/server.log</string>
+  <key>StandardOutPath</key><string>$XML_HOME/.veratheon/server.log</string>
+  <key>StandardErrorPath</key><string>$XML_HOME/.veratheon/server.log</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$PREFIX</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$XML_PREFIX</string>
+    <key>VERATHEON_SERVICE</key><string>launchd</string>
   </dict>
 </dict>
 </plist>
@@ -74,6 +81,7 @@ Description=Veratheon terminal multiplexer and MCP server
 After=network-online.target
 
 [Service]
+Environment=VERATHEON_SERVICE=systemd
 ExecStart="$PREFIX/veratheon" serve
 StandardOutput=append:$HOME/.veratheon/server.log
 StandardError=append:$HOME/.veratheon/server.log

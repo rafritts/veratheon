@@ -156,7 +156,7 @@ func (s *Server) isTailscaleOwner(login, clientIP string) (known bool, ok bool) 
 func (s *Server) checkTailscaleCaller(r *http.Request) (int, string) {
 	xff := strings.TrimSpace(strings.Join(r.Header.Values("X-Forwarded-For"), ","))
 	tsLogin := strings.TrimSpace(r.Header.Get("Tailscale-User-Login"))
-	if xff == "" && tsLogin == "" && (isLoopbackHost(r.Host) || s.cfg.HasFixed || len(s.cfg.ExtraHosts) > 0) {
+	if xff == "" && tsLogin == "" && (isLoopbackHost(r.Host) || s.cfg.HasFixed || s.hostNames.IsExtra(r.Host)) {
 		return 0, ""
 	}
 	clientIP := lastForwardedIP(xff)

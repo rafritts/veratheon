@@ -20,6 +20,7 @@ type Server struct {
 	version        string
 	feedbackURL    string
 	feedbackClient *http.Client
+	feedbackLimit  feedbackLimiter
 	coreServer     *mcp.Server
 	httpHand       http.Handler
 }

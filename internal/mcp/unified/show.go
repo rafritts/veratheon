@@ -44,7 +44,7 @@ func (s *Server) handleShow(ctx context.Context, c Caller, op string, args map[s
 	if err != nil {
 		return "", false, err
 	}
-	if op == "output" && strArg(args, "find") != "" && (own == nil || own.ID != sess.ID) {
+	if op == "output" && strArg(args, "find") != "" && (own == nil || !own.Verified || own.ID != sess.ID) {
 		if err := s.requireTerminalWriteGrant(fmt.Sprintf("show op=output find= in %s, another session than this agent's own,", sess.Name), "searched"); err != nil {
 			return "", false, err
 		}

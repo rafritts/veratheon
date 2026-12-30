@@ -171,7 +171,7 @@ func (t *Tracker) onOutput(sw *sessWatch, pane string, data []byte) {
 	p := sw.panes[pane]
 	if p == nil {
 		p = &paneActivity{}
-		p.scanner = NewScanner(func(ev Event) { go t.onEvent(sw, pane, ev) })
+		p.scanner = NewScanner(func(ev Event) { t.scheduleEvent(sw, pane, ev) })
 		sw.panes[pane] = p
 	}
 	now := time.Now()
@@ -249,32 +249,42 @@ func (t *Tracker) quietCheck(sw *sessWatch, pane string) {
 	t.raise(sw.sid, State{Kind: "idle", Agent: agent.Label, pane: pane})
 }
 
-func (t *Tracker) onEvent(sw *sessWatch, pane string, ev Event) {
+func (t *Tracker) scheduleEvent(sw *sessWatch, pane string, ev Event) {
 	t.mu.Lock()
-	if t.viewedLocked(sw.sid) {
+	if t.stopped || t.sessions[sw.sid] != sw || t.viewedLocked(sw.sid) {
 		t.mu.Unlock()
 		return
 	}
 	if ev.Kind == "bell" {
-		if time.Since(sw.lastInput) < inputGrace || sw.bellPending {
+		if time.Since(sw.lastInput) < inputGrace || sw.bellPending || sw.att != nil {
 			t.mu.Unlock()
 			return
 		}
 		sw.bellPending = true
 		t.mu.Unlock()
-		defer func() {
-			t.mu.Lock()
-			sw.bellPending = false
-			t.mu.Unlock()
-		}()
-		if time.Since(t.clientInput(sw.sid)) < inputGrace+time.Second {
-			return
-		}
-		t.raise(sw.sid, State{Kind: "bell", pane: pane})
+		go t.handleBell(sw, pane)
 		return
 	}
+	now := time.Now()
+	if !sw.lastNotify.IsZero() && now.Sub(sw.lastNotify) < notifyCooldown {
+		t.mu.Unlock()
+		return
+	}
+	sw.lastNotify = now
 	t.mu.Unlock()
 	t.raise(sw.sid, State{Kind: "notify", Text: ev.Text, pane: pane})
+}
+
+func (t *Tracker) handleBell(sw *sessWatch, pane string) {
+	defer func() {
+		t.mu.Lock()
+		sw.bellPending = false
+		t.mu.Unlock()
+	}()
+	if time.Since(t.clientInput(sw.sid)) < inputGrace+time.Second {
+		return
+	}
+	t.raise(sw.sid, State{Kind: "bell", pane: pane})
 }
 
 func (t *Tracker) clientInput(sid string) time.Time {

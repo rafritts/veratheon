@@ -119,6 +119,23 @@ func TestUpsertAndRemoveCodexTOML(t *testing.T) {
 	if !strings.Contains(txt, "[mcp_servers.other]") {
 		t.Fatalf("other section lost after remove:\n%s", txt)
 	}
+
+	// Trailing comments on section headers must not cause the following section to be deleted.
+	commented := "[mcp_servers.veratheon] # managed\ncommand = \"/old/veratheon\"\nargs = [\"mcp\"]\n\n[mcp_servers.keep] # keep this section\ncommand = \"keep-me\"\n"
+	if err := os.WriteFile(path, []byte(commented), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed, err = removeCodexTOML(path)
+	if err != nil || !removed {
+		t.Fatalf("remove commented section: removed=%v err=%v", removed, err)
+	}
+	txt = mustRead(t, path)
+	if strings.Contains(txt, "/old/veratheon") {
+		t.Fatalf("veratheon section was not removed:\n%s", txt)
+	}
+	if !strings.Contains(txt, "[mcp_servers.keep]") || !strings.Contains(txt, `command = "keep-me"`) {
+		t.Fatalf("following commented section was clobbered:\n%s", txt)
+	}
 }
 
 func mustRead(t *testing.T, path string) string {

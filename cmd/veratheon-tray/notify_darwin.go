@@ -19,7 +19,6 @@ import "C"
 import (
 	"context"
 	"os/exec"
-	"strings"
 	"time"
 )
 
@@ -30,8 +29,10 @@ const notifySupported = true
 func notify(title, body string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	q := func(s string) string {
-		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
-	}
-	return exec.CommandContext(ctx, "osascript", "-e", "display notification "+q(body)+" with title "+q(title)).Run()
+	return exec.CommandContext(ctx, "osascript",
+		"-e", "on run argv",
+		"-e", "display notification (item 1 of argv) with title (item 2 of argv)",
+		"-e", "end run",
+		"--", body, title,
+	).Run()
 }

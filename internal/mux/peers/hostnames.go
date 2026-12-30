@@ -116,6 +116,12 @@ func (h *HostNames) known(host string) bool {
 	return h.tsNames[host]
 }
 
+// IsExtra reports whether header matches an explicitly configured Extra host.
+func (h *HostNames) IsExtra(header string) bool {
+	host := HostOnly(header)
+	return host != "" && h.extras[host]
+}
+
 func (h *HostNames) ask() <-chan struct{} {
 	h.mu.Lock()
 	if h.inflight != nil {

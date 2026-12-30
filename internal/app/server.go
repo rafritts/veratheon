@@ -4,15 +4,12 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -97,10 +94,13 @@ type Server struct {
 	wsMu      sync.Mutex
 	wsPending int
 	wsClients map[*wsClient]struct{}
+	wsTickets *wsTicketStore
+	relays    *peers.RelayTracker
 	viewMeta  map[*wsClient]RequestMeta
 	ctrlPIDs  map[int]bool
 	pushedSeq map[string]int
 	pushMu    sync.Mutex
+	pushQ     pushCoalescer
 
 	tsMu         sync.Mutex
 	tsIndex      map[string]tailnetNodeMeta
@@ -217,6 +217,8 @@ func New(cfg Config) (*Server, error) {
 		vendorFS:     vendorFS,
 		boundPort:    cfg.Port,
 		wsClients:    map[*wsClient]struct{}{},
+		wsTickets:    newWSTicketStore(),
+		relays:       peers.NewRelayTracker(),
 		viewMeta:     map[*wsClient]RequestMeta{},
 		ctrlPIDs:     map[int]bool{},
 		pushedSeq:    map[string]int{},
@@ -288,7 +290,7 @@ func New(cfg Config) (*Server, error) {
 	s.attention.OnChange(func() {
 		s.sessions.InvalidateCache()
 		s.broadcastAttention()
-		go s.announceAttention()
+		s.scheduleAnnounceAttention()
 	})
 	return s, nil
 }
@@ -453,6 +455,9 @@ func (s *Server) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	s.closeAllWS()
+	if s.relays != nil {
+		s.relays.Close()
+	}
 	if srv != nil {
 		_ = srv.Shutdown(ctx)
 	}
@@ -474,24 +479,4 @@ func (s *Server) selfOrigin() string {
 		return fmt.Sprintf("http://127.0.0.1:%d", s.Port())
 	}
 	return s.peers.TailnetOrigin()
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	b, _ := json.Marshal(v)
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	setSecHeaders(w.Header(), nil)
-	w.WriteHeader(status)
-	_, _ = w.Write(b)
-}
-
-func clampDim(raw string, def, max int) int {
-	n, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || n < 2 {
-		return def
-	}
-	if n > max {
-		return max
-	}
-	return n
 }
