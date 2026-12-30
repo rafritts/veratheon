@@ -211,15 +211,46 @@ export class Host {
     return this.origin + path;
   }
 
-  wsUrl(path) {
+  wsUrl(path, ticket = '') {
     const gw = this.relayHost || local;
     let full;
     if (this.origin && !this.relay) full = this.origin.replace(/^http/, 'ws') + path;
     else if (this.relay && !this.local && gw?.origin) full = gw.origin.replace(/^http/, 'ws') + `/peer/${encodeURIComponent(this.id)}${path}`;
     else full = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${this.url(path)}`;
-    const tok = this.authToken(this.relay);
-    if (tok) full += (full.includes('?') ? '&' : '?') + `token=${encodeURIComponent(tok)}`;
+    if (ticket) {
+      full += (full.includes('?') ? '&' : '?') + `ticket=${encodeURIComponent(ticket)}`;
+    } else if (ticket === null) {
+      const tok = this.authToken(this.relay);
+      if (tok) full += (full.includes('?') ? '&' : '?') + `token=${encodeURIComponent(tok)}`;
+    }
     return full;
+  }
+
+  // Request a single-use, 30s WebSocket ticket via header auth so the long-lived browser
+  // token stays out of WebSocket URLs. Falls back to ?token= (returns null) only for older
+  // hosts that return 404 on /api/ws-ticket.
+  async wsTicket() {
+    const tok = this.authToken(this.relay);
+    if (!tok) return '';
+    const target = (this.relay && !this.local) ? (this.relayHost || local) : this;
+    if (!target) return '';
+    if (target._noWSTicket) return null;
+    const init = {
+      method: 'POST',
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: target.authHeaders({}, false),
+    };
+    if (typeof AbortSignal.timeout === 'function') init.signal = AbortSignal.timeout(POLL_TIMEOUT_MS);
+    const r = await fetch(target.url('/api/ws-ticket', false), init);
+    if (r.status === 404) {
+      target._noWSTicket = true;
+      return null;
+    }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    if (!data?.ticket) throw new Error('Missing WebSocket ticket');
+    return data.ticket;
   }
 
   // fetch on this host. No credentials ever (the API uses none, and a peer refuses them);
@@ -335,12 +366,13 @@ function safeVerifyUrl(raw) {
   if (typeof raw !== 'string') return '';
   try {
     const u = new URL(raw);
-    if (!u.pathname.startsWith('/link')) return '';
+    if (u.username || u.password) return '';
+    if (u.pathname !== '/link') return '';
     const isLocal = /^(127(\.\d{1,3}){3}|localhost|\[::1\])$/.test(u.hostname);
     if (u.protocol === 'https:' && (u.hostname === 'veratheon.com' || u.hostname.endsWith('.veratheon.com') || u.origin === location.origin)) {
       return u.toString();
     }
-    if (u.protocol === 'http:' && isLocal) return u.toString();
+    if (u.protocol === 'http:' && isLocal && isLoopbackPage(location)) return u.toString();
   } catch {}
   return '';
 }

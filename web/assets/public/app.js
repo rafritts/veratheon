@@ -537,13 +537,15 @@ function clearSeedWatchdog() {
   seedWatchdog = 0;
 }
 
-function connect() {
+let wsOpening = false;
+
+async function connect() {
   clearTimeout(retryTimer);
   retryTimer = null;
   clearSeedWatchdog();
   const ref = sessionRef(currentKey);
   if (!ref) return;
-  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  if (wsOpening || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
   ended = null;
   hideNotice();
   const gen = ++wsGen;
@@ -553,8 +555,23 @@ function connect() {
   const claim = claimNext ? '&claim=hard' : '';
   claimNext = false;
   sizeOwner = true; // until the server says otherwise
+  setConn('connecting', retry ? 'reconnecting…' : '');
+  if (!seeded && retry > 0) startSwitchLoader('Reconnecting…', { immediate: true });
+  wsOpening = true;
+  let ticket = '';
+  try {
+    ticket = await ref.host.wsTicket();
+  } catch {
+    if (gen === wsGen) {
+      wsOpening = false;
+      scheduleReconnect(false);
+    }
+    return;
+  }
+  if (gen !== wsGen) return;
+  wsOpening = false;
   // Straight to the session's own host, wherever the page came from.
-  const sock = new WebSocket(ref.host.wsUrl(`/ws?s=${encodeURIComponent(ref.sid)}&cols=${want.cols}&rows=${want.rows}${sizing}${claim}`));
+  const sock = new WebSocket(ref.host.wsUrl(`/ws?s=${encodeURIComponent(ref.sid)}&cols=${want.cols}&rows=${want.rows}${sizing}${claim}`, ticket));
   sock.binaryType = 'arraybuffer';
   ws = sock;
   // A reconnect to the same session keeps the last report (a password prompt stays one).
@@ -562,8 +579,6 @@ function connect() {
   if (ttyKey !== currentKey) ttyPassword = false;
   ttyKey = currentKey;
   lastSentSize = `${want.cols}x${want.rows}`;
-  setConn('connecting', retry ? 'reconnecting…' : '');
-  if (!seeded && retry > 0) startSwitchLoader('Reconnecting…', { immediate: true });
   // If a socket hangs before delivering the initial seed (e.g. half-open mobile Tailscale
   // connection), close it so the normal reconnect loop recovers cleanly.
   let gotSeed = false;
@@ -669,6 +684,7 @@ function scheduleReconnect(wasOpen) {
 
 function disconnect() {
   wsGen++;
+  wsOpening = false;
   seeded = false;
   seedHold = false;
   pendingBytes = 0;
@@ -682,7 +698,7 @@ function disconnect() {
 
 function reconnectNow() {
   if (!currentKey || ended) return;
-  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  if (wsOpening || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
   retry = Math.max(retry, 1);
   connect();
 }
@@ -1697,7 +1713,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (palette.isOpen()) { palette.close({ refocus: true }); e.preventDefault(); e.stopPropagation(); return; }
-  if (termFind.isOpen() && !newSheetOpen() && !settingsOpen() && !textView.open && !menuOpen()) {
+  if (termFind.isOpen() && !newSheetOpen() && !settingsOpen() && !textView.open && !menuOpen() && !serverPageOpen() && $('#ask')?.hidden !== false) {
     termFind.close({ refocus: true }); e.preventDefault(); e.stopPropagation();
   }
 }, true);
@@ -1879,7 +1895,7 @@ $('#main').addEventListener('pointerdown', (e) => { if (!e.target.closest('#size
 
 // What floats over the terminal with buttons of its own: a tap there is not a tap on the
 // terminal, and its click must not be cancelled (BUG-0029).
-const OVER_TERM = '#notice, #jump-btn, #update-chip, #size-chip, #paste-chip, #reach-chip';
+const OVER_TERM = '#notice, #jump-btn, #update-chip, #size-chip, #paste-chip, #reach-chip, #find-bar';
 
 termWrap.addEventListener('touchstart', (e) => {
   stopMomentum();
@@ -1912,14 +1928,22 @@ termWrap.addEventListener('touchend', (e) => {
 }, { passive: false });
 termWrap.addEventListener('touchcancel', () => { touchStart = drag = null; });
 
+function openWebUrl(rawUrl, shown) {
+  const target = classifyLink(rawUrl);
+  if (!target || target.kind !== 'web') return false;
+  const go = () => window.open(target.url, '_blank', 'noopener,noreferrer');
+  const odd = siteMismatch(shown ? [shown] : [], target.url);
+  if (!odd) { go(); return true; }
+  showNotice(`This link says ${odd.shown} but goes to ${odd.real}.`,
+    [`Open ${odd.real}`, () => { hideNotice(); go(); }], ['Cancel', () => hideNotice()]);
+  return true;
+}
+
 function openLiveLinkAt(clientX, clientY) {
   const link = liveText.linkAtPoint(clientX, clientY, { anyPath: true });
   if (!link) return false;
   if (link.named) return openNamed(link.url || link.uri, link);
-  if (link.url) {
-    window.open(link.url, '_blank', 'noopener,noreferrer');
-    return true;
-  }
+  if (link.url) return openWebUrl(link.url, link.text || link.url);
   return !!(link.path && currentKey && filesPanel.openCandidate(currentKey, link));
 }
 
@@ -1936,10 +1960,7 @@ function openHistoryLink(target, clientX, clientY) {
     anyPath: true,
   });
   if (!link) return false;
-  if (link.url) {
-    window.open(link.url, '_blank', 'noopener,noreferrer');
-    return true;
-  }
+  if (link.url) return openWebUrl(link.url, link.text || link.url);
   // A file path: opens in the files panel (once the server says it exists).
   return !!(link.path && currentKey && filesPanel.openCandidate(currentKey, link));
 }
@@ -2513,7 +2534,13 @@ document.addEventListener('visibilitychange', () => {
       target = getHost(linkTargetId);
     }
     if (target) {
-      promptLinkHost(target.id);
+      ask({
+        title: `Link ${target.name}?`,
+        text: `Start linking ${target.name} to your Veratheon Cloud account?`,
+        ok: 'Link machine',
+        cancel: 'Cancel',
+        run: () => { promptLinkHost(target.id); },
+      });
     } else {
       ask({
         title: 'Machine not reachable',
@@ -2592,4 +2619,4 @@ document.addEventListener('visibilitychange', () => {
 })();
 
 // For debugging from the console (and the test harness).
-window.veratheon = { term, scrollback, screenSwitch, strip, get renderer() { return renderer; }, get ws() { return ws; }, get currentKey() { return currentKey; }, get placing() { return !!places?.holdingRoom; }, get mode() { return mode; }, get pendingBytes() { return pendingBytes; }, get line() { return line; }, ownerBusy, idleFor(ms) { ownerKeyAt = Date.now() - ms; } };
+window.veratheon = { term, scrollback, screenSwitch, strip, get renderer() { return renderer; }, get currentKey() { return currentKey; }, get placing() { return !!places?.holdingRoom; }, get mode() { return mode; }, get pendingBytes() { return pendingBytes; }, get line() { return line; }, ownerBusy, idleFor(ms) { ownerKeyAt = Date.now() - ms; } };

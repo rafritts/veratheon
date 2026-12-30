@@ -89,17 +89,27 @@ const HR = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const HEADING = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
 const LIST = /^( *)([-*+]|\d{1,9}[.)])(\s+|$)(.*)$/;
 const QUOTE = /^ {0,3}> ?(.*)$/;
-const TABLE_SEP = /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/;
+const TABLE_CELL_SEP = /^:?-+:?$/;
+const MAX_MD_DEPTH = 32;
+
+function isTableSep(line) {
+  const s = String(line || '').trim();
+  if (!s || !s.includes('-')) return false;
+  const trimmed = s.replace(/^\||\|$/g, '');
+  const cells = trimmed.split('|');
+  return cells.length > 0 && cells.every((c) => TABLE_CELL_SEP.test(c.trim()));
+}
 
 const splitRow = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
 
 // Markdown -> HTML. `lines` may also be passed by the block-quote and list recursion.
 export function renderMarkdown(src) {
   const lines = String(src).replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
-  return blocks(lines);
+  return blocks(lines, 0);
 }
 
-function blocks(lines) {
+function blocks(lines, depth = 0) {
+  if (depth >= MAX_MD_DEPTH) return `<p>${escapeHtml(lines.join('\n'))}</p>`;
   let out = '';
   let i = 0;
   const blank = (l) => !l || !l.trim();
@@ -132,16 +142,16 @@ function blocks(lines) {
     if (QUOTE.test(line)) {
       const body = [];
       while (i < lines.length && !blank(lines[i]) && (m = QUOTE.exec(lines[i]) || [null, lines[i]])) { body.push(m[1]); i++; }
-      out += `<blockquote>${blocks(body)}</blockquote>`;
+      out += `<blockquote>${blocks(body, depth + 1)}</blockquote>`;
       continue;
     }
     if ((m = LIST.exec(line)) && !HR.test(line)) {
-      const [html, next] = list(lines, i);
+      const [html, next] = list(lines, i, depth + 1);
       out += html;
       i = next;
       continue;
     }
-    if (line.includes('|') && TABLE_SEP.test(lines[i + 1] || '') && lines[i + 1].includes('-')) {
+    if (line.includes('|') && isTableSep(lines[i + 1])) {
       const head = splitRow(line);
       const aligns = splitRow(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : ''));
       const cell = (tag, c, k) => `<${tag}${aligns[k] ? ` style="text-align:${aligns[k]}"` : ''}>${inline(c)}</${tag}>`;
@@ -175,7 +185,7 @@ function blocks(lines) {
 }
 
 // A list starting at line i, with nested lists by indentation. Returns [html, next index].
-function list(lines, i) {
+function list(lines, i, depth = 0) {
   const first = LIST.exec(lines[i]);
   const indent = first[1].length;
   const ordered = /\d/.test(first[2]);
@@ -206,7 +216,7 @@ function list(lines, i) {
     const tm = /^\[([ xX])\]\s+/.exec(body[0]);
     if (tm) { task = `<input type="checkbox" disabled${tm[1] !== ' ' ? ' checked' : ''}> `; body[0] = body[0].slice(tm[0].length); }
     const nested = body.slice(1).some((l) => l.trim());
-    const inner = nested ? blocks(body) : inline(body[0]);
+    const inner = nested ? blocks(body, depth + 1) : inline(body[0]);
     // A single paragraph inside an item renders tight.
     html += `<li${task ? ' class="task"' : ''}>${task}${inner.replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</li>`;
     while (i < lines.length && !lines[i].trim() && LIST.exec(lines[i + 1] || '')?.[1].length === indent) i++;

@@ -26,6 +26,7 @@ import { KeyedList, crossfade, tick, enter, leave } from './flip.js';
 const POLL_FILE_MS = 2000;
 const POLL_CHANGES_MS = 5000;
 const HIGHLIGHT_MAX = 400 * 1024;      // larger files are shown without colours
+const UPLOAD_MAX = 50 * 1024 * 1024;   // matches server MaxUploadBytes
 const LINE_H = 20;                     // px, code view line height (matches the CSS)
 const CHECK_TTL_FOUND = 120_000;
 const CHECK_TTL_MISSING = 15_000;
@@ -37,7 +38,7 @@ const SAVED_HOLD_MS = 450;
 
 const PROSE = new Set(['md', 'markdown', 'mdx', 'txt', 'text', 'rst', 'adoc', 'org', '']);
 const MARKDOWN = new Set(['md', 'markdown', 'mdx']);
-const LANG = {
+const LANG = Object.assign(Object.create(null), {
   js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'javascript', ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'typescript',
   json: 'json', jsonc: 'json', json5: 'json', ipynb: 'json', py: 'python', pyi: 'python', sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'bash',
   go: 'go', rs: 'rust', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hh: 'cpp', hpp: 'cpp', java: 'java', kt: 'kotlin', kts: 'kotlin',
@@ -47,8 +48,9 @@ const LANG = {
   dart: 'dart', ex: 'elixir', exs: 'elixir', erl: 'erlang', hs: 'haskell', ml: 'ocaml', clj: 'clojure', el: 'lisp', vim: 'vim',
   cs: 'csharp', m: 'objectivec', mm: 'objectivec', scala: 'scala', jl: 'julia', graphql: 'graphql', gql: 'graphql', proto: 'protobuf',
   nix: 'nix', ps1: 'powershell', bat: 'dos', cmd: 'dos', cmake: 'cmake', gradle: 'gradle', mk: 'makefile', dockerfile: 'dockerfile',
-};
-const NAMES = { makefile: 'makefile', gnumakefile: 'makefile', dockerfile: 'dockerfile', containerfile: 'dockerfile', 'cmakelists.txt': 'cmake', gemfile: 'ruby', rakefile: 'ruby', '.bashrc': 'bash', '.zshrc': 'bash', '.profile': 'bash' };
+});
+const LANG_VALUES = new Set(Object.values(LANG));
+const NAMES = Object.assign(Object.create(null), { makefile: 'makefile', gnumakefile: 'makefile', dockerfile: 'dockerfile', containerfile: 'dockerfile', 'cmakelists.txt': 'cmake', gemfile: 'ruby', rakefile: 'ruby', '.bashrc': 'bash', '.zshrc': 'bash', '.profile': 'bash' });
 
 const extOf = (name) => { const n = name.toLowerCase(); const i = n.lastIndexOf('.'); return i > 0 ? n.slice(i + 1) : ''; };
 const langFor = (name) => NAMES[name.toLowerCase()] || LANG[extOf(name)] || null;
@@ -116,7 +118,16 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   const body = h('div', { class: 'files-body' });
   const note = h('div', { class: 'ftoast', role: 'status', hidden: true });
   const grab = h('div', { class: 'files-grab', 'aria-hidden': 'true' });
-  root.append(resize, grab, bar, tools, body, note);
+  const uploadInput = h('input', { type: 'file', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+  let uploadDir = '';
+  uploadInput.addEventListener('change', async () => {
+    const list = [...(uploadInput.files || [])];
+    const dir = uploadDir;
+    uploadInput.value = '';
+    if (!list.length || !dir) return;
+    await uploadFiles(dir, list);
+  });
+  root.append(resize, grab, bar, tools, body, note, uploadInput);
   // On a phone the panel is a sheet over the app, with a scrim behind it: it rises from the
   // bottom, drops back out faster, and can be dragged down by its bar (never by its body,
   // which scrolls and selects). Beside the terminal on a wide screen it has no motion of its
@@ -449,15 +460,9 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
   }
 
   function pickUpload(dir) {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.addEventListener('change', async () => {
-      const list = [...(input.files || [])];
-      if (!list.length) return;
-      await uploadFiles(dir, list);
-    });
-    input.click();
+    uploadDir = dir;
+    uploadInput.value = '';
+    uploadInput.click();
   }
 
   async function uploadFiles(dir, files) {
@@ -465,6 +470,10 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
     if (!sid) return;
     let uploaded = 0;
     for (const file of files) {
+      if (file.size > UPLOAD_MAX) {
+        toast(`Could not upload ${file.name}: exceeds ${fmtSize(UPLOAD_MAX)} limit`);
+        continue;
+      }
       const send = async (overwrite) => {
         const q = `?dir=${enc(dir)}&name=${enc(file.name)}${overwrite ? '&overwrite=1' : ''}`;
         const headers = { 'Content-Type': 'application/octet-stream', ...sessionHeaders(sid) };
@@ -949,6 +958,11 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
             if (gen !== st.gen || !img.isConnected) return;
             clearImgBlob();
             imgBlobUrl = URL.createObjectURL(blob);
+            img.onerror = () => {
+              clearImgBlob();
+              if (gen !== st.gen || !img.isConnected) return;
+              img.closest('.fimage')?.replaceWith(h('p', { class: 'fnote' }, 'Could not load image.'));
+            };
             img.src = imgBlobUrl;
             imageIn(img);
           })
@@ -964,8 +978,11 @@ export function createFilesPanel({ host, sessionUrl, sessionHeaders = () => ({})
       nodes.push(doc);
       // Code blocks get colours too (hljs escapes its input).
       for (const code of doc.querySelectorAll('pre code[data-lang]')) {
-        const lang = LANG[code.dataset.lang] || (Object.values(LANG).includes(code.dataset.lang) ? code.dataset.lang : null);
-        if (lang) highlight(code.textContent, lang).then((html) => { if (html != null && code.isConnected) { code.innerHTML = html; code.classList.add('hljs'); } });
+        const raw = code.dataset.lang || '';
+        const lang = LANG[raw] || (LANG_VALUES.has(raw) ? raw : null);
+        if (lang && code.textContent.length <= HIGHLIGHT_MAX) {
+          highlight(code.textContent, lang).then((html) => { if (html != null && code.isConnected) { code.innerHTML = html; code.classList.add('hljs'); } });
+        }
       }
     } else nodes.push(...drawCode(d.text, langFor(d.name), gen, pos));
     const draw = () => {

@@ -340,7 +340,7 @@ export async function promptLinkHost(hostId, btn = null) {
     stay: true,
     from: btn,
     run: () => {
-      window.open(res.verification_uri_complete, '_blank', 'noopener');
+      window.open(res.verification_uri_complete, '_blank', 'noopener,noreferrer');
     },
     after: () => { unwatch(); res.stopWatch?.(); },
   });

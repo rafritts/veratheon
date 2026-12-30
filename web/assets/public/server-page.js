@@ -542,7 +542,7 @@ function fillValue(node, v) {
   if (v == null) return;
   if (typeof v === 'string') { node.textContent = v; return; }
   for (const p of v) {
-    if (p.link) { const a = el('a', '', p.text); a.href = p.text; a.target = '_blank'; a.rel = 'noopener'; node.append(a); }
+    if (p.link) { const a = el('a', '', p.text); a.href = p.text; a.target = '_blank'; a.rel = 'noopener noreferrer'; node.append(a); }
     else node.append(p.code ? el('code', '', p.text) : document.createTextNode(p.text));
   }
 }
@@ -817,6 +817,3 @@ function drawLog() {
   }
   if (atBottom) pre.scrollTop = pre.scrollHeight;
 }
-
-// For the console and verification scripts.
-window.veratheonServerPage = { open: openServerPage, close: closeServerPage, get data() { return data; } };

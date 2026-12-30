@@ -17,11 +17,12 @@ const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'wh
 // --tmux-*): a terminal's black and white on dark, as tmux draws them there, and on light the
 // near-white black and near-black white tmux itself picks, so its default strip stays light
 // text on green. The colours are the terminal's.
-const THEME_GREYS = { black: 'var(--tmux-black)', white: 'var(--tmux-white)', lightgrey: 'var(--tmux-lightgrey)', darkgrey: 'var(--tmux-darkgrey)' };
+const THEME_GREYS = Object.assign(Object.create(null), { black: 'var(--tmux-black)', white: 'var(--tmux-white)', lightgrey: 'var(--tmux-lightgrey)', darkgrey: 'var(--tmux-darkgrey)' });
+const HEX_COLOUR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 function colour(v, theme) {
   if (!v || v === 'default' || v === 'terminal') return null;
-  if (v.startsWith('#')) return v;
+  if (v.startsWith('#')) return HEX_COLOUR.test(v) ? v : null;
   const lower = v.toLowerCase();
   if (lower.startsWith('theme') && THEME_GREYS[lower.slice(5)]) return THEME_GREYS[lower.slice(5)];
   let name = lower.replace(/^theme/, '');
@@ -40,13 +41,14 @@ function colour(v, theme) {
 
 // ---------------------------------------------------------------- styles (tmux style.c)
 
-const ATTRS = {
+const ATTRS = Object.assign(Object.create(null), {
   bright: 'bold', bold: 'bold', dim: 'dim', italics: 'italics', reverse: 'reverse',
   underscore: 'underscore', 'double-underscore': 'underscore', 'curly-underscore': 'underscore',
   'dotted-underscore': 'underscore', 'dashed-underscore': 'underscore',
   strikethrough: 'strikethrough', overline: 'overline', blink: 'blink', hidden: 'hidden',
-};
-const ALIGN = { left: 'left', centre: 'centre', right: 'right', 'absolute-centre': 'abs' };
+});
+const ALIGN = Object.assign(Object.create(null), { left: 'left', centre: 'centre', right: 'right', 'absolute-centre': 'abs' });
+const LIST_MODES = Object.assign(Object.create(null), { on: 'on', focus: 'focus', 'left-marker': 'left', 'right-marker': 'right' });
 
 const gcOf = (st) => ({ fg: st.fg, bg: st.bg, attrs: st.attrs });
 
@@ -54,7 +56,7 @@ const gcOf = (st) => ({ fg: st.fg, bg: st.bg, attrs: st.attrs });
 function parseStyle(st, spec, def) {
   const saved = { ...st, attrs: new Set(st.attrs) };
   const fail = () => { Object.assign(st, saved); return false; };
-  for (const tok of spec.split(/[ ,\n]+/).filter(Boolean)) {
+  for (const tok of spec.split(/[\s,]+/).filter(Boolean)) {
     const t = tok.toLowerCase();
     const eq = t.indexOf('=');
     const k = eq === -1 ? t : t.slice(0, eq);
@@ -66,7 +68,7 @@ function parseStyle(st, spec, def) {
     else if (t === 'pop-default') st.defaultType = 'pop';
     else if (t === 'nolist') st.list = 'off';
     else if (k === 'list') {
-      const l = { on: 'on', focus: 'focus', 'left-marker': 'left', 'right-marker': 'right' }[v.toLowerCase()];
+      const l = LIST_MODES[v.toLowerCase()];
       if (!l) return fail();
       st.list = l;
     } else if (t === 'norange') st.range = null;
@@ -335,7 +337,7 @@ function draw(root) {
     if (s.drawn === data) return;
     s.drawn = data;
     s.cols = -1;
-    root.style.background = root.style.color = '';
+    root.style.backgroundColor = root.style.color = '';
     root.replaceChildren();
     return;
   }
@@ -350,7 +352,7 @@ function draw(root) {
   // With no style of its own, tmux's default: bg=themegreen,fg=themeblack.
   const bg = colour(base.bg, theme) || colour('themegreen', theme);
   const fg = colour(base.fg, theme) || colour('themeblack', theme);
-  root.style.background = bg;
+  root.style.backgroundColor = bg;
   root.style.color = fg;
 
   const spans = [];
@@ -371,7 +373,7 @@ function draw(root) {
     let f = colour(c.gc.fg, theme), b = colour(c.gc.bg, theme);
     if (a.has('reverse')) [f, b] = [b || bg, f || fg];
     if (f) span.style.color = f;
-    if (b) span.style.background = b;
+    if (b) span.style.backgroundColor = b;
     if (a.has('bold')) span.style.fontWeight = 'var(--term-bold, 700)';
     if (a.has('dim')) span.style.opacity = '0.6';
     if (a.has('italics')) span.style.fontStyle = 'italic';

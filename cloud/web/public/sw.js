@@ -44,11 +44,21 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
+const KEY_RE = /^[A-Za-z0-9_-]{8,64}\/\$\d+$/;
+const APP_SLUG_RE = /^\/app\/[A-Za-z0-9_-]+$/;
+const isAppHostPath = (p) => typeof p === 'string' && APP_SLUG_RE.test(p) && p !== '/app/security';
+
 async function saveBasePath(path) {
-  if (typeof path !== 'string' || !/^\/app\/[A-Za-z0-9_-]+$/.test(path)) return;
+  if (!isAppHostPath(path)) return;
   try {
     const cache = await caches.open(META_CACHE);
     await cache.put(BASE_PATH_KEY, new Response(path, { headers: { 'Content-Type': 'text/plain' } }));
+  } catch {}
+}
+
+async function clearMetaCache() {
+  try {
+    await caches.delete(META_CACHE);
   } catch {}
 }
 
@@ -57,7 +67,7 @@ async function readBasePath() {
     const cache = await caches.open(META_CACHE);
     const res = await cache.match(BASE_PATH_KEY);
     const txt = res ? (await res.text()).trim() : '';
-    if (/^\/app\/[A-Za-z0-9_-]+$/.test(txt)) return txt;
+    if (isAppHostPath(txt)) return txt;
   } catch {}
   return '/app';
 }
@@ -68,6 +78,8 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('message', (e) => {
   if (e.data?.t === 'veratheon-base' && typeof e.data.path === 'string') {
     e.waitUntil(saveBasePath(e.data.path));
+  } else if (e.data?.t === 'veratheon-signout') {
+    e.waitUntil(clearMetaCache());
   }
 });
 
@@ -75,27 +87,26 @@ self.addEventListener('push', (e) => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch { m = {}; }
   const title = typeof m.title === 'string' && m.title ? m.title : 'Veratheon';
+  const key = typeof m.key === 'string' && KEY_RE.test(m.key) ? m.key : '';
   e.waitUntil(
     self.registration.showNotification(title, {
       body: typeof m.body === 'string' ? m.body : '',
       tag: typeof m.tag === 'string' ? m.tag : undefined,
       renotify: !!m.renotify && typeof m.tag === 'string',
       icon: '/icon-192.png',
-      data: {
-        key: typeof m.key === 'string' ? m.key : '',
-        url: typeof m.url === 'string' && m.url.startsWith('/?') ? m.url : '/',
-      },
+      data: { key },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const { key = '' } = e.notification.data || {};
+  const rawKey = e.notification.data?.key;
+  const key = typeof rawKey === 'string' && KEY_RE.test(rawKey) ? rawKey : '';
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const appWins = wins.filter((c) => {
-      try { return new URL(c.url).pathname.startsWith('/app/'); } catch { return false; }
+      try { return isAppHostPath(new URL(c.url).pathname); } catch { return false; }
     });
     const win =
       appWins.find((c) => c.focused) ||
@@ -109,13 +120,13 @@ self.addEventListener('notificationclick', (e) => {
       } catch {}
     }
     const base = await readBasePath();
-    const target = key && base.startsWith('/app/') ? `${base}?s=${encodeURIComponent(key)}` : base;
+    const target = key && isAppHostPath(base) ? `${base}?s=${encodeURIComponent(key)}` : base;
     await self.clients.openWindow(target);
   })());
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.mode !== 'navigate') return;
+  if (e.request.method !== 'GET' || e.request.mode !== 'navigate') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
   e.respondWith(
@@ -123,7 +134,14 @@ self.addEventListener('fetch', (e) => {
       () =>
         new Response(OFFLINE_HTML, {
           status: 503,
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'no-referrer',
+            'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+          },
         }),
     ),
   );
