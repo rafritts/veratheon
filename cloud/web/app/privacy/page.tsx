@@ -52,8 +52,8 @@ export default function PrivacyPage() {
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
               <li>
                 <strong className="text-[var(--text-strong)]">Account identity:</strong> your email address and sign-in
-                provider identifier (GitHub OAuth or email magic link), plus optional TOTP two-factor metadata and hashed
-                backup recovery codes.
+                provider identifier (GitHub OAuth, Google OAuth, or email/password), plus optional TOTP two-factor
+                metadata and hashed backup recovery codes.
               </li>
               <li>
                 <strong className="text-[var(--text-strong)]">Linked host directory:</strong> when you run{' '}

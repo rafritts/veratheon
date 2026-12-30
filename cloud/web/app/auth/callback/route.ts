@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     if (mfa.requiresChallenge) {
       return NextResponse.redirect(`${baseOrigin}/auth/mfa?next=${encodeURIComponent(safeNext)}`);
     }
-    if (!mfa.hasMfa && !(await isMfaPromptDismissed(user.id))) {
+    if (safeNext !== '/auth/reset' && !mfa.hasMfa && !(await isMfaPromptDismissed(user.id))) {
       return NextResponse.redirect(`${baseOrigin}/auth/mfa/setup?next=${encodeURIComponent(safeNext)}`);
     }
   }

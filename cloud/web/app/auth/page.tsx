@@ -37,11 +37,15 @@ export default async function AuthPage({
     redirect(safeNext);
   }
 
+  const googleEnabled = Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim(),
+  );
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <BrandHeader email={null} active="auth" />
       <main className="px-4">
-        <AuthForm nextPath={safeNext} initialError={safeError} />
+        <AuthForm nextPath={safeNext} initialError={safeError} googleEnabled={googleEnabled} />
       </main>
     </div>
   );

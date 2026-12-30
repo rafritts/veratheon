@@ -12,12 +12,43 @@ function GitHubIcon() {
   );
 }
 
-export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; initialError?: string }) {
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.64v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.01c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.95H1.3v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.3 14.28A7.2 7.2 0 0 1 4.92 12c0-.79.14-1.56.38-2.28v-3.1H1.3A12 12 0 0 0 0 12c0 1.94.46 3.77 1.3 5.38l4-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.62l4 3.1c.94-2.84 3.58-4.95 6.7-4.95Z"
+      />
+    </svg>
+  );
+}
+
+export function AuthForm({
+  nextPath,
+  initialError = '',
+  googleEnabled = false,
+}: {
+  nextPath: string;
+  initialError?: string;
+  googleEnabled?: boolean;
+}) {
   const router = useRouter();
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'github' | 'email' | null>(null);
+  const [busy, setBusy] = useState<'github' | 'google' | 'email' | null>(null);
   const [error, setError] = useState(initialError);
   const [notice, setNotice] = useState('');
 
@@ -41,6 +72,12 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
     }
   }
 
+  function onGoogle() {
+    setError('');
+    setBusy('google');
+    window.location.assign(`/auth/google?next=${encodeURIComponent(nextPath)}`);
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
@@ -48,6 +85,18 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
     setBusy('email');
     try {
       const supabase = createClient();
+      if (mode === 'forgot') {
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/auth/reset')}`,
+        });
+        if (resetErr) {
+          setError(resetErr.message);
+          return;
+        }
+        setNotice('If an account exists for that email, a password reset link has been sent.');
+        return;
+      }
+
       const res =
         mode === 'signin'
           ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
@@ -91,24 +140,44 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
       <div className="mb-5 flex items-center gap-2.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/mark.svg" alt="" width={24} height={16} className="brand-mark" />
-        <h1 className="text-base font-semibold text-[var(--text-strong)]">Sign in to Veratheon</h1>
+        <h1 className="text-base font-semibold text-[var(--text-strong)]">
+          {mode === 'forgot' ? 'Reset your password' : 'Sign in to Veratheon'}
+        </h1>
       </div>
 
-      <button
-        type="button"
-        onClick={onGitHub}
-        disabled={busy !== null}
-        className="flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-      >
-        <GitHubIcon />
-        <span>{busy === 'github' ? 'Redirecting to GitHub…' : 'Continue with GitHub'}</span>
-      </button>
+      {mode !== 'forgot' && (
+        <>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={onGitHub}
+              disabled={busy !== null}
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+            >
+              <GitHubIcon />
+              <span>{busy === 'github' ? 'Redirecting to GitHub…' : 'Continue with GitHub'}</span>
+            </button>
 
-      <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-[var(--faint)]">
-        <span className="h-px flex-1 bg-[var(--line)]" />
-        <span>or email</span>
-        <span className="h-px flex-1 bg-[var(--line)]" />
-      </div>
+            {googleEnabled && (
+              <button
+                type="button"
+                onClick={onGoogle}
+                disabled={busy !== null}
+                className="flex w-full items-center justify-center gap-2 rounded-md border border-[var(--line)] bg-[var(--panel-2)] px-4 py-2.5 text-sm font-semibold text-[var(--text-strong)] hover:border-[var(--accent)] disabled:opacity-50"
+              >
+                <GoogleIcon />
+                <span>{busy === 'google' ? 'Redirecting to Google…' : 'Continue with Google'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-wider text-[var(--faint)]">
+            <span className="h-px flex-1 bg-[var(--line)]" />
+            <span>or email</span>
+            <span className="h-px flex-1 bg-[var(--line)]" />
+          </div>
+        </>
+      )}
 
       <form onSubmit={onSubmit} className="space-y-3.5">
         <label className="block text-xs text-[var(--dim)]">
@@ -123,18 +192,35 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
           />
         </label>
 
-        <label className="block text-xs text-[var(--dim)]">
-          Password
-          <input
-            type="password"
-            required
-            minLength={8}
-            autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1.5 w-full rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
-          />
-        </label>
+        {mode !== 'forgot' && (
+          <label className="block text-xs text-[var(--dim)]">
+            <span className="flex items-center justify-between">
+              <span>Password</span>
+              {mode === 'signin' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('forgot');
+                    setError('');
+                    setNotice('');
+                  }}
+                  className="text-[11px] text-[var(--dim)] underline hover:text-[var(--text)]"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-md border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+        )}
 
         {error && (
           <p className="rounded-md border border-[var(--bad)]/40 bg-[var(--bad)]/10 px-3 py-2 text-xs text-[var(--bad)]">
@@ -153,18 +239,40 @@ export function AuthForm({ nextPath, initialError = '' }: { nextPath: string; in
           disabled={busy !== null}
           className="w-full rounded-md border border-[var(--line)] bg-[var(--panel-2)] px-4 py-2 text-sm font-medium text-[var(--text)] hover:border-[var(--accent)] disabled:opacity-50"
         >
-          {busy === 'email' ? 'Working…' : mode === 'signin' ? 'Sign in with email' : 'Create account with email'}
+          {busy === 'email'
+            ? 'Working…'
+            : mode === 'forgot'
+              ? 'Send reset link'
+              : mode === 'signin'
+                ? 'Sign in with email'
+                : 'Create account with email'}
         </button>
       </form>
 
       <div className="mt-4 text-center text-xs text-[var(--dim)]">
         {mode === 'signin' ? (
-          <button type="button" onClick={() => { setMode('signup'); setError(''); setNotice(''); }} className="underline hover:text-[var(--text)]">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signup');
+              setError('');
+              setNotice('');
+            }}
+            className="underline hover:text-[var(--text)]"
+          >
             Need an email account? Create one
           </button>
         ) : (
-          <button type="button" onClick={() => { setMode('signin'); setError(''); setNotice(''); }} className="underline hover:text-[var(--text)]">
-            Already have an email account? Sign in
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signin');
+              setError('');
+              setNotice('');
+            }}
+            className="underline hover:text-[var(--text)]"
+          >
+            Back to sign in
           </button>
         )}
       </div>
