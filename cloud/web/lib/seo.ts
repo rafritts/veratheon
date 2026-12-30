@@ -58,6 +58,7 @@ export function buildHomeJsonLd() {
         operatingSystem: 'macOS, Linux',
         softwareVersion: version,
         url: SITE_URL,
+        screenshot: `${SITE_URL}/screenshots/desktop.png`,
         downloadUrl: `${GITHUB_URL}/releases`,
         installUrl: `${SITE_URL}/install`,
         license: 'https://www.elastic.co/licensing/elastic-license',

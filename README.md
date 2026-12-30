@@ -4,7 +4,18 @@ Self-hosted, single-binary pure-Go **tmux web UI**, mobile terminal multiplexer,
 
 **[Website](https://veratheon.com)** · **[Documentation](https://veratheon.com/docs/getting-started)** · **[MCP Reference](https://veratheon.com/docs/mcp)** · **[Releases](https://github.com/rafritts/veratheon/releases)**
 
-- **Web & mobile tmux terminal (PWA)** backed by real `tmux 3.4+` control mode, live agent detection, attention cues, Web Push notifications, file/diff viewer & editor, pasted images, direct multi-host Tailscale peering, and automatic Tailscale HTTPS (`tailscale serve`).
+![Veratheon desktop web terminal multiplexer](cloud/web/public/screenshots/desktop.png)
+
+<details>
+<summary>More screenshots (Git diff &amp; file drawer, Mobile PWA)</summary>
+
+![Veratheon terminal with live git diff and file transfer](cloud/web/public/screenshots/desktop-diff.png)
+
+<img src="cloud/web/public/screenshots/mobile.png" alt="Veratheon mobile PWA" width="320" />
+
+</details>
+
+- **Web & mobile tmux terminal (PWA)** backed by real `tmux 3.4+` control mode, terminal search (`⌘F` / `Ctrl+Shift+F`), quick switcher (`⌘K` / `Ctrl+Shift+K`), live agent detection, attention cues, zero-knowledge Web Push notifications, file browser with upload/download/edit & git diffs, pasted images, direct multi-host Tailscale peering, and automatic Tailscale HTTPS (`tailscale serve`).
 - **Multiplexer MCP server** (`veratheon mcp` over stdio + `POST /mcp` over Streamable HTTP): 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `notify`, `ask`, `feedback`) with explicit terminal write Grants and ground-truth status blocks.
 - **Veratheon brand**: 3:2 five-slanted-stripe flag mark, `#101010` dark and `#F5F2EC` light grounds, flat stripe accents, WCAG AA verified across all UI surfaces, syntax tokens, and all 16 ANSI colors.
 
@@ -25,6 +36,7 @@ veratheon link       # optional: link this machine to veratheon.com
 veratheon mcp setup  # optional: connect Antigravity / Claude Code / Codex / Gemini
 veratheon tray on    # optional: macOS menu bar / Linux tray icon
 veratheon update     # self-update to the latest verified release (or click Update in the UI)
+veratheon uninstall  # cleanly stop services, undo Tailscale Serve, and remove binaries
 ```
 
 Verify SLSA build provenance on any installed release binary:

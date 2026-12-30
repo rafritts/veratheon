@@ -68,6 +68,44 @@ export default function HomePage() {
           </div>
         </div>
 
+        <section aria-label="Product screenshots" className="mt-12">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-stretch">
+            <figure className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/screenshots/desktop.png"
+                alt="Veratheon desktop web terminal multiplexer showing live tmux sessions, Tailscale status, and test output"
+                width={2560}
+                height={1520}
+                loading="eager"
+                className="block h-full w-full object-cover object-top"
+              />
+            </figure>
+            <figure className="mx-auto max-w-[260px] overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)] lg:mx-0 lg:max-w-none">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/screenshots/mobile.png"
+                alt="Veratheon mobile PWA showing a live tmux session with touch scroll and custom terminal key bar"
+                width={780}
+                height={1560}
+                loading="eager"
+                className="block h-full w-full object-cover object-top"
+              />
+            </figure>
+          </div>
+          <figure className="mt-4 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/screenshots/desktop-diff.png"
+              alt="Veratheon side-by-side tmux terminal with live git diff viewer, file download, and inline editor"
+              width={2560}
+              height={1520}
+              loading="lazy"
+              className="block w-full"
+            />
+          </figure>
+        </section>
+
         <section
           aria-labelledby="install-heading"
           className="mt-12 rounded-xl border border-[var(--line)] bg-[var(--panel)] p-5"
@@ -227,6 +265,14 @@ export default function HomePage() {
           >
             Releases
           </a>
+          <span aria-hidden="true">·</span>
+          <Link href="/privacy" className="hover:text-[var(--dim)]">
+            Privacy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terms" className="hover:text-[var(--dim)]">
+            Terms
+          </Link>
           <span aria-hidden="true">·</span>
           <a href="/llms.txt" className="font-mono hover:text-[var(--dim)]">
             llms.txt
