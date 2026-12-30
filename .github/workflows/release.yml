@@ -23,25 +23,34 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
-      - name: Verify tag matches VERSION
+      - name: Verify tag matches VERSION and cloud/web/package.json
         env:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          WANT="v$(tr -d '[:space:]' < VERSION)"
+          VER="$(tr -d '[:space:]' < VERSION)"
+          WANT="v${VER}"
           if [ "$TAG" != "$WANT" ]; then
             echo "error: tag '$TAG' does not match VERSION '$WANT'" >&2
             exit 1
           fi
+          PKG_VER="$(node -p "require('./cloud/web/package.json').version")"
+          if [ "$PKG_VER" != "$VER" ]; then
+            echo "error: cloud/web/package.json version '$PKG_VER' does not match VERSION '$VER'" >&2
+            exit 1
+          fi
 
-      - name: Run repository checks and unit tests
-        run: make check
+      - name: Run repository checks and unit tests (with race detector)
+        run: |
+          make check
+          go test -race ./internal/... ./cmd/...
 
   build-linux:
     needs: verify
@@ -53,6 +62,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -99,6 +109,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -175,9 +186,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          PRE_FLAG=""
+          case "$TAG" in
+            *-*) PRE_FLAG="--prerelease" ;;
+          esac
           gh release create "$TAG" \
             dist/veratheon_*.tar.gz \
             dist/checksums.txt \
+            $PRE_FLAG \
             --repo "${{ github.repository }}" \
             --title "Veratheon $TAG" \
             --generate-notes \
