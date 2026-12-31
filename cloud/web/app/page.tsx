@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Cpu, Layers, Lock, Terminal } from 'lucide-react';
 import { DOCS } from '@/lib/docs';
@@ -5,6 +6,12 @@ import { buildHomeJsonLd, GITHUB_URL, serializeJsonLd } from '@/lib/seo';
 import { BrandHeader } from '@/components/BrandHeader';
 import { CopyButton } from '@/components/CopyButton';
 import { HomePrimaryCta } from '@/components/HomePrimaryCta';
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/',
+  },
+};
 
 const INSTALL_CMD = 'curl -fsSL https://veratheon.com/install | sh';
 

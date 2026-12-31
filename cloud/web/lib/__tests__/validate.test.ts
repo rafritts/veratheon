@@ -34,14 +34,14 @@ test('sanitizeNextPath permits /auth/reset while blocking other /auth routes and
 test('validateTailscaleOrigin enforces canonical https://*.ts.net origins', () => {
   assert.equal(validateTailscaleOrigin(''), '');
   assert.equal(
-    validateTailscaleOrigin('https://mac-mini.tail9576b0.ts.net:8372'),
-    'https://mac-mini.tail9576b0.ts.net:8372',
+    validateTailscaleOrigin('https://mac-mini.tail123456.ts.net:8372'),
+    'https://mac-mini.tail123456.ts.net:8372',
   );
-  assert.equal(validateTailscaleOrigin('http://mac-mini.tail9576b0.ts.net:8372'), null);
-  assert.equal(validateTailscaleOrigin('https://user:pass@mac-mini.tail9576b0.ts.net:8372'), null);
+  assert.equal(validateTailscaleOrigin('http://mac-mini.tail123456.ts.net:8372'), null);
+  assert.equal(validateTailscaleOrigin('https://user:pass@mac-mini.tail123456.ts.net:8372'), null);
   assert.equal(validateTailscaleOrigin('https://mac-mini.ts.net'), null);
   assert.equal(validateTailscaleOrigin('https://evil.com'), null);
-  assert.equal(validateTailscaleOrigin('https://mac-mini.tail9576b0.ts.net:8372/path'), null);
+  assert.equal(validateTailscaleOrigin('https://mac-mini.tail123456.ts.net:8372/path'), null);
 });
 
 test('validateBrowserToken validates vth_brw_ prefix and length', () => {

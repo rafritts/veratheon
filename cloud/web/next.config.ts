@@ -99,6 +99,7 @@ const nextConfig: NextConfig = {
       { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
       { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()' },
     ];
     const appDocHeaders = [
@@ -112,6 +113,7 @@ const nextConfig: NextConfig = {
     const sensitivePageHeaders = [
       { key: 'Cache-Control', value: 'no-store, private' },
       { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       {
         key: 'Content-Security-Policy',
         value:
@@ -121,6 +123,7 @@ const nextConfig: NextConfig = {
     const appDashboardHeaders = [
       { key: 'Cache-Control', value: 'no-store, private' },
       { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       {
         key: 'Content-Security-Policy',
         value:
@@ -167,6 +170,17 @@ const nextConfig: NextConfig = {
       {
         source: '/app',
         headers: appDashboardHeaders,
+      },
+      {
+        source: '/api/((?!docs/).*)',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
+        source: '/.well-known/security.txt',
+        headers: [
+          { key: 'Content-Type', value: 'text/plain; charset=utf-8' },
+          { key: 'Cache-Control', value: 'public, max-age=86400' },
+        ],
       },
       {
         source: '/mark.svg',

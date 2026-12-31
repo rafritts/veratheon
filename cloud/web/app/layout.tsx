@@ -34,9 +34,6 @@ export const metadata: Metadata = {
     'codex',
   ],
   applicationName: 'Veratheon',
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     locale: 'en_US',

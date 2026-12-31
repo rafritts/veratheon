@@ -116,7 +116,7 @@ You can also update any connected machine directly from the browser via the **Up
     shortTitle: 'Remote Access',
     description: 'Access your hosts from any browser at veratheon.com/app/[hostname] with zero proxying.',
     section: 'Start',
-    updatedAt: '2026-12-28',
+    updatedAt: '2026-12-31',
     markdown: `# Remote Access & Tailscale
 
 Veratheon never proxies your terminal traffic through cloud servers. Instead, your browser connects directly to your host over Tailscale HTTPS (\`https://<host>.<tailnet>.ts.net:8372\`) and WebSockets (\`wss://...\`).
@@ -146,11 +146,11 @@ Look for \`Reach: serve (https://<your-host>.<tailnet>.ts.net:8372)\`.
 
 ## How veratheon.com/app/[hostname] works
 
-When you open \`https://veratheon.com/app/ryans-mac-mini\`:
+When you open \`https://veratheon.com/app/my-mac-mini\`:
 
 1. \`veratheon.com\` checks your signed-in session and looks up your linked machines scoped strictly to your account via Postgres RLS.
 2. \`veratheon.com\` serves the static multiplexer shell (\`/mux/*\`) with a strict \`Content-Security-Policy\` locked to \`'self'\` plus your linked hosts' HTTPS/WSS origins, along with each host's private \`browser_token\`.
-3. Your browser opens \`fetch\` and \`wss://\` connections **directly** to each linked host (never relaying one machine's sessions through another), presenting each host's \`X-Veratheon-Token\` (or \`?token=\` on WebSockets).
+3. Your browser opens \`fetch\` and \`wss://\` connections **directly** to each linked host (never relaying one machine's sessions through another), presenting each host's \`X-Veratheon-Token\` header (and exchanging it for a short-lived single-use \`POST /api/ws-ticket\` ticket before opening WebSockets).
 4. Each host validates the \`Origin\` and constant-time compares its token against \`~/.veratheon/cloud.json\`. No terminal bytes, files, or keystrokes ever pass through Vercel or Supabase.
 
 ## Chrome's "Local Network Access" prompt

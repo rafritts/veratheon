@@ -15,6 +15,21 @@ export const metadata: Metadata = {
     title: 'Terms of Service — Veratheon',
     description:
       'Straightforward terms for veratheon.com and Elastic License 2.0 (ELv2) for the self-hosted binary.',
+    images: [
+      {
+        url: '/opengraph-image',
+        width: 1200,
+        height: 630,
+        alt: 'Veratheon — Self-Hosted tmux Web UI & MCP Server',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Terms of Service — Veratheon',
+    description:
+      'Straightforward terms for veratheon.com and Elastic License 2.0 (ELv2) for the self-hosted binary.',
+    images: ['/opengraph-image'],
   },
 };
 

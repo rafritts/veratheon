@@ -15,6 +15,21 @@ export const metadata: Metadata = {
     title: 'Privacy Policy — Veratheon',
     description:
       'Veratheon terminal I/O, tmux scrollback, files, and LLM keys never touch our servers.',
+    images: [
+      {
+        url: '/opengraph-image',
+        width: 1200,
+        height: 630,
+        alt: 'Veratheon — Self-Hosted tmux Web UI & MCP Server',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Privacy Policy — Veratheon',
+    description:
+      'Veratheon terminal I/O, tmux scrollback, files, and LLM keys never touch our servers.',
+    images: ['/opengraph-image'],
   },
 };
 

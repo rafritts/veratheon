@@ -101,9 +101,11 @@ function htmlResponse(html: string, status: number, csp: string): NextResponse {
       'Cache-Control': 'no-store, private',
       'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
       'Content-Security-Policy': csp,
+      'Cross-Origin-Opener-Policy': 'same-origin',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
+      'X-Robots-Tag': 'noindex, nofollow',
     },
   });
 }
@@ -128,6 +130,7 @@ export async function GET(
   const redirectNoStore = (url: string) => {
     const res = NextResponse.redirect(url);
     res.headers.set('Cache-Control', 'no-store, private');
+    res.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return res;
   };
 
