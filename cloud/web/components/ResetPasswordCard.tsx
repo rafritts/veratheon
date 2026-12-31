@@ -14,8 +14,8 @@ export function ResetPasswordCard({ email }: { email: string }) {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (password.length < 12) {
+      setError('Password must be at least 12 characters.');
       return;
     }
     if (password !== confirm) {
@@ -53,7 +53,7 @@ export function ResetPasswordCard({ email }: { email: string }) {
           <input
             type="password"
             required
-            minLength={8}
+            minLength={12}
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -66,7 +66,7 @@ export function ResetPasswordCard({ email }: { email: string }) {
           <input
             type="password"
             required
-            minLength={8}
+            minLength={12}
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}

@@ -196,7 +196,7 @@ export function AuthForm({
           <label className="block text-xs text-[var(--dim)]">
             <span className="flex items-center justify-between">
               <span>Password</span>
-              {mode === 'signin' && (
+              {mode === 'signin' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -208,12 +208,14 @@ export function AuthForm({
                 >
                   Forgot password?
                 </button>
+              ) : (
+                <span className="text-[11px] text-[var(--faint)]">12+ characters</span>
               )}
             </span>
             <input
               type="password"
               required
-              minLength={8}
+              minLength={mode === 'signup' ? 12 : undefined}
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
