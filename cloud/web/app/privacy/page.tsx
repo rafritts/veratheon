@@ -87,8 +87,9 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-base font-semibold text-[var(--text-strong)]">3. Infrastructure &amp; cookies</h2>
             <p className="mt-2">
-              <code className="text-[var(--text)]">veratheon.com</code> is hosted on Vercel and uses Supabase (Postgres
-              with Row Level Security) for authentication and your linked host directory. We use strictly necessary
+              <code className="text-[var(--text)]">veratheon.com</code> is hosted on Vercel, uses Supabase (Postgres
+              with Row Level Security) for authentication and your linked host directory, and uses Resend to deliver
+              transactional authentication emails (sign-up confirmations and password resets). We use strictly necessary
               session cookies for authentication and local storage for UI preferences (theme, font, layout). We do not run
               third-party ad trackers, behavioral analytics, or sell user data.
             </p>
