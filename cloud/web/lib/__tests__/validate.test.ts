@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { NextRequest } from 'next/server';
@@ -10,6 +11,11 @@ import {
   checkRateLimit,
   _resetRateLimitForTests,
 } from '@/lib/validate';
+import {
+  extractEmailAddress,
+  matchAllowedRecipient,
+  verifySvixSignature,
+} from '@/lib/resend-inbound';
 
 function fakeReq(headers: Record<string, string>, origin = 'https://veratheon.com'): NextRequest {
   const h = new Headers(headers);
@@ -95,4 +101,51 @@ test('normalizeUserCode formats 8-character codes with or without hyphens', () =
   assert.equal(normalizeUserCode(' abcd-1234 '), 'ABCD-1234');
   assert.equal(normalizeUserCode('abcd 1234'), 'ABCD-1234');
   assert.equal(normalizeUserCode('short'), 'SHORT');
+});
+
+test('resend-inbound verifies Svix signatures and filters allowed recipients', () => {
+  const key = Buffer.from('0123456789abcdef0123456789abcdef');
+  const secret = `whsec_${key.toString('base64')}`;
+  const rawBody = '{"type":"email.received"}';
+  const svixId = 'msg_test123';
+  const nowSec = 1_800_000_000;
+  const sig = crypto.createHmac('sha256', key).update(`${svixId}.${nowSec}.${rawBody}`).digest('base64');
+
+  assert.equal(
+    verifySvixSignature({
+      rawBody,
+      svixId,
+      svixTimestamp: String(nowSec),
+      svixSignature: `v1,${sig}`,
+      secret,
+      nowSec: nowSec + 10,
+    }),
+    true,
+  );
+  assert.equal(
+    verifySvixSignature({
+      rawBody: rawBody + ' ',
+      svixId,
+      svixTimestamp: String(nowSec),
+      svixSignature: `v1,${sig}`,
+      secret,
+      nowSec: nowSec + 10,
+    }),
+    false,
+  );
+  assert.equal(
+    verifySvixSignature({
+      rawBody,
+      svixId,
+      svixTimestamp: String(nowSec - 600),
+      svixSignature: `v1,${sig}`,
+      secret,
+      nowSec,
+    }),
+    false,
+  );
+
+  assert.equal(extractEmailAddress('Alice <Support@Veratheon.com>'), 'support@veratheon.com');
+  assert.equal(matchAllowedRecipient(['random@veratheon.com', 'Privacy <privacy@veratheon.com>']), 'privacy@veratheon.com');
+  assert.equal(matchAllowedRecipient(['noreply@veratheon.com', 'spam@veratheon.com']), '');
 });
