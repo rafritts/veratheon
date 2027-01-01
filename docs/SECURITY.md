@@ -4,50 +4,35 @@
 >
 > **Triage Rule (Fix-on-Sight vs. Log-and-Schedule):**
 > - **Critical / High (Fix on sight):** Exploitable auth/RLS bypasses, injection/XSS, credential leaks, unauthorized remote access, or broken security invariants. Fix immediately (before deploy/merge) and record a brief resolved entry below for audit history.
-> - **Medium / Low (Log and schedule):** Defense-in-depth hardening or architectural upgrades (e.g., short-lived WS tickets, distributed rate limiting, CSP nonce migration) that carry migration risk or require infra decisions. Log here with Severity + Priority and schedule deliberately.
+> - **Medium / Low (Log and schedule):** Defense-in-depth hardening or architectural upgrades (e.g., CSP nonce migration) that carry migration risk or require infra decisions. Log here with Severity + Priority and schedule deliberately.
 
 ---
 
 ## Open
 
-### SEC-004 — `isSameOriginRequest` fails open when both `Sec-Fetch-Site` and `Origin` are absent
-- **Severity:** Medium | **Priority:** P2
-- **Where:** `cloud/web/lib/validate.ts:58-71`
-- **Details:** Defense-in-depth CSRF helper returns `true` when neither header is present; state-changing browser routes should require a matching `Origin` header (or `Sec-Fetch-Site: same-origin`).
-
-### SEC-005 — In-memory serverless rate limiter resets per isolate (affects `/api/mfa/recover` brute-force cap)
-- **Severity:** Medium | **Priority:** P2
-- **Where:** `cloud/web/lib/validate.ts:73-103`, `cloud/web/app/api/mfa/recover/route.ts:38-39`
-- **Details:** `buckets` is a module-level `Map` that resets per Vercel isolate/cold start, and `clientIPKey()` trusts the leftmost `x-forwarded-for` entry. Back MFA recovery rate limiting with a durable store (Postgres RPC or KV/Upstash) and use platform-verified IP headers.
-
-### SEC-006 — Long-lived `browser_token` passed in WebSocket query string
+### SEC-007 — Next.js App Router `'unsafe-inline'` in Cloud CSP
 - **Severity:** Low | **Priority:** P2
-- **Where:** `web/assets/public/hosts.js:203`, `internal/app/cloud.go`
-- **Details:** `wsUrl()` puts long-lived `vth_brw_*` in `?token=...`, risking leakage in browser diagnostics/logs. Migrate to a short-lived single-use WS ticket endpoint or subprotocol handshake.
+- **Where:** `cloud/web/next.config.ts`, `cloud/web/app/layout.tsx`
+- **Details:** Next.js App Router emits inline RSC hydration scripts alongside `THEME_BOOT`, requiring `script-src 'self' 'unsafe-inline'` on Next.js pages unless migrating to per-request CSP nonces (which disables static/ISR caching on public pages). Note: `/app/[slug]` already enforces strict `script-src 'self'` with zero `'unsafe-inline'`, and `/mux/icons/agents/*.svg` + `/mark.svg` are sandboxed with `default-src 'none'; style-src 'unsafe-inline'; sandbox`.
 
-### SEC-007 — Global `'unsafe-inline'` in Cloud CSP & weaker CSP on `/mux/icons/agents/*.svg`
-- **Severity:** Low | **Priority:** P2
-- **Where:** `cloud/web/next.config.ts:31`, `cloud/web/app/layout.tsx:17`
-- **Details:** `script-src 'self' 'unsafe-inline'` is enabled site-wide solely for the inline `THEME_BOOT` script; moving `THEME_BOOT` to a tiny static asset (or nonce) removes `'unsafe-inline'`. Also serve `/mux/icons/agents/*.svg` with `default-src 'none'; sandbox` matching local Go (`internal/app/static.go:138`).
-
-### SEC-008 — `obs.Init` creates log files `0o644` (world-readable) even in `Dev` mode
-- **Severity:** Low | **Priority:** P2
-- **Where:** `internal/obs/logger.go:51`
-- **Details:** Tighten to `0o600` matching `server.log` and `tray.log`.
-
-### SEC-009 — Web Push crypto & forward-origin validation gaps
-- **Severity:** Low | **Priority:** P2
-- **Where:** `internal/mux/push/crypto.go:71-91, 113-181`, `internal/mux/push/push.go:89-109, 314-330, 409`
-- **Details:** Validate P-256 curve membership in `CleanSubscription`, verify `1 <= d < N` and `d*G == (x, y)` in `ParseVAPIDPrivate`, enforce `len(salt) == 16` & plaintext record bounds in `Encrypt`, validate URL/origin in `AddForward`, and strip default `:443` from VAPID `aud`.
-
-### SEC-010 — Defense-in-depth hardening items
+### SEC-010 — Remaining defense-in-depth hardening items
 - **Severity:** Low | **Priority:** P3
 - **Details:**
-  - `sessions.Store` mutators (`Rename`, `Kill`, `CaptureText`, `CaptureHistory` in `internal/mux/sessions/`) should self-enforce `IDRe` and `@veratheon` ownership rather than relying solely on HTTP route callers.
-  - `internal/app/static.go` error responses (`403`/`404`) omit `setSecHeaders`.
-  - `scripts/install.sh:36-57` interpolates `$PREFIX`/`$HOME` into launchd XML without escaping `&`/`<`.
+  - `sessions.Store` mutators (`Rename`, `Kill`, `CaptureText`, `CaptureHistory` in `internal/mux/sessions/`) rely on HTTP route callers (`routes.go`) to enforce `IDRe` and `@veratheon` ownership rather than self-enforcing.
   - `internal/mux/peers/relay.go:222-235` `RelayUpgrade` should clear hijacked `clientConn.SetDeadline(time.Time{})` and pass `r.Context()` to upstream dial.
-  - `cloud/web/lib/origin.ts:6-7` ignores `www.veratheon.com` vs apex when `NEXT_PUBLIC_SITE_URL` is set, risking cookie/CSRF origin mismatch (redirect `www` -> apex at edge/proxy).
+  - `internal/app/cloud.go:123-125` retains legacy `?token=` WebSocket fallback for older cached pages when `/api/ws-ticket` returns 404; remove once all clients are past `v0.1.7`.
+
+---
+
+## Fixed (Launch Hardening — 2027-01-01)
+
+- **SEC-004 (`isSameOriginRequest`)** — Already fails closed when both `Origin` and `Sec-Fetch-Site` are absent (`cloud/web/lib/validate.ts:64-75`).
+- **SEC-005 (Durable cross-isolate rate limiting)** — Added Postgres-backed `private.rate_limits` + `public.consume_rate_limit` (`cloud/supabase/supabase/migrations/20270101000001_launch_hardening.sql`) and wired `checkDurableRateLimit` into `/api/mfa/recover` (`failClosed: true`), `/api/device/start`, `/api/device/approve`, and `/api/feedback`. `clientIPKey()` prioritizes `x-vercel-forwarded-for`, `x-real-ip`, and rightmost `x-forwarded-for`.
+- **SEC-006 (Single-use WS tickets)** — Implemented origin-bound 30s single-use tickets at `POST /api/ws-ticket` (`internal/app/ws_ticket.go`, `web/assets/public/hosts.js`).
+- **SEC-008 & SEC-009** — `internal/obs/logger.go` removed; P-256 curve/key validation and RFC 8291 bounds implemented in `internal/mux/push/crypto.go`.
+- **Supabase Security Advisor hardening (`20270101000001_launch_hardening.sql`)** — Moved `handle_new_user()` and `mfa_satisfied()` into non-exposed `private` schema, wrapped `auth.uid()`/`private.mfa_satisfied()` in scalar subqueries (`auth_rls_initplan`), and added covering FK indexes on `device_auth_codes(user_id)` and `feedback(user_id)`.
+- **Tagged Tailscale nodes & static error headers** — Rejected tagged Tailscale nodes at preflight (`internal/mux/peers/preflight.go`) and runtime caller check (`403` in `internal/app/tailnet.go`); added `setSecHeaders` on static 403/404 responses (`internal/app/static.go`).
+- **Cross-device Auth email templates & SW bypass** — Pushed branded `token_hash` templates for confirmation, password recovery, and email change to Supabase Auth; bypassed Service Worker navigation interception on `/auth/*`, `/api/*`, and `/install`.
 
 ---
 

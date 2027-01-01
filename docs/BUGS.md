@@ -12,43 +12,29 @@
 - **Where:** `internal/mux/sessions/history.go`, `web/assets/public/history.js`
 - **Details:** Initial seed uses `capture-pane -p -e -J` (joined wrapped lines) while `CaptureHistory` captures physical rows by relative `before` offset against live `#{history_size}`. (Transient fetch retry stall fixed in Wave 2.)
 
-### BUG-007 — `files.Save` checks `TextCap` before CRLF/BOM expansion and scans only first 8 KiB for NUL
-- **Priority:** P2 | **Severity:** Medium
-- **Where:** `internal/mux/files/files.go`
-- **Details:** Saving a file near `TextCap` with `\n` -> `\r\n` expansion can exceed `TextCap` and subsequently fail `Read()` as `"large"`. `decodeText` only checks the first 8192 bytes for `0x00`, treating binary files with later NULs as editable text. Concurrent saves also lack per-path serialization.
-
-### BUG-008 — Agent detection false positives on `Paths` regexes and interpreter flags
-- **Priority:** P2 | **Severity:** Medium
-- **Where:** `internal/mux/agents/agents.go`
-- **Details:** `Paths` regexes match against the full `args` string, so `vim`/`grep`/`rg`/`cat`/`git commit` mentioning agent strings match as running agents. Interpreter unwrapping stops at the first non-flag token, missing scripts after value-taking flags (`node --max-old-space-size 4096 ...`) or `env`/`npx`.
-
-### BUG-011 — `stdio.go` head-of-line blocking, 4 MiB scanner abort, and misleading timeout error
-- **Priority:** P2 | **Severity:** Medium
-- **Where:** `internal/mcp/unified/stdio.go`
-- **Details:** Synchronous line loop blocks `notifications/cancelled` / `ping` / parallel tool calls during long-poll `ask`; >4 MiB lines terminate the bridge; HTTP timeouts report that Veratheon isn't running.
-
-### BUG-012 — Touch Split View / Stage Manager vertical shrink locks UI in `kb-open` mode
-- **Priority:** P2 | **Severity:** Medium
-- **Where:** `web/assets/public/app.js`
-- **Details:** `fullViewportH` never shrinks unless `vvW` changes by >2px; resizing a split-screen window vertically by >140px permanently activates `kb-open` / `clipToCursor()` and suppresses tmux resize.
-
-### BUG-013 — `device op=draft` silently strips newlines in inline autocorrect mode
-- **Priority:** P2 | **Severity:** Low
-- **Where:** `web/assets/public/app.js`
-- **Details:** `typeDraft()` delegates to `inlineFlush()`, which runs `.replace(/\n/g, '')`.
-
-### BUG-014 — `control.modesAndCursor` emits invalid CSI when `h == 0` or `origin_flag` has `cy < up`
-- **Priority:** P3 | **Severity:** Low
-- **Where:** `internal/mux/control/seed.go`
-- **Details:** Emits `ESC[1;1r` when `h == 0` and `ESC[0;...H` / negative row when `origin_flag == 1` and `cy < up`.
-
 ### BUG-015 — Minor multiplexer edge cases
 - **Priority:** P3 | **Severity:** Low
 - **Details:**
   - `preview.promptSplit` (`internal/mux/preview/preview.go`) fails to strip prompt sigil on leading spaces (`"$ $ cmd"`).
   - `agenthub.NextLine` (`internal/mux/agenthub/line.go`) loses bracketed-paste state across 3+ chunk pastes.
-  - `hostcfg.DeviceSettings.Put` (`internal/mux/hostcfg/devices.go`) returns live internal map reference and `MachineOf` skips IP canonicalization.
+  - `hostcfg.DeviceSettings.Put` (`internal/mux/hostcfg/devices.go`) returns live internal map reference.
   - `web/assets/public/hosts.js` leaves `#build-id` `"unknown"` if Chrome Local Network Access prompt takes >4s.
+
+---
+
+## Fixed (Launch Hardening — 2027-01-01)
+
+- **`/install` EXIT trap non-zero exit status** (`P0 / Critical`) — Fixed `cleanup()` in `cloud/web/app/install/route.ts` so successful installs exit `0`, added `tmux >= 3.4` version gate and Linux `systemd --user` `PATH` to both `/install` and `scripts/install.sh`.
+- **UI self-update killing standalone servers before `syscall.Exec`** (`P0 / High`) — Coordinated restart via `RestartRequestedError` returned from `ListenAndServe` so `main()` completes `s.Close()` and unlocks `server.lock` before `syscall.Exec` (`internal/app/update.go`, `server.go`, `cmd/veratheon/main.go`).
+- **Self-hosted peer UI advertising 403 controls** (`P1 / High`) — Returned `canUpdate: false` for `access == "peer"` (`internal/app/update.go`) and gated Rename/Colour/Agent switches for non-local, non-`cloudManaged` peers (`hosts-sheet.js`, `agents-sheet.js`).
+- **Tagged Tailscale servers failing forever with 503** (`P1 / High`) — Added preflight rejection (`internal/mux/peers/preflight.go`) and runtime `403` (`internal/app/tailnet.go`).
+- **`veratheon unlink` ghost Offline rows in `/app`** (`P1 / Medium`) — Deleted `public.hosts` row in `POST /api/hosts/revoke` (`cloud/web/app/api/hosts/revoke/route.ts`).
+- **BUG-007 (`files.Save` CRLF `TextCap`, NUL scan past 8 KiB, concurrent save race)** (`P2 / Medium`) — Fixed in `internal/mux/files/files.go`.
+- **BUG-008 (`agents.Match` false positives & interpreter flags)** (`P2 / Medium`) — Ignored non-agent utilities (`vim`/`rg`/`git`/etc.) and unwrapped `env`/`npx` and value-taking interpreter flags in `internal/mux/agents/agents.go`.
+- **BUG-011 (`stdio.go` head-of-line blocking, 4 MiB scanner abort, timeout wording)** (`P2 / Medium`) — Dispatched requests concurrently with `notifications/cancelled` cancellation, 16 MiB `bufio.Reader`, and distinct timeout error in `internal/mcp/unified/stdio.go`.
+- **BUG-012 & BUG-013 (Split View `kb-open` lock & multiline `typeDraft`)** (`P2 / Medium`) — Fixed in `web/assets/public/app.js`.
+- **BUG-014 (`control.modesAndCursor` degenerate `h == 0` / `cy < up`)** (`P3 / Low`) — Clamped in `internal/mux/control/seed.go`.
+- **CLI/Updater/Tray fixes** — `removeCodexTOML` subtable cleanup + JSON `UseNumber()` + `env` preservation (`cmd/veratheon/mcp_config.go`), `isDefaultConfigDir` & launchd/systemd empty `()` fix (`cmd/veratheon/service.go`), `unlink` network warning (`cmd/veratheon/cloud.go`), downgrade hint (`cmd/veratheon/update.go`), numeric SemVer prerelease compare & symlink resolution (`internal/updater/updater.go`), and dynamic tray port re-resolution (`cmd/veratheon-tray/main.go`).
 
 ---
 

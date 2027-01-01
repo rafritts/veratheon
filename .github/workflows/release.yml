@@ -51,6 +51,13 @@ jobs:
         run: |
           make check
           go test -race ./internal/... ./cmd/...
+          (cd cmd/veratheon-tray && go test -race ./...)
+
+      - name: Verify cloud/web sync, types, and unit tests
+        run: |
+          (cd cloud/web && npm ci)
+          make check-sync
+          make check-cloud
 
   build-linux:
     needs: verify

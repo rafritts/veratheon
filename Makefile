@@ -10,7 +10,7 @@ BUILD_AT := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -s -w -X main.buildVersion=$(VER_CLEAN) -X main.buildGit=$(GIT_REV) -X main.buildDate=$(BUILD_AT) -X main.buildCommittedAt=$(GIT_COMMIT_AT)
 TRAY_LDFLAGS := -s -w -X main.buildVersion=$(VER_CLEAN) -X main.buildGit=$(GIT_REV)
 
-.PHONY: check fmt vet size unit build build-server build-tray sync-cloud install release
+.PHONY: check fmt vet size unit check-sync check-cloud build build-server build-tray sync-cloud install release
 
 check: fmt vet size unit
 
@@ -40,6 +40,17 @@ build-tray:
 
 sync-cloud:
 	node scripts/sync-cloud-mux.mjs
+
+check-sync:
+	node scripts/sync-cloud-mux.mjs
+	@if [ -n "$$(git status --porcelain cloud/web/public/mux cloud/web/lib/mux-template.ts)" ]; then \
+		echo "error: cloud/web mux assets are out of sync with web/assets (run make sync-cloud)" >&2; \
+		git status -s cloud/web/public/mux cloud/web/lib/mux-template.ts >&2; \
+		exit 1; \
+	fi
+
+check-cloud:
+	cd cloud/web && npm run typecheck && npm test
 
 install: build
 	./scripts/install.sh

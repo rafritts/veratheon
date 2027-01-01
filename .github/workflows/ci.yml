@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Run Go checks and race tests
+        run: |
+          make check
+          go test -race ./internal/... ./cmd/... ./web/... ./test/guard/...
+          (cd cmd/veratheon-tray && go test -race ./...)
+
+      - name: Verify cloud/web sync, types, and unit tests
+        run: |
+          (cd cloud/web && npm ci)
+          make check-sync
+          make check-cloud

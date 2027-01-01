@@ -12,18 +12,13 @@
 
 ## Embedded Web UI & Mobile UX
 
-- **Theme preference not synced between `veratheon.com` and `/app/[slug]`** — Cloud pages use `localStorage['veratheon.theme']` while the mux shell uses `localStorage['veratheon.settings'].theme`, even though both share the `veratheon.com` origin.
 - **Double-seed flicker on initial terminal attach** — `control/control.go` runs `imposeSize()` asynchronously while calling `a.seed()` immediately, seeding at the old size and re-seeding ~300ms later on `%layout-change`.
 - **Accessibility polish** — `web/assets/public/index.html` sets `maximum-scale=1, user-scalable=no` (blocks pinch-to-zoom); global `pointerdown`/`mousedown` `e.preventDefault()` on `<button>` in `app.js` keeps the mobile keyboard open when tapping sheet buttons.
-- **Frontend performance** — Unbundled JS module waterfall with `Cache-Control: no-cache`; synchronous `placeInline()` layout reads on every `term.onRender`; background `setInterval` timers running in hidden tabs (`agent.js`, `device-sync.js`, `draft-sheet.js`); `files.js` recreating observers on Changes redraw.
+- **Frontend performance** — Unbundled JS module waterfall on direct host serving with `Cache-Control: no-cache`; synchronous `placeInline()` layout reads on every `term.onRender`; background `setInterval` timers running in hidden tabs (`agent.js`, `device-sync.js`, `draft-sheet.js`); `files.js` recreating observers on Changes redraw.
 
 ## Veratheon Cloud UX & Performance
 
-- **`/auth/mfa` header links** — `app/auth/mfa/page.tsx` renders `Machines` and `Security` nav links for an `aal1` user who gets bounced right back to `/auth/mfa`.
-- **Theme icon SSR flash** — `BrandHeader.tsx` defaults to `'dark'` on SSR, briefly flashing Sun -> Moon in light mode.
-- **MFA prompt tone check** — `MfaSetupCard.tsx` uses playful copy (`"RIGHT???"`, `"Yeah, I don't care"`, `"Living dangerously…"`) vs. the calmer technical tone elsewhere in the product.
-- **Public pages forced dynamic** — `app/page.tsx`, `app/docs/page.tsx`, and `app/docs/[slug]/page.tsx` call `supabase.auth.getUser()` on every request just for the header nav, preventing static/ISR caching.
-- **Local Supabase dev redirect** — `cloud/supabase/supabase/config.toml` omits `http://localhost:3000/**` for local `supabase start` dev.
+- **Local Supabase dev redirect** — `cloud/supabase/supabase/config.toml` keeps production-only redirect URLs; add a local dev override if running `supabase start` locally.
 
 ## Backend Reliability & Performance
 

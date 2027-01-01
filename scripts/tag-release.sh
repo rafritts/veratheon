@@ -30,6 +30,13 @@ if [ "$FILE_VER" != "$VER" ]; then
   exit 1
 fi
 
+PKG_VER="$(node -p "require('./cloud/web/package.json').version" 2>/dev/null || true)"
+if [ "$PKG_VER" != "$VER" ]; then
+  echo "error: cloud/web/package.json version is '$PKG_VER', expected '$VER'." >&2
+  echo "Update cloud/web/package.json, commit to main, push, then re-run." >&2
+  exit 1
+fi
+
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 if [ "$BRANCH" != "main" ]; then
   echo "error: releases must be tagged from 'main' (currently on '$BRANCH')." >&2
@@ -57,8 +64,10 @@ if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Running make check..."
+echo "Running make check, sync-cloud drift check, and cloud/web checks..."
 make check
+make check-sync
+make check-cloud
 
 echo "Creating annotated tag $TAG at $(git rev-parse --short HEAD)..."
 git tag -a "$TAG" -m "Veratheon $TAG"
