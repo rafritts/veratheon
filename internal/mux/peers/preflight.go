@@ -69,6 +69,14 @@ func CheckTailscale(tsBin string, timeout time.Duration) (string, *TailscaleStat
 			nil,
 		)
 	}
+	if st.Self != nil && len(st.Self.Tags) > 0 {
+		return "", st, obs.Ef(
+			obs.TailscaleUnavailable,
+			nil,
+			"this machine uses Tailscale tags (%s), which have no single user owner. Veratheon requires an untagged, user-owned Tailscale node so remote access stays locked to your account.",
+			strings.Join(st.Self.Tags, ", "),
+		)
+	}
 	return selfDNS, st, nil
 }
 

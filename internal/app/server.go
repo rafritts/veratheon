@@ -106,6 +106,7 @@ type Server struct {
 	tsIndex      map[string]tailnetNodeMeta
 	tsMachine    map[string]any
 	tsKnown      bool
+	tsTagged     bool
 	tsOwnerLogin string
 	tsOwnedIPs   map[string]bool
 
@@ -225,6 +226,7 @@ func New(cfg Config) (*Server, error) {
 		tsIndex:      map[string]tailnetNodeMeta{},
 		ownFontFiles: map[string]string{},
 		cloudSyncCh:  make(chan struct{}, 1),
+		upd:          updateState{restartCh: make(chan RestartRequestedError, 1)},
 	}
 
 	var storeRef atomic.Pointer[sessions.Store]
@@ -413,6 +415,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		onListening(port)
 	}
 
+	if s.tmux.Version != [2]int{} && !s.tmux.VersionAtLeast(3, 4) {
+		s.logf("warning: tmux %s detected; Veratheon requires tmux 3.4+", s.tmux.VersionText)
+	}
 	if tsOrigin != "" {
 		s.logf("veratheon listening on http://127.0.0.1:%d (tailscale: %s, tmux: %s)", port, tsOrigin, s.tmux.Bin)
 	} else {
@@ -426,6 +431,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	case <-ctx.Done():
 		s.Close()
 		return nil
+	case req := <-s.upd.restartCh:
+		s.Close()
+		return &req
 	case err := <-errCh:
 		if err == http.ErrServerClosed {
 			return nil

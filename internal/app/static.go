@@ -88,15 +88,20 @@ func (s *Server) resolveEmbedded(urlPath string) (fs.FS, string, bool) {
 	return s.publicFS, cleaned, false
 }
 
+func staticError(w http.ResponseWriter, msg string, code int) {
+	setSecHeaders(w.Header(), nil)
+	http.Error(w, msg, code)
+}
+
 func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 	fsys, name, isMark := s.resolveEmbedded(r.URL.Path)
 	if fsys == nil {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	isPage := fsys == s.publicFS && name == "index.html"
@@ -215,26 +220,26 @@ func scanOwnerFonts(dir string) ([]hostcfg.FontPack, map[string]string) {
 
 func (s *Server) serveOwnFont(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != "" && !originMatches(r) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		staticError(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 	if sfs := r.Header.Get("Sec-Fetch-Site"); sfs == "cross-site" || sfs == "same-site" {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		staticError(w, "Forbidden", http.StatusForbidden)
 		return
 	}
 	m := ownFontRe.FindStringSubmatch(r.URL.Path)
 	if len(m) != 3 {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	name, err := url.PathUnescape(m[2])
 	if err != nil || strings.ContainsAny(name, "\x00/\\") || strings.HasPrefix(name, ".") {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	ct, ok := ownFontTypes[strings.ToLower(filepath.Ext(name))]
 	if !ok {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	key := "/fonts-own/" + m[1] + "/" + name
@@ -249,18 +254,18 @@ func (s *Server) serveOwnFont(w http.ResponseWriter, r *http.Request) {
 		s.ownFontMu.Unlock()
 	}
 	if !found {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	f, err := os.Open(file)
 	if err != nil {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	defer f.Close()
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > ownFontMaxBytes {
-		http.Error(w, "Not found", http.StatusNotFound)
+		staticError(w, "Not found", http.StatusNotFound)
 		return
 	}
 	v := fmt.Sprintf("%x-%x", fi.Size(), fi.ModTime().UnixMilli())

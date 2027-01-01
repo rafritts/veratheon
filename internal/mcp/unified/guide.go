@@ -21,7 +21,7 @@ Core verbs (each takes op=):
   ask       choice, confirm, answer, cancel
   feedback  list, create (report Veratheon bugs; NEVER include project data or secrets)
 
-Every verb also answers op=help (and op=help about=<op>) with exact arguments and examples.
+Every verb also answers op=help with exact arguments and examples.
 
 Grants & safety Rules:
 - terminal op=run, terminal op=send, device op=draft, reading another session (terminal op=read), and searching another session (show op=output find=) require a write Grant on terminal/* (controlled by the owner's switch "Let agents type in my terminals" in Settings under Agents, off by default). Never work around a refusal.

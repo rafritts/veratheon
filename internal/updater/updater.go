@@ -174,7 +174,46 @@ func CompareVersions(a, b string) int {
 	if vb.pre == "" {
 		return -1
 	}
-	return strings.Compare(va.pre, vb.pre)
+	return comparePrerelease(va.pre, vb.pre)
+}
+
+func comparePrerelease(a, b string) int {
+	pa := strings.Split(a, ".")
+	pb := strings.Split(b, ".")
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		na, errA := strconv.Atoi(pa[i])
+		nb, errB := strconv.Atoi(pb[i])
+		switch {
+		case errA == nil && errB == nil:
+			if na < nb {
+				return -1
+			}
+			return 1
+		case errA == nil:
+			return -1
+		case errB == nil:
+			return 1
+		default:
+			return strings.Compare(pa[i], pb[i])
+		}
+	}
+	if len(pa) < len(pb) {
+		return -1
+	}
+	if len(pa) > len(pb) {
+		return 1
+	}
+	return 0
+}
+
+func resolveRealPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil && r != "" {
+		return r
+	}
+	return p
 }
 
 // ResolveTargetBin returns the stable path of the installed veratheon executable.
@@ -182,13 +221,14 @@ func ResolveTargetBin() string {
 	exe, _ := os.Executable()
 	var exeInfo os.FileInfo
 	if exe != "" {
+		exe = resolveRealPath(exe)
 		exeInfo, _ = os.Stat(exe)
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		cand := filepath.Join(home, ".local", "bin", "veratheon")
 		if st, err := os.Stat(cand); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
 			if exeInfo == nil || os.SameFile(exeInfo, st) || strings.Contains(exe, "go-build") || strings.HasPrefix(exe, os.TempDir()) {
-				return cand
+				return resolveRealPath(cand)
 			}
 		}
 	}
@@ -197,9 +237,9 @@ func ResolveTargetBin() string {
 	}
 	if p, err := exec.LookPath("veratheon"); err == nil {
 		if abs, aerr := filepath.Abs(p); aerr == nil {
-			return abs
+			return resolveRealPath(abs)
 		}
-		return p
+		return resolveRealPath(p)
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		return filepath.Join(home, ".local", "bin", "veratheon")

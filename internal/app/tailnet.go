@@ -38,6 +38,7 @@ func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
 	ownedIPs := map[string]bool{}
 	ownerLogin := ""
 	known := false
+	tagged := st.BackendState == "Running" && st.Self != nil && len(st.Self.Tags) > 0
 
 	addNode := func(n *peers.TailscaleNode, owned bool) {
 		if n == nil {
@@ -79,6 +80,7 @@ func (s *Server) observeTailscale(st *peers.TailscaleStatusData) {
 	}
 	s.tsIndex = idx
 	s.tsKnown = known
+	s.tsTagged = tagged
 	s.tsOwnerLogin = ownerLogin
 	s.tsOwnedIPs = ownedIPs
 }
@@ -134,6 +136,12 @@ func lastForwardedIP(xff string) string {
 	return ""
 }
 
+func (s *Server) isTailscaleTagged() bool {
+	s.tsMu.Lock()
+	defer s.tsMu.Unlock()
+	return s.tsTagged
+}
+
 func (s *Server) isTailscaleOwner(login, clientIP string) (known bool, ok bool) {
 	s.tsMu.Lock()
 	defer s.tsMu.Unlock()
@@ -174,6 +182,9 @@ func (s *Server) checkTailscaleCaller(r *http.Request) (int, string) {
 		}
 	}
 	if !known {
+		if s.isTailscaleTagged() {
+			return http.StatusForbidden, "Tagged Tailscale nodes are not supported; sign in as an untagged user-owned Tailscale node"
+		}
 		return http.StatusServiceUnavailable, "This host cannot verify Tailscale identity yet; try again in a moment"
 	}
 	return http.StatusForbidden, "Forbidden Tailscale caller"

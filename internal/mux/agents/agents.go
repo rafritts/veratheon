@@ -50,8 +50,21 @@ var Known = []Agent{
 }
 
 var (
-	interpRe = regexp.MustCompile(`^(node|bun|deno|python[\d.]*|ruby)$`)
-	psLineRe = regexp.MustCompile(`^\s*(\d+)\s+(\d+)\s(.*)$`)
+	interpRe    = regexp.MustCompile(`^(node|bun|deno|python[\d.]*|ruby)$`)
+	psLineRe    = regexp.MustCompile(`^\s*(\d+)\s+(\d+)\s(.*)$`)
+	wrapperBins = map[string]bool{"env": true, "npx": true, "pnpx": true, "bunx": true}
+	ignoreBins  = map[string]bool{
+		"vim": true, "nvim": true, "vi": true, "nano": true, "emacs": true,
+		"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true,
+		"cat": true, "less": true, "more": true, "head": true, "tail": true,
+		"sed": true, "awk": true, "git": true, "man": true, "echo": true, "printf": true,
+	}
+	interpValueFlags = map[string]bool{
+		"-r": true, "--require": true, "--import": true, "--loader": true,
+		"--max-old-space-size": true, "-e": true, "--eval": true, "-p": true,
+		"--print": true, "-c": true, "-m": true, "-W": true, "-X": true,
+		"-I": true, "-C": true, "--config": true, "--env-file": true,
+	}
 )
 
 func baseName(p string) string {
@@ -67,13 +80,61 @@ func Match(args string) *Agent {
 	if len(tokens) == 0 {
 		return nil
 	}
-	names := []string{baseName(tokens[0])}
-	if interpRe.MatchString(names[0]) {
-		for _, tok := range tokens[1:] {
-			if !strings.HasPrefix(tok, "-") {
-				names = append(names, baseName(tok))
+	// Unwrap leading `env [VAR=VAL ...]`, `npx [flags]`, `bunx`, `pnpx`.
+	start := 0
+	for start < len(tokens) {
+		b := baseName(tokens[start])
+		if !wrapperBins[b] {
+			break
+		}
+		start++
+		for start < len(tokens) {
+			t := tokens[start]
+			if strings.HasPrefix(t, "-") {
+				start++
+				continue
+			}
+			if b == "env" && strings.Contains(t, "=") {
+				start++
+				continue
+			}
+			break
+		}
+	}
+	if start >= len(tokens) {
+		return nil
+	}
+	cmdTok := tokens[start]
+	cmdName := baseName(cmdTok)
+	if ignoreBins[cmdName] {
+		return nil
+	}
+	names := []string{cmdName}
+	pathTargets := []string{cmdTok}
+	if interpRe.MatchString(cmdName) {
+		skipNext := false
+		for i := start + 1; i < len(tokens); i++ {
+			tok := tokens[i]
+			if skipNext {
+				skipNext = false
+				continue
+			}
+			if tok == "--" {
+				if i+1 < len(tokens) {
+					names = append(names, baseName(tokens[i+1]))
+					pathTargets = append(pathTargets, tokens[i+1])
+				}
 				break
 			}
+			if strings.HasPrefix(tok, "-") {
+				if !strings.Contains(tok, "=") && interpValueFlags[tok] {
+					skipNext = true
+				}
+				continue
+			}
+			names = append(names, baseName(tok))
+			pathTargets = append(pathTargets, tok)
+			break
 		}
 	}
 	for i := range Known {
@@ -90,7 +151,18 @@ func Match(args string) *Agent {
 			}
 		}
 		for _, re := range a.Paths {
-			if re.MatchString(args) {
+			matched := false
+			for _, pt := range pathTargets {
+				if re.MatchString(pt) {
+					matched = true
+					break
+				}
+			}
+			// Preserve `-m aider` style interpreter-flag path matches when running an interpreter.
+			if !matched && interpRe.MatchString(cmdName) && re.MatchString(args) {
+				matched = true
+			}
+			if matched {
 				cp := *a
 				return &cp
 			}

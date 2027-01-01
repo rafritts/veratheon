@@ -3,14 +3,23 @@ package app
 import (
 	"context"
 	"net/http"
-	"os"
 	"os/exec"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/rafritts/veratheon/internal/updater"
 )
+
+// RestartRequestedError is returned by ListenAndServe when an in-app self-update
+// completed and wants the main goroutine to exec the updated binary after Close().
+type RestartRequestedError struct {
+	TargetBin string
+	Launchd   bool
+}
+
+func (e *RestartRequestedError) Error() string {
+	return "restart requested: " + e.TargetBin
+}
 
 const updateCheckCacheTTL = 15 * time.Minute
 
@@ -21,6 +30,7 @@ type updateState struct {
 	updating   bool
 	restarting bool
 	lastErr    string
+	restartCh  chan RestartRequestedError
 
 	// Test hooks (nil in production).
 	checkFn   func(context.Context, updater.CheckOptions) (*updater.CheckResult, error)
@@ -55,6 +65,12 @@ func (s *Server) handleHostUpdate(w http.ResponseWriter, r *http.Request, access
 			})
 			return
 		}
+		canUpdate := res.CanUpdate
+		reason := res.Reason
+		if access == "peer" {
+			canUpdate = false
+			reason = "Open this host directly or via veratheon.com to update it."
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"current":         res.Current,
 			"build":           s.cfg.Build.ID,
@@ -63,8 +79,8 @@ func (s *Server) handleHostUpdate(w http.ResponseWriter, r *http.Request, access
 			"releaseUrl":      res.ReleaseURL,
 			"asset":           res.Asset,
 			"checkedAt":       res.CheckedAt,
-			"canUpdate":       res.CanUpdate,
-			"reason":          res.Reason,
+			"canUpdate":       canUpdate,
+			"reason":          reason,
 			"updating":        updating,
 			"restarting":      restarting,
 			"lastError":       lastErr,
@@ -204,20 +220,23 @@ func (s *Server) restartAfterUpdate(targetBin string) {
 		}
 		s.logf("systemd restart failed (%v); falling back to in-place exec", err)
 	case "launchd":
-		// launchd plist sets KeepAlive=true, so a clean exit respawns the newly installed binary.
-		s.Close()
-		os.Exit(0)
+		// launchd plist sets KeepAlive=true, so a clean main-goroutine exit after
+		// s.Close() and lock release respawns the newly installed binary.
+		s.requestRestart(RestartRequestedError{TargetBin: targetBin, Launchd: true})
+		return
 	}
 
-	s.Close()
-	argv := append([]string(nil), os.Args...)
-	if len(argv) == 0 {
-		argv = []string{targetBin, "serve"}
-	} else {
-		argv[0] = targetBin
+	// Signal ListenAndServe on the main goroutine so s.Close() and server.lock release
+	// finish before syscall.Exec replaces the process.
+	s.requestRestart(RestartRequestedError{TargetBin: targetBin})
+}
+
+func (s *Server) requestRestart(req RestartRequestedError) {
+	if s.upd.restartCh == nil {
+		return
 	}
-	if err := syscall.Exec(targetBin, argv, os.Environ()); err != nil {
-		s.logf("exec %s after update failed: %v", targetBin, err)
-		os.Exit(1)
+	select {
+	case s.upd.restartCh <- req:
+	default:
 	}
 }

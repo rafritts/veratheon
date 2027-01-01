@@ -876,15 +876,20 @@ function isStandaloneApp() {
     window.navigator.standalone === true;
 }
 
+function hasFocusedInput() {
+  const el = document.activeElement;
+  return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
+}
+
 function isVirtualKeyboardDrop(vvW, vvH) {
   const layoutH = Math.max(window.innerHeight, document.documentElement.clientHeight || 0, app.clientHeight || 0);
   const layoutDiff = layoutH - vvH;
   if (layoutDiff > 140) return layoutDiff;
   // Defense in depth: on browsers/WebViews that still shrink window.innerHeight when a
   // virtual keyboard appears (ignoring interactive-widget=resizes-visual), detect a pure
-  // vertical drop (>140px) on a touch device while width is unchanged.
+  // vertical drop (>140px) on a touch device while width is unchanged and an input is focused.
   const coarse = isTouch();
-  if (coarse && fullViewportW && Math.abs(fullViewportW - vvW) <= 2 && fullViewportH - vvH > 140) {
+  if (coarse && hasFocusedInput() && fullViewportW && Math.abs(fullViewportW - vvW) <= 2 && fullViewportH - vvH > 140) {
     return fullViewportH - vvH;
   }
   return 0;
@@ -923,8 +928,9 @@ function applyViewport() {
     kbDownRoom = null;
   } else {
     const coarse = isTouch();
-    if (!coarse) {
-      // Desktop vertical window resize: always track current height.
+    if (!coarse || !hasFocusedInput()) {
+      // Desktop or non-keyboard vertical window resize (e.g. Split View / Stage Manager):
+      // always track current height cleanly instead of locking kb-open.
       fullViewportH = Math.max(layoutH, vvH);
     } else if (Math.max(layoutH, vvH) > fullViewportH) {
       fullViewportH = Math.max(layoutH, vvH);
@@ -2298,7 +2304,7 @@ const agent = createAgentChannel({
     if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     agentTyping = true;
     try {
-      if (inlineOn()) {
+      if (inlineOn() && !text.includes('\n')) {
         // Typed where the owner edits it; if the field cannot tell where the cursor is, not at
         // all (raw keys could land in the wrong place).
         inlineInput.value = text;

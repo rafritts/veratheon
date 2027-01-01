@@ -150,7 +150,7 @@ func modesAndCursor(st map[string]string) string {
 	up, _ := strconv.Atoi(st["scroll_region_upper"])
 	low, _ := strconv.Atoi(st["scroll_region_lower"])
 	var b strings.Builder
-	if up != 0 || low != h-1 {
+	if h > 0 && up >= 0 && low >= up && low < h && (up != 0 || low != h-1) {
 		fmt.Fprintf(&b, "%s[%d;%dr", esc, up+1, low+1)
 	} else {
 		b.WriteString(esc + "[r")
@@ -191,7 +191,14 @@ func modesAndCursor(st map[string]string) string {
 	if on("origin_flag") {
 		row = cy - up + 1
 	}
-	fmt.Fprintf(&b, "%s[%d;%dH", esc, row, cx+1)
+	if row < 1 {
+		row = 1
+	}
+	col := cx + 1
+	if col < 1 {
+		col = 1
+	}
+	fmt.Fprintf(&b, "%s[%d;%dH", esc, row, col)
 	writeToggle(on("cursor_flag"), esc+"[?25h", esc+"[?25l")
 	return b.String()
 }

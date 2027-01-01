@@ -67,7 +67,9 @@ func upsertJSONMCP(path, bin string, mcpArgs []string, includeType bool) (bool, 
 			return false, rerr
 		}
 		if len(bytes.TrimSpace(data)) > 0 {
-			if err := json.Unmarshal(data, &root); err != nil {
+			dec := json.NewDecoder(bytes.NewReader(data))
+			dec.UseNumber()
+			if err := dec.Decode(&root); err != nil {
 				return false, fmt.Errorf("invalid JSON: %w", err)
 			}
 		}
@@ -76,15 +78,20 @@ func upsertJSONMCP(path, bin string, mcpArgs []string, includeType bool) (bool, 
 	if !ok || servers == nil {
 		servers = map[string]any{}
 	}
-	want := map[string]any{
-		"command": bin,
-		"args":    mcpArgs,
+	cur, hasCur := servers["veratheon"].(map[string]any)
+	if hasCur && jsonEntryMatches(cur, bin, mcpArgs, includeType) {
+		return false, nil
 	}
+	want := map[string]any{}
+	if hasCur {
+		for k, v := range cur {
+			want[k] = v
+		}
+	}
+	want["command"] = bin
+	want["args"] = mcpArgs
 	if includeType {
 		want["type"] = "stdio"
-	}
-	if cur, ok := servers["veratheon"].(map[string]any); ok && jsonEntryMatches(cur, bin, mcpArgs, includeType) {
-		return false, nil
 	}
 	servers["veratheon"] = want
 	root["mcpServers"] = servers
@@ -139,7 +146,9 @@ func removeJSONMCP(path string) (bool, error) {
 		return false, nil
 	}
 	var root map[string]any
-	if err := json.Unmarshal(data, &root); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if err := dec.Decode(&root); err != nil {
 		return false, fmt.Errorf("invalid JSON: %w", err)
 	}
 	servers, _ := root["mcpServers"].(map[string]any)
@@ -303,6 +312,26 @@ func upsertCodexTOML(path, bin string, mcpArgs []string) (bool, error) {
 	return true, nil
 }
 
+func findTOMLSectionPrefix(lines []string, prefix string) (start, end int) {
+	start = -1
+	for i, line := range lines {
+		trim := strings.TrimSpace(stripTOMLComment(line))
+		if start < 0 {
+			if trim == "["+prefix+"]" || (strings.HasPrefix(trim, "["+prefix+".") && strings.HasSuffix(trim, "]")) {
+				start = i
+			}
+			continue
+		}
+		if strings.HasPrefix(trim, "[") && strings.HasSuffix(trim, "]") {
+			return start, i
+		}
+	}
+	if start >= 0 {
+		return start, len(lines)
+	}
+	return -1, -1
+}
+
 func removeCodexTOML(path string) (bool, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -316,22 +345,35 @@ func removeCodexTOML(path string) (bool, error) {
 		return false, err
 	}
 	lines := strings.Split(string(data), "\n")
-	start, end := findTOMLSection(lines, "[mcp_servers.veratheon]")
-	if start < 0 {
+	removed := false
+	for {
+		start, end := findTOMLSectionPrefix(lines, "mcp_servers.veratheon")
+		if start < 0 {
+			break
+		}
+		removed = true
+		before := strings.TrimRight(strings.Join(lines[:start], "\n"), "\n")
+		after := strings.TrimLeft(strings.Join(lines[end:], "\n"), "\n")
+		switch {
+		case before != "" && after != "":
+			lines = strings.Split(before+"\n\n"+after, "\n")
+		case before != "":
+			lines = strings.Split(before, "\n")
+		case after != "":
+			lines = strings.Split(after, "\n")
+		default:
+			lines = nil
+		}
+	}
+	if !removed {
 		return false, nil
 	}
-	before := strings.TrimRight(strings.Join(lines[:start], "\n"), "\n")
-	after := strings.TrimLeft(strings.Join(lines[end:], "\n"), "\n")
-	var next string
-	switch {
-	case before != "" && after != "":
-		next = before + "\n\n" + after + "\n"
-	case before != "":
-		next = before + "\n"
-	case after != "":
-		next = after + "\n"
-	default:
-		next = ""
+	next := ""
+	if len(lines) > 0 {
+		joined := strings.TrimSpace(strings.Join(lines, "\n"))
+		if joined != "" {
+			next = joined + "\n"
+		}
 	}
 	if err := writeFileAtomic(path, []byte(next), st.Mode().Perm()); err != nil {
 		return false, err

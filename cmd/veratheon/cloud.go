@@ -174,8 +174,15 @@ func cmdUnlink(args []string) error {
 				return http.ErrUseLastResponse
 			},
 		}
-		if resp, err := c.Do(req); err == nil {
+		resp, doErr := c.Do(req)
+		if doErr != nil {
+			fmt.Fprintf(os.Stderr, "warning: could not notify %s to revoke host token (%v); remove this machine from %s/app if it still appears.\n", cfg.URL, doErr, cfg.URL)
+		} else {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			_ = resp.Body.Close()
+			if resp.StatusCode >= 300 && resp.StatusCode != http.StatusUnauthorized {
+				fmt.Fprintf(os.Stderr, "warning: %s returned HTTP %d while revoking host token; remove this machine from %s/app if it still appears.\n", cfg.URL, resp.StatusCode, cfg.URL)
+			}
 		}
 	}
 	if err := os.Remove(filepath.Join(*configDir, "cloud.json")); err != nil && !os.IsNotExist(err) {

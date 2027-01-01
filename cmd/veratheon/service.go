@@ -63,8 +63,7 @@ func cmdStart(args []string) error {
 	logOffset := fileSize(logFile(*configDir))
 
 	// Prefer launchd/systemd only when using default configDir and default listen port.
-	defaultDir := hostcfg.DefaultConfigDir()
-	if *configDir == defaultDir && *port == defListen {
+	if isDefaultConfigDir(*configDir) && *port == defListen {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {
@@ -75,7 +74,11 @@ func cmdStart(args []string) error {
 				if err := waitReady(*port, *configDir, logOffset, nil, nil); err != nil {
 					return err
 				}
-				fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
+				if tsOrigin != "" {
+					fmt.Printf("Started Veratheon via launchd (%s)\n", tsOrigin)
+				} else {
+					fmt.Printf("Started Veratheon via launchd (http://127.0.0.1:%d)\n", *port)
+				}
 				return nil
 			}
 		}
@@ -90,7 +93,11 @@ func cmdStart(args []string) error {
 				if err := waitReady(*port, *configDir, logOffset, nil, checkSystemdService); err != nil {
 					return err
 				}
-				fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
+				if tsOrigin != "" {
+					fmt.Printf("Started Veratheon via systemd (%s)\n", tsOrigin)
+				} else {
+					fmt.Printf("Started Veratheon via systemd (http://127.0.0.1:%d)\n", *port)
+				}
 				return nil
 			}
 		}
@@ -281,7 +288,7 @@ func cmdStop(args []string) error {
 		return err
 	}
 	stoppedService := false
-	if *configDir == hostcfg.DefaultConfigDir() {
+	if isDefaultConfigDir(*configDir) {
 		if runtime.GOOS == "darwin" {
 			plist := launchdPlistPath()
 			if _, err := os.Stat(plist); err == nil {

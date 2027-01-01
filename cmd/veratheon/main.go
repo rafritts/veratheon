@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -11,6 +12,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/rafritts/veratheon/internal/app"
@@ -129,10 +131,14 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = syscall.Flock(int(lockF.Fd()), syscall.LOCK_UN)
-		_ = lockF.Close()
-	}()
+	var releaseOnce sync.Once
+	releaseLock := func() {
+		releaseOnce.Do(func() {
+			_ = syscall.Flock(int(lockF.Fd()), syscall.LOCK_UN)
+			_ = lockF.Close()
+		})
+	}
+	defer releaseLock()
 
 	servePort := resolveServePort(*port, *peerPort)
 	srv, err := app.New(app.Config{
@@ -182,7 +188,22 @@ func cmdServe(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	return srv.ListenAndServe(ctx)
+	err = srv.ListenAndServe(ctx)
+	releaseLock()
+	var restartReq *app.RestartRequestedError
+	if errors.As(err, &restartReq) {
+		if restartReq.Launchd {
+			return nil
+		}
+		argv := append([]string(nil), os.Args...)
+		if len(argv) == 0 {
+			argv = []string{restartReq.TargetBin, "serve"}
+		} else {
+			argv[0] = restartReq.TargetBin
+		}
+		return syscall.Exec(restartReq.TargetBin, argv, os.Environ())
+	}
+	return err
 }
 
 func fullBuildID() string {

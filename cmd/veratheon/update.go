@@ -57,6 +57,10 @@ func cmdUpdate(args []string) error {
 		return err
 	}
 	if !res.Installed {
+		if *version != "" && updater.CompareVersions(buildVersion, res.ToVersion) > 0 {
+			fmt.Printf("Current version (%s) is newer than %s; pass --force to downgrade.\n", fullBuildID(), res.ToVersion)
+			return nil
+		}
 		fmt.Printf("Already up to date (%s).\n", fullBuildID())
 		return nil
 	}

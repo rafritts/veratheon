@@ -18,7 +18,7 @@ async function hostState(h) {
 
 // A switch row: its words, and a switch that PUTs { [field]: on } to the host, going back
 // if the host refuses.
-function switchRow(h, label, hint, field, on, after = () => {}) {
+function switchRow(h, label, hint, field, on, after = () => {}, disabled = false) {
   const line = el('div', 'set-row');
   const text = el('div', 'set-text');
   const name = multiHost() ? `${label} on ${h.name}` : label;
@@ -28,15 +28,20 @@ function switchRow(h, label, hint, field, on, after = () => {}) {
   sw.setAttribute('role', 'switch');
   sw.setAttribute('aria-label', name);
   sw.setAttribute('aria-checked', String(!!on));
-  sw.addEventListener('click', async () => {
-    const want = sw.getAttribute('aria-checked') !== 'true';
-    sw.setAttribute('aria-checked', String(want));
-    after(want);
-    try {
-      const r = await h.api('/api/host/agents', { method: 'PUT', json: { [field]: want } });
-      if (!r.ok) throw new Error();
-    } catch { sw.setAttribute('aria-checked', String(!want)); after(!want); }
-  });
+  if (disabled) {
+    sw.disabled = true;
+    line.classList.add('set-row-inert');
+  } else {
+    sw.addEventListener('click', async () => {
+      const want = sw.getAttribute('aria-checked') !== 'true';
+      sw.setAttribute('aria-checked', String(want));
+      after(want);
+      try {
+        const r = await h.api('/api/host/agents', { method: 'PUT', json: { [field]: want } });
+        if (!r.ok) throw new Error();
+      } catch { sw.setAttribute('aria-checked', String(!want)); after(!want); }
+    });
+  }
   line.append(text, sw);
   return { line, sw, hintEl };
 }
@@ -46,20 +51,22 @@ const TERMINALS_HINT = 'Agents can start sessions running commands, type into yo
 
 function row(h, st) {
   const box = el('div', 'agents-host');
+  const canManage = !!(h.local || h.cloudManaged);
+  const peerNote = canManage ? '' : ' Open this host directly or via veratheon.com to change switches.';
   // The second switch, under the first: it has no effect while agent control is off, and
   // looks so.
   let terms = null;
   const applies = (on) => {
     if (!terms) return;
-    terms.sw.disabled = !on;
-    terms.line.classList.toggle('set-row-inert', !on);
-    terms.hintEl.textContent = on ? TERMINALS_HINT : `${TERMINALS_HINT} No effect while agent control is off.`;
+    terms.sw.disabled = !canManage || !on;
+    terms.line.classList.toggle('set-row-inert', !canManage || !on);
+    terms.hintEl.textContent = (on ? TERMINALS_HINT : `${TERMINALS_HINT} No effect while agent control is off.`) + peerNote;
   };
   const main = switchRow(h, 'Let agents control this app',
-    'Agents can open files, change these settings, start sessions, put keys on the key bar and ask you questions, each shown as theirs. They cannot close a session or answer for you. Programs running as you on this computer are not stopped by this switch.',
-    'enabled', st.enabled, applies);
+    'Agents can open files, change these settings, start sessions, put keys on the key bar and ask you questions, each shown as theirs. They cannot close a session or answer for you. Programs running as you on this computer are not stopped by this switch.' + peerNote,
+    'enabled', st.enabled, applies, !canManage);
   box.append(main.line);
-  terms = switchRow(h, TERMINALS, TERMINALS_HINT, 'terminals', !!st.terminals);
+  terms = switchRow(h, TERMINALS, TERMINALS_HINT + peerNote, 'terminals', !!st.terminals, () => {}, !canManage);
   terms.line.classList.add('agents-terminals');
   box.append(terms.line);
   applies(!!st.enabled);

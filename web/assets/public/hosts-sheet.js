@@ -181,7 +181,7 @@ function hostRows(hosts, reply, stateWordsOf = stateWords) {
       actions.push([h.updating ? 'Updating…' : `Update ${h.update.latest}`, 'update', h.id, `Update ${h.name} to ${h.update.latest}`]);
     }
     if (h.usable) actions.push(['Server', 'server', h.id, 'Its sessions, devices, Tailscale and log']);
-    if (h.usable && h.state !== 'unreachable') actions.push(['Rename', 'rename', h.id], ['Colour', 'color', h.id, h.color || '']);
+    if (h.usable && (h.local || h.cloudManaged) && h.state !== 'unreachable') actions.push(['Rename', 'rename', h.id], ['Colour', 'color', h.id, h.color || '']);
     if (!h.local && !h.cloudManaged && manual.has(h.origin)) actions.push(['Remove', 'remove', h.origin, 'Take this address off the list']);
     else if (!h.local && !h.cloudManaged) actions.push(['Hide', 'hide', h.id, 'Stop showing this host here']);
     const tag = h.local && !h.cloudManaged ? 'this host' : (unlinked || h.state === 'unlinked') ? 'not linked' : '';

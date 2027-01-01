@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf8"
 
@@ -51,13 +52,44 @@ func httpErr(status int, msg string, extra map[string]any) *HTTPError {
 
 // Service handles file and git operations scoped to tmux session directories.
 type Service struct {
-	home string
-	tm   *tmux.Client
+	home      string
+	tm        *tmux.Client
+	saveMu    sync.Mutex
+	pathLocks map[string]*pathLockEntry
+}
+
+type pathLockEntry struct {
+	mu   sync.Mutex
+	refs int
 }
 
 // New creates a file service rooted at home for display shortening.
 func New(home string, tm *tmux.Client) *Service {
-	return &Service{home: home, tm: tm}
+	return &Service{home: home, tm: tm, pathLocks: map[string]*pathLockEntry{}}
+}
+
+func (s *Service) lockPath(real string) func() {
+	s.saveMu.Lock()
+	if s.pathLocks == nil {
+		s.pathLocks = map[string]*pathLockEntry{}
+	}
+	e := s.pathLocks[real]
+	if e == nil {
+		e = &pathLockEntry{}
+		s.pathLocks[real] = e
+	}
+	e.refs++
+	s.saveMu.Unlock()
+	e.mu.Lock()
+	return func() {
+		e.mu.Unlock()
+		s.saveMu.Lock()
+		e.refs--
+		if e.refs == 0 && s.pathLocks[real] == e {
+			delete(s.pathLocks, real)
+		}
+		s.saveMu.Unlock()
+	}
 }
 
 // Display turns paths under home into ~/... for UI display.
@@ -171,8 +203,7 @@ func openRegular(abs string) (*os.File, os.FileInfo, error) {
 }
 
 func decodeText(buf []byte) (string, bool) {
-	limit := min(len(buf), 8192)
-	if bytes.IndexByte(buf[:limit], 0) >= 0 {
+	if bytes.IndexByte(buf, 0) >= 0 {
 		return "", false
 	}
 	if !utf8.Valid(buf) {
@@ -368,6 +399,8 @@ func (s *Service) Save(abs, version, text string) (map[string]any, error) {
 	if err != nil {
 		return nil, fsErr(err, "file")
 	}
+	unlock := s.lockPath(real)
+	defer unlock()
 	cur, err := s.Read(real, "")
 	if err != nil {
 		return nil, err
@@ -383,6 +416,9 @@ func (s *Service) Save(abs, version, text string) (map[string]any, error) {
 		return nil, httpErr(http.StatusForbidden, "The file is read-only", nil)
 	}
 	data := joinText(text, cur["eol"].(string), cur["bom"].(bool), cur["finalNewline"].(bool))
+	if len(data) > TextCap {
+		return nil, httpErr(http.StatusRequestEntityTooLarge, "Too large to save here", nil)
+	}
 	mode := os.FileMode(cur["mode"].(uint32))
 	rb := make([]byte, 8)
 	_, _ = rand.Read(rb)

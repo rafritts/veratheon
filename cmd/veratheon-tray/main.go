@@ -53,15 +53,16 @@ func main() {
 }
 
 type App struct {
-	cfgDir  string
-	home    string
-	base    string
-	port    int
-	client  *Client
-	command []string
-	login   LoginItem
-	log     *log.Logger
-	ui      *trayUI
+	cfgDir   string
+	home     string
+	base     string
+	port     int
+	autoPort bool
+	client   *Client
+	command  []string
+	login    LoginItem
+	log      *log.Logger
+	ui       *trayUI
 
 	mu          sync.Mutex
 	snap        Snapshot
@@ -103,14 +104,15 @@ func run(args []string) int {
 		bin = r
 	}
 	a := &App{
-		cfgDir:  cfg,
-		home:    home,
-		base:    base,
-		port:    *port,
-		client:  newClient(base),
-		command: veratheonCommand(os.Getenv, home, bin),
-		login:   LoginItem{Bin: bin, ConfigDir: cfg, Home: home},
-		refresh: make(chan struct{}, 1),
+		cfgDir:   cfg,
+		home:     home,
+		base:     base,
+		port:     *port,
+		autoPort: *url == "" && *port == 0,
+		client:   newClient(base),
+		command:  veratheonCommand(os.Getenv, home, bin),
+		login:    LoginItem{Bin: bin, ConfigDir: cfg, Home: home},
+		refresh:  make(chan struct{}, 1),
 	}
 	a.notifyOn = loadSettings(cfg).notify()
 
@@ -229,10 +231,27 @@ func (a *App) poke() {
 	}
 }
 
+func (a *App) pollClient() Snapshot {
+	snap := a.client.Read()
+	if !snap.Answered && a.autoPort {
+		if p := servicePort(os.Getenv, a.cfgDir); p > 0 {
+			nextBase := "http://127.0.0.1:" + strconv.Itoa(p)
+			if nextBase != a.base {
+				a.mu.Lock()
+				a.base = nextBase
+				a.client = newClient(nextBase)
+				a.mu.Unlock()
+				snap = a.client.Read()
+			}
+		}
+	}
+	return snap
+}
+
 func (a *App) loop() {
 	quiet := 0
 	for {
-		snap := a.client.Read()
+		snap := a.pollClient()
 		a.mu.Lock()
 		was := a.snap.Answered
 		fresh := newlyWaiting(a.prevWaiting, snap)
