@@ -36,7 +36,7 @@ import { $, store, isTouch, narrowMq, toast, showNotice, hideNotice, reveal, pul
 import { unreachableTip } from './listmodel.js';
 import { labelsFor } from './labels.js';
 import { isMac, ctrlify, ctrlChord, keySeq } from './keys.js';
-import { initClipboard, termSelection, doPaste, copyText } from './clipboard.js';
+import { initClipboard, isPasteShortcut, termSelection, doPaste, copyText } from './clipboard.js';
 import { classifyLink, linkLabel, siteMismatch } from './links.js';
 import { initAttach, pickImages } from './attach.js';
 import { nextLine, rawLine } from './line-rule.js';
@@ -1295,6 +1295,25 @@ function setCtrl(on) {
   $('#ctrl-key').classList.toggle('on', on);
 }
 
+// xterm.js sends bare CR for Shift+Enter (ignoring Shift, which submits prompts in agents and
+// shells) and would turn Ctrl+V into ^V off a Mac. Alt/Option+Enter stays xterm's (ESC CR).
+term.attachCustomKeyEventHandler((e) => {
+  if (isPasteShortcut(e)) return false;
+  if (!e.isComposing && !ctrlArmed && e.key === 'Enter' && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (e.type === 'keydown') {
+      e.preventDefault();
+      lastRawKeyAt = performance.now();
+      insertLineBreak();
+      return false;
+    }
+    if (e.type === 'keypress') {
+      e.preventDefault();
+      return false;
+    }
+  }
+  return true;
+});
+
 term.onData((data) => {
   lastRawKeyAt = performance.now();
   if (data.length <= 4 && !data.startsWith('\x1b') && /[\u2018-\u201F]/.test(data)) {
@@ -1486,10 +1505,10 @@ function inlineFlush() {
 
 // ---------------------------------------------------------------- line breaks
 //
-// Touch keyboards have no Shift+Enter. The ⇧⏎ key (and Shift+Enter in the inline field)
-// sends a pasted line break, which agents (and zsh) take as a new line in what is being
-// typed rather than as Enter. A program that has not turned on bracketed paste has no such
-// thing: there Enter is the only line ending.
+// Shift+Enter (in raw mode, the inline field, or unfocused) and the keybar ⇧⏎ key send a
+// pasted line break, which agents (and zsh) take as a new line in what is being typed rather
+// than as Enter. A program that has not turned on bracketed paste has no such thing: there
+// Enter is the only line ending.
 
 function insertLineBreak() {
   if (!term.modes.bracketedPasteMode) {
@@ -1629,6 +1648,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.metaKey) return;
+  // Shift+Enter inserts a line break rather than submitting (same as raw & inline modes).
+  if (e.key === 'Enter' && e.shiftKey && !e.altKey && !e.ctrlKey) {
+    e.preventDefault();
+    focusForMode();
+    lastRawKeyAt = performance.now();
+    insertLineBreak();
+    return;
+  }
   // With its modifiers, as the field would have sent it (Shift+Tab is back-tab, Ctrl+Left a
   // word left), in either typing mode.
   if (LOOSE_KEYS.has(e.key)) {

@@ -178,6 +178,11 @@ function ctxPasteDone() {
   focusForMode();
 }
 
+// Ctrl+V (and Ctrl+Shift+V) paste in the terminal off a Mac, rather than sending ^V.
+export function isPasteShortcut(e) {
+  return e.type === 'keydown' && !isMac && e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v';
+}
+
 // paste(text): where pasted text goes. focusForMode, noteFocus, restoreFocus: app.js's focus
 // handling, for the fields that briefly take the caret.
 export function initClipboard(opts) {
@@ -193,9 +198,6 @@ export function initClipboard(opts) {
     e.clipboardData.setData('text/plain', text);
     e.preventDefault();
   });
-  // Ctrl+V (and Ctrl+Shift+V) paste in the terminal off a Mac, rather than sending ^V.
-  term.attachCustomKeyEventHandler((e) =>
-    !(e.type === 'keydown' && !isMac && e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v'));
 
   pasteCatch.addEventListener('paste', (e) => {
     const text = e.clipboardData?.getData('text/plain');
