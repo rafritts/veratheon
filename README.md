@@ -2,7 +2,7 @@
 
 Self-hosted, single-binary pure-Go **tmux web UI**, mobile terminal multiplexer, and **7-verb MCP server** over Tailscale.
 
-**[Website](https://veratheon.com)** · **[Documentation](https://veratheon.com/docs/getting-started)** · **[MCP Reference](https://veratheon.com/docs/mcp)** · **[Releases](https://github.com/rafritts/veratheon/releases)**
+**[Website](https://veratheon.com)** · **[Documentation](https://veratheon.com/docs/getting-started)** · **[Architecture](docs/architecture/README.md)** · **[MCP Reference](https://veratheon.com/docs/mcp)** · **[Releases](https://github.com/rafritts/veratheon/releases)**
 
 ![Veratheon desktop web terminal multiplexer](cloud/web/public/screenshots/desktop.png)
 
@@ -61,6 +61,17 @@ veratheon mcp setup
 ```
 
 Exposes the 7 core multiplexer verbs (`enter`, `terminal`, `show`, `device`, `notify`, `ask`, `feedback`) with inline `op=help`, self-teaching connect instructions, unified Grant refusals, and ground-truth status blocks.
+
+## Architecture
+
+For a deep dive into how Veratheon works under the hood, see **[docs/architecture/](docs/architecture/README.md)**:
+
+- **[System Overview](docs/architecture/README.md)** — control plane vs. data plane, system diagram, directory map, and end-to-end request traces
+- **[Terminal Engine & Embedded UI](docs/architecture/terminal-engine.md)** — `tmux -C` control mode, atomic seeding, multi-client resize coordination, mobile IME, scrollback, agent detection, and hardened git diffs
+- **[Networking, Zero-Relay Cloud & PWA](docs/architecture/networking-and-cloud.md)** — Tailscale Serve, direct multi-host peering, RFC 8628 linking, `/app/[slug]` exact-host CSP, Supabase OIDC/MFA/RLS, and RFC 8291 Web Push
+- **[7-Verb MCP Server](docs/architecture/mcp-server.md)** — Streamable HTTP + stdio bridge, human-only Grant switches, typing safety interlocks, and end-to-end `ask` flow
+- **[Security Model & Operations](docs/architecture/security-and-ops.md)** — defense-in-depth matrix, token taxonomy, atomic self-updater, SLSA attestations, tray companion, and AST guard tests
+- **[Design Decisions & Tradeoffs](docs/architecture/design-decisions.md)** — architectural tradeoffs (ADRs), cost/scaling math, and known limitations
 
 ## Development
 
