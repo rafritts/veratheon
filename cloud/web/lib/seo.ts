@@ -3,7 +3,7 @@ import type { DocPage } from '@/lib/docs';
 
 export const SITE_URL = 'https://veratheon.com';
 export const GITHUB_URL = 'https://github.com/rafritts/veratheon';
-export const SITE_UPDATED_AT = '2026-12-31';
+export const SITE_UPDATED_AT = '2027-01-01';
 
 export function serializeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
