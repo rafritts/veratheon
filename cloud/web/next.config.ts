@@ -112,7 +112,7 @@ const nextConfig: NextConfig = {
     ];
     const sensitivePageHeaders = [
       { key: 'Cache-Control', value: 'no-store, private' },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'Referrer-Policy', value: 'same-origin' },
       { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       {
         key: 'Content-Security-Policy',
@@ -122,7 +122,7 @@ const nextConfig: NextConfig = {
     ];
     const appDashboardHeaders = [
       { key: 'Cache-Control', value: 'no-store, private' },
-      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'Referrer-Policy', value: 'same-origin' },
       { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       {
         key: 'Content-Security-Policy',

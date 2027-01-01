@@ -212,7 +212,15 @@ export function MfaVerifyCard({
       )}
 
       <div className="mt-5 border-t border-[var(--line)] pt-4 text-center">
-        <form action="/auth/signout" method="post">
+        <form
+          action="/auth/signout"
+          method="post"
+          onSubmit={() => {
+            try {
+              navigator.serviceWorker?.controller?.postMessage({ t: 'veratheon-signout' });
+            } catch {}
+          }}
+        >
           <button type="submit" className="text-xs text-[var(--faint)] hover:text-[var(--text)]">
             Sign out of this account
           </button>
