@@ -117,6 +117,9 @@ export function MfaSecurityPanel({
         setError(data.error || 'Could not delete account.');
         return;
       }
+      try {
+        navigator.serviceWorker?.controller?.postMessage({ t: 'veratheon-signout' });
+      } catch {}
       window.location.href = '/';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete account.');

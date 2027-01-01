@@ -14,6 +14,7 @@ export function BrandHeader({
   active?: 'home' | 'app' | 'auth' | 'docs' | 'security';
 }) {
   const [detectedEmail, setDetectedEmail] = useState<string | null>(email ?? null);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (email !== undefined) {
@@ -39,6 +40,32 @@ export function BrandHeader({
       cancelled = true;
     };
   }, [email]);
+
+  async function onSignOut(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      navigator.serviceWorker?.controller?.postMessage({ t: 'veratheon-signout' });
+    } catch {}
+    try {
+      const res = await fetch('/auth/signout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) {
+        const supabase = createClient();
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
+    } catch {
+      try {
+        const supabase = createClient();
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      } catch {}
+    }
+    window.location.assign('/');
+  }
 
   const resolvedEmail = email !== undefined ? email : detectedEmail;
 
@@ -122,17 +149,14 @@ export function BrandHeader({
                 action="/auth/signout"
                 method="post"
                 className="shrink-0"
-                onSubmit={() => {
-                  try {
-                    navigator.serviceWorker?.controller?.postMessage({ t: 'veratheon-signout' });
-                  } catch {}
-                }}
+                onSubmit={onSignOut}
               >
                 <button
                   type="submit"
-                  className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--dim)] hover:text-[var(--text)] sm:px-3"
+                  disabled={signingOut}
+                  className="rounded-md border border-[var(--line)] bg-[var(--panel)] px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-50 sm:px-3"
                 >
-                  Sign out
+                  {signingOut ? 'Signing out…' : 'Sign out'}
                 </button>
               </form>
             </>

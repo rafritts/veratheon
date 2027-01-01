@@ -215,10 +215,24 @@ export function MfaVerifyCard({
         <form
           action="/auth/signout"
           method="post"
-          onSubmit={() => {
+          onSubmit={async (e) => {
+            e.preventDefault();
             try {
               navigator.serviceWorker?.controller?.postMessage({ t: 'veratheon-signout' });
             } catch {}
+            try {
+              const res = await fetch('/auth/signout', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+              });
+              if (!res.ok) {
+                await createClient().auth.signOut({ scope: 'local' }).catch(() => {});
+              }
+            } catch {
+              await createClient().auth.signOut({ scope: 'local' }).catch(() => {});
+            }
+            window.location.assign('/');
           }}
         >
           <button type="submit" className="text-xs text-[var(--faint)] hover:text-[var(--text)]">

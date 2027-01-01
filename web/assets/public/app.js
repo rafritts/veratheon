@@ -170,7 +170,7 @@ const fit = new FitAddon();
 term.loadAddon(fit);
 term.loadAddon(new Unicode11Addon());
 term.unicode.activeVersion = '11';
-term.loadAddon(new WebLinksAddon((ev, uri) => window.open(uri, '_blank', 'noopener,noreferrer')));
+term.loadAddon(new WebLinksAddon((ev, uri) => openWebUrl(uri, uri)));
 // xterm's touch gestures register non-passive touchstart/touchmove listeners on the document,
 // which would make every scroll wait for the main thread. Scrolling here is native (see
 // history.js), so those listeners are never installed. xterm creates that handler only while

@@ -127,11 +127,11 @@ const nextConfig: NextConfig = {
       {
         key: 'Content-Security-Policy',
         value:
-          `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${supabaseHttps} ${supabaseWss} https://*.ts.net:*; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com ${supabaseHttps}; frame-ancestors 'none'`,
+          `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ${supabaseHttps} ${supabaseWss} https://*.ts.net https://*.ts.net:*; base-uri 'none'; object-src 'none'; form-action 'self' https://github.com ${supabaseHttps}; frame-ancestors 'none'`,
       },
     ];
     const svgSandboxHeaders = [
-      { key: 'Content-Security-Policy', value: "default-src 'none'; sandbox" },
+      { key: 'Content-Security-Policy', value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
     ];
     return [
       {
@@ -192,6 +192,10 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/mux/icons/agents/:name.svg',
+        headers: svgSandboxHeaders,
+      },
+      {
+        source: '/mux/fonts/:pack/:file.svg',
         headers: svgSandboxHeaders,
       },
       {
