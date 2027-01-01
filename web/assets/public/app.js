@@ -1505,12 +1505,22 @@ function inlineFlush() {
 
 // ---------------------------------------------------------------- line breaks
 //
-// Shift+Enter (in raw mode, the inline field, or unfocused) and the keybar ⇧⏎ key send a
-// pasted line break, which agents (and zsh) take as a new line in what is being typed rather
-// than as Enter. A program that has not turned on bracketed paste has no such thing: there
-// Enter is the only line ending.
+// Shift+Enter (in raw mode, the inline field, or unfocused) and the keybar ⇧⏎ key insert a
+// line break without submitting:
+//  - Coding agents (Antigravity, Claude Code, Codex, Gemini CLI, …) all take ESC CR
+//    (Alt+Enter) as a prompt newline, whereas some ignore a bare bracketed-paste CR.
+//  - Shells and editors with bracketed paste on (zsh, bash, vim) take a pasted CR as a
+//    literal line break without leaving insert mode or executing.
+//  - Programs with neither have no line break: Enter is the only line ending.
 
 function insertLineBreak() {
+  const inAgent = agentFollower.key === currentKey
+    ? agentFollower.state === true
+    : agentInCharge(findSession(currentKey)) === true;
+  if (inAgent) {
+    sendKeySeq('\x1b\r');
+    return;
+  }
   if (!term.modes.bracketedPasteMode) {
     toast('This program has no line break: Enter runs what you typed.');
     return;
