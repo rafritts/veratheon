@@ -17,6 +17,22 @@ need() {
 need curl "curl is required to download release binaries."
 need tar "tar is required to unpack release binaries."
 need tmux "tmux 3.4+ is required (brew install tmux / apt install tmux)."
+check_tmux_version() {
+  TMUX_VER="\$(tmux -V 2>/dev/null || true)"
+  case "\$TMUX_VER" in
+    *master*) return 0 ;;
+  esac
+  TMUX_NUM="\$(printf '%s' "\$TMUX_VER" | sed -n 's/^[^0-9]*\\([0-9][0-9]*\\.[0-9][0-9]*\\).*/\\1/p')"
+  if [ -n "\$TMUX_NUM" ]; then
+    TMUX_MAJ="\${TMUX_NUM%%.*}"
+    TMUX_MIN="\${TMUX_NUM#*.}"
+    if [ "\$TMUX_MAJ" -lt 3 ] || { [ "\$TMUX_MAJ" -eq 3 ] && [ "\$TMUX_MIN" -lt 4 ]; }; then
+      echo "veratheon: tmux 3.4+ is required (found '\$TMUX_VER'). Upgrade tmux before installing." >&2
+      exit 1
+    fi
+  fi
+}
+check_tmux_version
 has_tailscale() {
   command -v tailscale >/dev/null 2>&1 ||
     command -v tailscale.exe >/dev/null 2>&1 ||
@@ -68,7 +84,7 @@ else
 fi
 
 if ! printf '%s' "\$VERSION" | grep -Eq '^v[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.]+)?\$'; then
-  echo "veratheon: invalid release version '\$VERSION' (expected e.g. v0.1.6)." >&2
+  echo "veratheon: invalid release version '\$VERSION' (expected e.g. v0.1.8)." >&2
   exit 1
 fi
 BASE_URL="https://github.com/\${REPO}/releases/download/\${VERSION}"
@@ -79,11 +95,22 @@ chmod 700 "\$WORK"
 STAGE_BIN=""
 STAGE_TRAY=""
 cleanup() {
-  rm -rf "\$WORK"
-  [ -n "\$STAGE_BIN" ] && rm -f "\$STAGE_BIN"
-  [ -n "\$STAGE_TRAY" ] && rm -f "\$STAGE_TRAY"
+  rc=\$?
+  trap - EXIT INT TERM
+  if [ -n "\${WORK:-}" ]; then rm -rf "\$WORK"; fi
+  if [ -n "\${STAGE_BIN:-}" ]; then rm -f "\$STAGE_BIN"; fi
+  if [ -n "\${STAGE_TRAY:-}" ]; then rm -f "\$STAGE_TRAY"; fi
+  exit "\$rc"
 }
-trap cleanup EXIT INT TERM
+on_signal() {
+  trap - EXIT INT TERM
+  if [ -n "\${WORK:-}" ]; then rm -rf "\$WORK"; fi
+  if [ -n "\${STAGE_BIN:-}" ]; then rm -f "\$STAGE_BIN"; fi
+  if [ -n "\${STAGE_TRAY:-}" ]; then rm -f "\$STAGE_TRAY"; fi
+  exit 130
+}
+trap cleanup EXIT
+trap on_signal INT TERM
 
 echo "Downloading \${ASSET} (\${VERSION})..."
 curl --proto '=https' --tlsv1.2 -fsSL "\${BASE_URL}/\${ASSET}" -o "\$WORK/\$ASSET"
@@ -176,6 +203,7 @@ After=network-online.target
 
 [Service]
 Environment=VERATHEON_SERVICE=systemd
+Environment="PATH=\$PREFIX:\$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin"
 ExecStart="\$PREFIX/veratheon" serve
 StandardOutput=append:\$HOME/.veratheon/server.log
 StandardError=append:\$HOME/.veratheon/server.log

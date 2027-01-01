@@ -8,6 +8,21 @@ if ! command -v tmux >/dev/null 2>&1; then
   echo "veratheon install: tmux 3.4+ is required (install via brew install tmux or apt install tmux)." >&2
   exit 1
 fi
+TMUX_VER="$(tmux -V 2>/dev/null || true)"
+case "$TMUX_VER" in
+  *master*) ;;
+  *)
+    TMUX_NUM="$(printf '%s' "$TMUX_VER" | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')"
+    if [ -n "$TMUX_NUM" ]; then
+      TMUX_MAJ="${TMUX_NUM%%.*}"
+      TMUX_MIN="${TMUX_NUM#*.}"
+      if [ "$TMUX_MAJ" -lt 3 ] || { [ "$TMUX_MAJ" -eq 3 ] && [ "$TMUX_MIN" -lt 4 ]; }; then
+        echo "veratheon install: tmux 3.4+ is required (found '$TMUX_VER'). Upgrade tmux before installing." >&2
+        exit 1
+      fi
+    fi
+    ;;
+esac
 if ! command -v tailscale >/dev/null 2>&1 &&
    ! command -v tailscale.exe >/dev/null 2>&1 &&
    [ ! -x "/Applications/Tailscale.app/Contents/MacOS/Tailscale" ] &&
@@ -82,6 +97,7 @@ After=network-online.target
 
 [Service]
 Environment=VERATHEON_SERVICE=systemd
+Environment="PATH=$PREFIX:$HOME/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin"
 ExecStart="$PREFIX/veratheon" serve
 StandardOutput=append:$HOME/.veratheon/server.log
 StandardError=append:$HOME/.veratheon/server.log
@@ -98,6 +114,11 @@ EOF
     echo "Wrote systemd user unit: $UNIT"
     ;;
 esac
+
+if "$PREFIX/veratheon" status 2>/dev/null | grep -q '^Server:[[:space:]]*running'; then
+  echo "Restarting running Veratheon server..."
+  "$PREFIX/veratheon" restart || true
+fi
 
 echo "Next steps:"
 echo "  1. Ensure $PREFIX is on your PATH"

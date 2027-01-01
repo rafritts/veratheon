@@ -41,11 +41,11 @@ export async function POST(req: NextRequest) {
 
     const { error: hostErr } = await admin
       .from('hosts')
-      .update({ browser_token: '', updated_at: now })
+      .delete()
       .eq('user_id', revoked.user_id)
       .eq('host_id', revoked.host_id);
     if (hostErr) {
-      return NextResponse.json({ error: 'Could not clear host browser token' }, { status: 500, headers: NO_STORE });
+      return NextResponse.json({ error: 'Could not remove unlinked host' }, { status: 500, headers: NO_STORE });
     }
   }
   return NextResponse.json({ ok: true }, { headers: NO_STORE });

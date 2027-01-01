@@ -129,6 +129,14 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || e.request.mode !== 'navigate') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
+  if (
+    url.pathname === '/auth' ||
+    url.pathname.startsWith('/auth/') ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/install'
+  ) {
+    return;
+  }
   e.respondWith(
     fetch(e.request).catch(
       () =>

@@ -67,7 +67,7 @@ export function MfaSetupCard({
 
           <div>
             <h1 className="text-xl font-semibold leading-snug text-[var(--text-strong)]">
-              You are going to secure remote shell access to your machine behind two-factor auth, RIGHT???
+              Protect remote shell access with two-factor authentication
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-[var(--dim)]">
               Takes about 20 seconds with Google Authenticator, 1Password, Authy, or Apple Passwords. You&apos;ll only enter a code on new browsers — not every five minutes.
@@ -130,11 +130,10 @@ export function MfaSetupCard({
 
           <div>
             <h1 className="text-xl font-semibold leading-snug text-[var(--text-strong)]">
-              Wait, you&apos;re really not going to{' '}
-              <em className="italic text-[var(--warn)]">secure remote shell access to your machine</em> behind two-factor auth???
+              Skip two-factor authentication for now?
             </h1>
             <p className="mt-2.5 text-xs leading-relaxed text-[var(--dim)]">
-              Your personal Tailscale network still stands between the internet and your box, so we won&apos;t stop you — and you can turn 2FA on anytime in Security.
+              Your personal Tailscale network still stands between the internet and your machines, and you can enable 2FA anytime under Security.
             </p>
           </div>
 
@@ -151,7 +150,7 @@ export function MfaSetupCard({
               onClick={() => setStep('enroll')}
               className="w-full rounded-md bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
             >
-              Ok fine, I just didn&apos;t want to get my phone
+              Set up Authenticator now
             </button>
             <button
               type="button"
@@ -159,7 +158,7 @@ export function MfaSetupCard({
               onClick={confirmSkip}
               className="w-full rounded-md border border-[var(--line)] bg-[var(--panel-2)] px-4 py-2 text-xs font-medium text-[var(--dim)] hover:text-[var(--text)] disabled:opacity-50"
             >
-              {skipping ? 'Living dangerously…' : "Yeah, I don't care"}
+              {skipping ? 'Saving preference…' : 'Continue without 2FA'}
             </button>
           </div>
         </div>

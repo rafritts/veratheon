@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getMfaStatus } from '@/lib/mfa';
 import { cleanText } from '@/lib/crypto';
-import { checkRateLimit, isSameOriginRequest } from '@/lib/validate';
+import { checkRateLimit, isSameOriginRequest, normalizeUserCode } from '@/lib/validate';
 
 const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
-  const userCode = cleanText(req.nextUrl.searchParams.get('code'), 32).toUpperCase();
+  const userCode = normalizeUserCode(cleanText(req.nextUrl.searchParams.get('code'), 32));
   if (!userCode) {
     return NextResponse.json({ error: 'Code is required' }, { status: 400, headers: NO_STORE });
   }
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400, headers: NO_STORE });
   }
 
-  const userCode = cleanText(body.user_code, 32).toUpperCase();
+  const userCode = normalizeUserCode(cleanText(body.user_code, 32));
   if (!userCode) {
     return NextResponse.json({ error: 'Code is required' }, { status: 400, headers: NO_STORE });
   }

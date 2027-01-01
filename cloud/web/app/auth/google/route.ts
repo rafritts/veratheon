@@ -10,10 +10,9 @@ const COOKIE_NAME = 'vth_google_oauth';
 export async function GET(request: NextRequest) {
   const baseOrigin = requestOrigin(request);
   if (!checkRateLimit(`google-start:${clientIPKey(request)}`, 30, 60_000)) {
-    return NextResponse.json(
-      { error: 'Too many sign-in attempts. Wait a minute and try again.' },
-      { status: 429, headers: { 'Cache-Control': 'no-store, private' } },
-    );
+    const res = NextResponse.redirect(`${baseOrigin}/auth?error=rate_limit`);
+    res.headers.set('Cache-Control', 'no-store, private');
+    return res;
   }
 
   const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();

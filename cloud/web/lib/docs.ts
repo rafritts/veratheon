@@ -43,7 +43,7 @@ curl -fsSL https://veratheon.com/install | sh
 
 The installer downloads the matching macOS/Linux tarball from [GitHub Releases](https://github.com/rafritts/veratheon/releases), verifies its SHA-256 checksum before unpacking, installs to \`~/.local/bin\`, and configures \`launchd\` (macOS) or \`systemd --user\` (Linux).
 
-- **Pin a specific version:** \`VERATHEON_VERSION=v0.1.0 curl -fsSL https://veratheon.com/install | sh\`
+- **Pin a specific version:** \`curl -fsSL https://veratheon.com/install | VERATHEON_VERSION=v0.1.8 sh\`
 - **Verify SLSA build provenance** (if you have GitHub CLI):
   \`\`\`sh
   gh attestation verify ~/.local/bin/veratheon --repo rafritts/veratheon
@@ -343,7 +343,7 @@ Veratheon is built on a strict **zero-knowledge control plane** model: the cloud
 | Local files, git diffs & pasted images | **Yes (100%)** | Never |
 | LLM CLI subscriptions & API keys (BYOS/BYOK) | **Yes (100%)** | Never |
 | Machine name, slug, color, OS, build ID, Tailscale HTTPS origin | Yes | Yes (metadata only, synced on startup/changes) |
-| Per-host \`browser_token\` (RLS-protected) | Yes (\`~/.veratheon/cloud.json\`) | Yes (readable only by your authenticated account) |
+| Per-host \`browser_token\` (server-verified, column-restricted) | Yes (\`~/.veratheon/cloud.json\`) | Yes (readable only by your authenticated account) |
 
 If you never run \`veratheon link\` (and never invoke the \`feedback\` MCP verb), the binary makes **zero** outbound requests to \`veratheon.com\`. When an agent calls \`feedback\`, it is strictly instructed never to send project data, source code, datasets, or secrets, and both client and server reject credential patterns automatically.
 
@@ -396,7 +396,7 @@ No. The self-hosted binary works 100% offline and standalone on \`http://127.0.0
 
 ## Does Veratheon see my terminal output, files, or LLM keys?
 
-No. Terminal streams, scrollback, files, git diffs, and your Claude/Codex/Antigravity credentials stay exclusively on your hardware. Even when linked via \`veratheon link\`, only lightweight host metadata (name, color, OS, build, Tailscale origin, and RLS-protected browser token) is stored.
+No. Terminal streams, scrollback, files, git diffs, and your Claude/Codex/Antigravity credentials stay exclusively on your hardware. Even when linked via \`veratheon link\`, only lightweight host metadata (name, color, OS, build, Tailscale origin, and a server-verified, column-restricted browser token) is stored.
 
 ## How does BYOS / BYOK work?
 
@@ -416,7 +416,7 @@ No. Slugs are scoped per user (\`(user_id, slug)\`), protected by Supabase Auth 
 
 ## Will there be a hosted cloud version?
 
-Yes — a planned paid tier will run the exact same Veratheon binary on isolated cloud machines (so you don't need to maintain your own always-on Mac mini or Linux box), while keeping the same BYOS/BYOK and zero-knowledge privacy model. The self-hosted FOSS binary remains free to run on your own hardware under ELv2.`,
+Yes — a planned paid tier will run the exact same Veratheon binary on isolated cloud machines (so you don't need to maintain your own always-on Mac mini or Linux box), while keeping the same BYOS/BYOK and zero-knowledge privacy model. The self-hosted source-available binary remains free to run on your own hardware under ELv2.`,
   },
 ];
 

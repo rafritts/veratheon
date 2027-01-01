@@ -74,7 +74,7 @@ export default function PrivacyPage() {
                 <strong className="text-[var(--text-strong)]">Linked host directory:</strong> when you run{' '}
                 <code className="text-[var(--text)]">veratheon link</code>, we store your machine&apos;s host ID, display
                 name, slug, accent color, OS/architecture, Veratheon build ID, Tailscale HTTPS origin, hashed sync token,
-                and an RLS-protected per-host browser capability token.
+                and a server-verified, column-restricted per-host browser capability token.
               </li>
               <li>
                 <strong className="text-[var(--text-strong)]">Optional feedback reports:</strong> if you or an agent
@@ -109,11 +109,20 @@ export default function PrivacyPage() {
           </section>
 
           <section>
-            <h2 className="text-base font-semibold text-[var(--text-strong)]">5. Questions</h2>
+            <h2 className="text-base font-semibold text-[var(--text-strong)]">5. Operator &amp; contact</h2>
             <p className="mt-2">
-              For privacy or security questions, open an issue or security advisory on{' '}
+              Veratheon and <code className="text-[var(--text)]">veratheon.com</code> are operated by Ryan Fritts. For
+              privacy inquiries or data requests, email{' '}
+              <a href="mailto:privacy@veratheon.com" className="text-[var(--accent)] hover:underline">
+                privacy@veratheon.com
+              </a>
+              . For general account or product support, email{' '}
+              <a href="mailto:support@veratheon.com" className="text-[var(--accent)] hover:underline">
+                support@veratheon.com
+              </a>
+              . For security vulnerabilities, please submit a private advisory on{' '}
               <a
-                href={GITHUB_URL}
+                href={`${GITHUB_URL}/security/advisories/new`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[var(--accent)] hover:underline"

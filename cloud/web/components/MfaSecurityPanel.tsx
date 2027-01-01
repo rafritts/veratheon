@@ -248,7 +248,7 @@ export function MfaSecurityPanel({
                 <h2 className="text-sm font-semibold text-[var(--text-strong)]">Two-factor authentication is off</h2>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-[var(--dim)]">
-                Add Google Authenticator, 1Password, Apple Passwords, or Authy so signing into Veratheon on a new browser takes a 6-digit code in addition to GitHub or email.
+                Add Google Authenticator, 1Password, Apple Passwords, or Authy so signing into Veratheon on a new browser takes a 6-digit code in addition to GitHub, Google, or email.
               </p>
               <button
                 type="button"

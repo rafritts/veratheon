@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth: 'Sign-in was cancelled or refused by the identity provider. Please try again.',
   exchange: 'Could not complete sign-in. Your sign-in link may have expired — please try again.',
+  rate_limit: 'Too many sign-in attempts. Wait a minute and try again.',
 };
 
 export default async function AuthPage({

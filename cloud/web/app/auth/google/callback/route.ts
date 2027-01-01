@@ -33,10 +33,7 @@ export async function GET(request: NextRequest) {
   const fail = (code: string) => clearOAuthCookie(NextResponse.redirect(`${baseOrigin}/auth?error=${code}`), secure);
 
   if (!checkRateLimit(`google-cb:${clientIPKey(request)}`, 30, 60_000)) {
-    return clearOAuthCookie(
-      NextResponse.json({ error: 'Too many requests' }, { status: 429 }),
-      secure,
-    );
+    return fail('rate_limit');
   }
 
   const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();

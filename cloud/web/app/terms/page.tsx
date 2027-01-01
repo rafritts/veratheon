@@ -105,9 +105,9 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="text-base font-semibold text-[var(--text-strong)]">6. Privacy &amp; termination</h2>
+            <h2 className="text-base font-semibold text-[var(--text-strong)]">6. Privacy, contact &amp; termination</h2>
             <p className="mt-2">
-              See our{' '}
+              Veratheon and <code className="text-[var(--text)]">veratheon.com</code> are operated by Ryan Fritts. See our{' '}
               <Link href="/privacy" className="text-[var(--accent)] hover:underline">
                 Privacy Policy
               </Link>{' '}
@@ -116,6 +116,10 @@ export default function TermsPage() {
               <Link href="/app/security" className="text-[var(--accent)] hover:underline">
                 /app/security
               </Link>
+              . Questions or support requests can be sent to{' '}
+              <a href="mailto:support@veratheon.com" className="text-[var(--accent)] hover:underline">
+                support@veratheon.com
+              </a>
               .
             </p>
           </section>

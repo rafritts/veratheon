@@ -36,6 +36,19 @@ export function validateBrowserToken(raw: string): boolean {
 }
 
 /**
+ * Normalizes a device-code entry ("ABCD1234", "abcd-1234", "abcd 1234") into
+ * canonical "XXXX-XXXX" form when 8 alphanumeric characters are provided.
+ */
+export function normalizeUserCode(raw: string): string {
+  const cleaned = raw.trim().toUpperCase();
+  const compact = cleaned.replace(/[^A-Z0-9]/g, '');
+  if (compact.length === 8) {
+    return `${compact.slice(0, 4)}-${compact.slice(4)}`;
+  }
+  return cleaned;
+}
+
+/**
  * Restricts post-auth redirect targets to safe same-origin relative paths,
  * rejecting backslashes, protocol-relative URLs, and ASCII control characters.
  */

@@ -20,7 +20,8 @@ export async function GET(request: NextRequest) {
   const rawType = searchParams.get('type') as EmailOtpType | null;
   const next = searchParams.get('next');
   const oauthErr = searchParams.get('error_description') || searchParams.get('error');
-  const safeNext = sanitizeNextPath(next);
+  const fallbackNext = rawType === 'recovery' ? '/auth/reset' : '/app';
+  const safeNext = sanitizeNextPath(next, fallbackNext);
   const baseOrigin = requestOrigin(request);
 
   if (oauthErr) {

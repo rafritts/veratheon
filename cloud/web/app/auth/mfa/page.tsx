@@ -39,7 +39,7 @@ export default async function MfaChallengePage({
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <BrandHeader email={user.email} active="auth" />
+      <BrandHeader email={user.email} active="auth" hideAppLinks />
       <main className="px-4">
         <MfaVerifyCard email={user.email || ''} nextPath={safeNext} factorId={primaryFactorId} />
       </main>

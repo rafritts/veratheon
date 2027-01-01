@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
       const { error: delErr } = await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId: user.id });
       if (delErr) {
         return NextResponse.json(
-          { error: 'Recovery code accepted, but could not remove authenticator factor. Please try again or contact support.' },
+          { error: 'Recovery code accepted, but could not remove authenticator factor. Please try again or contact support@veratheon.com.' },
           { status: 500, headers: NO_STORE },
         );
       }

@@ -9,9 +9,11 @@ import { createClient } from '@/lib/supabase/client';
 export function BrandHeader({
   email,
   active,
+  hideAppLinks = false,
 }: {
   email?: string | null;
   active?: 'home' | 'app' | 'auth' | 'docs' | 'security';
+  hideAppLinks?: boolean;
 }) {
   const [detectedEmail, setDetectedEmail] = useState<string | null>(email ?? null);
   const [signingOut, setSigningOut] = useState(false);
@@ -125,26 +127,30 @@ export function BrandHeader({
 
           {resolvedEmail ? (
             <>
-              <Link
-                href="/app"
-                className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
-                  active === 'app'
-                    ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
-                    : 'text-[var(--dim)] hover:text-[var(--text)]'
-                }`}
-              >
-                Machines
-              </Link>
-              <Link
-                href="/app/security"
-                className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
-                  active === 'security'
-                    ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
-                    : 'text-[var(--dim)] hover:text-[var(--text)]'
-                }`}
-              >
-                Security
-              </Link>
+              {!hideAppLinks && (
+                <>
+                  <Link
+                    href="/app"
+                    className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
+                      active === 'app'
+                        ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
+                        : 'text-[var(--dim)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    Machines
+                  </Link>
+                  <Link
+                    href="/app/security"
+                    className={`hidden rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap sm:inline-flex ${
+                      active === 'security'
+                        ? 'border border-[var(--line)] bg-[var(--panel-2)] text-[var(--text-strong)]'
+                        : 'text-[var(--dim)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    Security
+                  </Link>
+                </>
+              )}
               <form
                 action="/auth/signout"
                 method="post"
@@ -172,7 +178,7 @@ export function BrandHeader({
       </div>
 
       <nav aria-label="Mobile navigation" className="mx-auto flex max-w-5xl items-center gap-1.5 border-t border-[var(--line)]/60 px-4 py-1.5 sm:hidden">
-        {resolvedEmail && (
+        {resolvedEmail && !hideAppLinks && (
           <>
             <Link
               href="/app"

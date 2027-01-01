@@ -5,6 +5,7 @@ import {
   sanitizeNextPath,
   validateTailscaleOrigin,
   validateBrowserToken,
+  normalizeUserCode,
   isSameOriginRequest,
   checkRateLimit,
   _resetRateLimitForTests,
@@ -87,4 +88,11 @@ test('checkRateLimit isolates namespaces so public floods cannot evict MFA locko
 
   // MFA lockout counter must remain intact.
   assert.equal(checkRateLimit('mfa-recover-user:victim', 2, 60_000), false);
+});
+
+test('normalizeUserCode formats 8-character codes with or without hyphens', () => {
+  assert.equal(normalizeUserCode('abcd1234'), 'ABCD-1234');
+  assert.equal(normalizeUserCode(' abcd-1234 '), 'ABCD-1234');
+  assert.equal(normalizeUserCode('abcd 1234'), 'ABCD-1234');
+  assert.equal(normalizeUserCode('short'), 'SHORT');
 });

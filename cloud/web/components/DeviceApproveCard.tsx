@@ -12,6 +12,11 @@ type DevicePreview = {
   existing_name: string;
 };
 
+function formatCode(raw: string): string {
+  const compact = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return compact.length === 8 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : raw.trim().toUpperCase();
+}
+
 export function DeviceApproveCard({ initialCode, email }: { initialCode: string; email: string }) {
   const [code, setCode] = useState(initialCode.toUpperCase());
   const [busy, setBusy] = useState(false);
@@ -20,13 +25,13 @@ export function DeviceApproveCard({ initialCode, email }: { initialCode: string;
   const [preview, setPreview] = useState<DevicePreview | null>(null);
 
   useEffect(() => {
-    const trimmed = code.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(trimmed)) {
+    const normalized = formatCode(code);
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(normalized)) {
       setPreview(null);
       return;
     }
     let cancelled = false;
-    fetch(`/api/device/approve?code=${encodeURIComponent(trimmed)}`)
+    fetch(`/api/device/approve?code=${encodeURIComponent(normalized)}`)
       .then(async (r) => (r.ok ? ((await r.json()) as DevicePreview) : null))
       .then((data) => {
         if (!cancelled) setPreview(data);
@@ -47,7 +52,7 @@ export function DeviceApproveCard({ initialCode, email }: { initialCode: string;
       const res = await fetch('/api/device/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_code: code.trim().toUpperCase() }),
+        body: JSON.stringify({ user_code: formatCode(code) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

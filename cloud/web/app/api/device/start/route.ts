@@ -6,7 +6,7 @@ import { checkRateLimit, clientIPKey } from '@/lib/validate';
 
 const TTL_SECONDS = 600;
 const PURGE_INTERVAL_MS = 5 * 60 * 1000;
-const HOST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const HOST_ID_RE = /^[A-Za-z0-9_-]{4,64}$/;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 let lastPurgeAt = 0;
 
