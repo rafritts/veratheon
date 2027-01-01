@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { requestOrigin } from '@/lib/origin';
 
 const TSNET_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\.ts\.net$/;
@@ -148,4 +149,35 @@ export function checkRateLimit(key: string, limit: number, windowMs: number): bo
 
 export function _resetRateLimitForTests(): void {
   namespaces.clear();
+}
+
+/**
+ * Cross-isolate durable fixed-window rate limiter backed by Postgres
+ * (`public.consume_rate_limit`), fronted by the fast per-isolate memory gate.
+ */
+export async function checkDurableRateLimit(
+  admin: SupabaseClient,
+  key: string,
+  limit: number,
+  windowMs: number,
+  { failClosed = false }: { failClosed?: boolean } = {},
+): Promise<boolean> {
+  if (!checkRateLimit(key, limit, windowMs)) {
+    return false;
+  }
+  try {
+    const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+    const { data, error } = await admin.rpc('consume_rate_limit', {
+      p_key: key,
+      p_limit: limit,
+      p_window_seconds: windowSeconds,
+    });
+    if (error) {
+      console.warn('[rate-limit] consume_rate_limit failed:', error.code || error.message);
+      return !failClosed;
+    }
+    return data !== false;
+  } catch {
+    return !failClosed;
+  }
 }

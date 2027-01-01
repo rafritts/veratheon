@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cleanText, randomToken, randomUserCode, sha256Hex } from '@/lib/crypto';
 import { requestOrigin } from '@/lib/origin';
-import { checkRateLimit, clientIPKey } from '@/lib/validate';
+import { checkDurableRateLimit, clientIPKey } from '@/lib/validate';
 
 const TTL_SECONDS = 600;
 const PURGE_INTERVAL_MS = 5 * 60 * 1000;
@@ -11,7 +11,8 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 let lastPurgeAt = 0;
 
 export async function POST(req: NextRequest) {
-  if (!checkRateLimit(`dev-start:${clientIPKey(req)}`, 15, 60_000)) {
+  const admin = createAdminClient();
+  if (!(await checkDurableRateLimit(admin, `dev-start:${clientIPKey(req)}`, 15, 60_000))) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
   let body: Record<string, unknown> = {};
@@ -32,7 +33,6 @@ export async function POST(req: NextRequest) {
   const userCode = randomUserCode();
   const expiresAt = new Date(Date.now() + TTL_SECONDS * 1000).toISOString();
 
-  const admin = createAdminClient();
   // Throttled best-effort purge of expired device codes (at most once per 5 minutes).
   const nowMs = Date.now();
   if (nowMs - lastPurgeAt > PURGE_INTERVAL_MS) {

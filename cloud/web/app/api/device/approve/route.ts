@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getMfaStatus } from '@/lib/mfa';
 import { cleanText } from '@/lib/crypto';
-import { checkRateLimit, isSameOriginRequest, normalizeUserCode } from '@/lib/validate';
+import { checkDurableRateLimit, checkRateLimit, isSameOriginRequest, normalizeUserCode } from '@/lib/validate';
 
 const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
@@ -80,7 +80,8 @@ export async function POST(req: NextRequest) {
   if (mfa.requiresChallenge) {
     return NextResponse.json({ error: 'Two-factor authentication required', mfa_required: true }, { status: 403, headers: NO_STORE });
   }
-  if (!checkRateLimit(`dev-approve:${user.id}`, 15, 60_000)) {
+  const admin = createAdminClient();
+  if (!(await checkDurableRateLimit(admin, `dev-approve:${user.id}`, 15, 60_000))) {
     return NextResponse.json({ error: 'Too many approval attempts' }, { status: 429, headers: NO_STORE });
   }
 
@@ -96,7 +97,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Code is required' }, { status: 400, headers: NO_STORE });
   }
 
-  const admin = createAdminClient();
   const { data: preview } = await admin
     .from('device_auth_codes')
     .select('host_name, status, expires_at')

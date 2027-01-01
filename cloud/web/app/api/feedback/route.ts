@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { bearerToken, cleanText, randomToken, sha256Hex } from '@/lib/crypto';
 import { getMfaStatus } from '@/lib/mfa';
-import { checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
+import { checkDurableRateLimit, checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
 
 export const dynamic = 'force-dynamic';
 
@@ -115,7 +115,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/feedback records a product bug/friction report from an authenticated host/user.
 export async function POST(req: NextRequest) {
-  if (!checkRateLimit(`fb-post:${clientIPKey(req)}`, 20, 60_000)) {
+  const admin = createAdminClient();
+  if (!(await checkDurableRateLimit(admin, `fb-post:${clientIPKey(req)}`, 20, 60_000))) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: NO_STORE });
   }
 
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
     }
   }
   const { userId } = caller;
-  if (!checkRateLimit(`fb-user:${userId}`, 30, 3_600_000)) {
+  if (!(await checkDurableRateLimit(admin, `fb-user:${userId}`, 30, 3_600_000))) {
     return NextResponse.json({ error: 'Feedback submission limit reached; try again later' }, { status: 429, headers: NO_STORE });
   }
 
@@ -169,7 +170,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const admin = createAdminClient();
   const { data, error } = await admin
     .from('feedback')
     .insert({

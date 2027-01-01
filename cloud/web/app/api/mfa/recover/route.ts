@@ -8,7 +8,7 @@ import {
   normalizeRecoveryCode,
   setMfaPromptDismissed,
 } from '@/lib/mfa';
-import { checkRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
+import { checkDurableRateLimit, clientIPKey, isSameOriginRequest } from '@/lib/validate';
 
 const NO_STORE = { 'Cache-Control': 'no-store, private' };
 
@@ -33,11 +33,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Sign in first' }, { status: 401, headers: NO_STORE });
   }
 
+  const admin = createAdminClient();
   const ip = clientIPKey(req);
-  if (
-    !checkRateLimit(`mfa-recover-user:${user.id}`, 5, 15 * 60_000) ||
-    !checkRateLimit(`mfa-recover-ip:${ip}`, 15, 15 * 60_000)
-  ) {
+  const [userAllowed, ipAllowed] = await Promise.all([
+    checkDurableRateLimit(admin, `mfa-recover-user:${user.id}`, 5, 15 * 60_000, { failClosed: true }),
+    checkDurableRateLimit(admin, `mfa-recover-ip:${ip}`, 15, 15 * 60_000, { failClosed: true }),
+  ]);
+  if (!userAllowed || !ipAllowed) {
     return NextResponse.json(
       { error: 'Too many recovery attempts. Wait a few minutes and try again.' },
       { status: 429, headers: NO_STORE },
@@ -62,7 +64,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid or already-used recovery code' }, { status: 401, headers: NO_STORE });
   }
 
-  const admin = createAdminClient();
   const codeHash = hashRecoveryCode(user.id, normalized);
   const { data: consumed, error: rpcErr } = await admin.rpc('consume_mfa_recovery_code', {
     p_user_id: user.id,
